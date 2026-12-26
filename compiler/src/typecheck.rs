@@ -36,6 +36,7 @@ pub struct TypeError {
 struct Context<'a> {
     class_name: &'a str,
     classes: &'a HashMap<String, ClassInfo>,
+    functions: &'a HashMap<String, MethodInfo>,
     fields: &'a HashMap<String, Type>,
     methods: &'a HashMap<String, MethodInfo>,
     scopes: Vec<HashMap<String, Type>>,
@@ -46,12 +47,14 @@ impl<'a> Context<'a> {
     fn new(
         class_name: &'a str,
         classes: &'a HashMap<String, ClassInfo>,
+        functions: &'a HashMap<String, MethodInfo>,
         info: &'a ClassInfo,
         expected_return: Type,
     ) -> Self {
         Self {
             class_name,
             classes,
+            functions,
             fields: &info.fields,
             methods: &info.methods,
             scopes: vec![HashMap::new()],
@@ -188,7 +191,7 @@ fn infer(expression: &Expr, context: &mut Context<'_>) -> Result<Type, TypeError
         }
         Expr::Call { callee, arguments } => {
             let method = match callee.as_ref() {
-                Expr::Name(name) => context.methods.get(name).cloned(),
+                Expr::Name(name) => context.methods.get(name).or_else(|| context.functions.get(name)).cloned(),
                 Expr::Member { object, name } => {
                     match infer(object, context)? {
                         Type::Named(class_name) => context.classes.get(&class_name).and_then(|info| info.methods.get(name)).cloned(),
@@ -320,6 +323,11 @@ fn signature(function: &Function) -> MethodInfo {
 }
 
 pub fn check(program: &Program) -> Result<(), TypeError> {
+    let functions: HashMap<String, MethodInfo> = program.items.iter().filter_map(|item| {
+        if let Item::Function(function) = item {
+            Some((function.name.clone(), signature(function)))
+        } else { None }
+    }).collect();
     let mut classes = HashMap::new();
     for item in &program.items {
         match item {
@@ -352,7 +360,7 @@ pub fn check(program: &Program) -> Result<(), TypeError> {
                 for member in members {
                     match member {
                         Member::Field { name: field_name, ty, initializer: Some(value) } => {
-                            let mut context = Context::new(name, &classes, info, Type::Void);
+                            let mut context = Context::new(name, &classes, &functions, info, Type::Void);
                             let expected = type_from_name(ty);
                             let actual = infer(value, &mut context)?;
                             if !compatible(&expected, &actual) {
@@ -360,7 +368,7 @@ pub fn check(program: &Program) -> Result<(), TypeError> {
                             }
                         }
                         Member::Method(function) => {
-                            let mut context = Context::new(name, &classes, info, type_from_name(&function.return_type));
+                            let mut context = Context::new(name, &classes, &functions, info, type_from_name(&function.return_type));
                             for parameter in &function.parameters { context.declare(&parameter.name, type_from_name(&parameter.ty)); }
                             check_statements(&function.body, &mut context)?;
                         }
@@ -375,7 +383,7 @@ pub fn check(program: &Program) -> Result<(), TypeError> {
             }
             Item::Function(function) => {
                 let empty = ClassInfo::default();
-                let mut context = Context::new("", &classes, &empty, type_from_name(&function.return_type));
+                let mut context = Context::new("", &classes, &functions, &empty, type_from_name(&function.return_type));
                 for parameter in &function.parameters { context.declare(&parameter.name, type_from_name(&parameter.ty)); }
                 check_statements(&function.body, &mut context)?;
             }

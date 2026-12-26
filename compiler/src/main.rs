@@ -1,4 +1,5 @@
 mod lexer;
+mod parser;
 
 use std::{env, fs, process};
 
@@ -164,7 +165,7 @@ fn check_delimiters(source: &str) -> Result<(), String> {
 }
 
 fn usage() {
-    eprintln!("Raphoc compiler foundation\n\nUsage:\n  raphoc normalize <source-file>\n  raphoc check <source-file>");
+    eprintln!("Raphoc compiler foundation\n\nUsage:\n  raphoc normalize <source-file>\n  raphoc tokens <source-file>\n  raphoc parse <source-file>\n  raphoc check <source-file>");
 }
 
 fn main() {
@@ -180,7 +181,7 @@ fn main() {
         "tokens" => match lexer::lex(&source) {
             Ok(tokens) => {
                 for token in tokens {
-                    println!("{}:{}\\t{:?}\\t{}", token.line, token.column, token.kind, token.lexeme);
+                    println!("{}:{}\t{:?}\t{}", token.line, token.column, token.kind, token.lexeme);
                 }
             }
             Err(error) => {
@@ -208,7 +209,7 @@ fn main() {
             })
         }) {
             Ok(_) => println!("{}: syntax is valid for the implemented language subset", args[2]),
-            Err(e) => { eprintln!("{}: {e}", args[2]); process::exit(1); }
+            Err(e) => { eprintln!("{}:{}:{}: {}", args[2], e.line, e.column, e.message); process::exit(1); }
         },
         _ => { usage(); process::exit(2); }
     }

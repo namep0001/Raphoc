@@ -232,6 +232,26 @@ mod tests {
     }
 
     #[test]
+    fn maps_the_full_initial_persian_keyword_set() {
+        let pairs = [
+            ("using", "استفاده"), ("public", "همگانی"), ("private", "نهان"),
+            ("protected", "وابسته"), ("class", "رده"), ("struct", "ساختار"),
+            ("interface", "پیمان"), ("void", "تهی"), ("int", "عدد"),
+            ("float", "اعشاری"), ("double", "دوریز"), ("string", "رشته"),
+            ("bool", "درست‌نما"), ("var", "خودکار"), ("if", "اگر"),
+            ("else", "وگرنه"), ("while", "تاوقتی"), ("for", "برای"),
+            ("return", "بازگردان"), ("new", "نو"), ("this", "این"),
+            ("static", "ایستا"), ("true", "درست"), ("false", "نادرست"),
+            ("null", "تهی‌ارجاع"), ("break", "بشکن"), ("continue", "ادامه"),
+        ];
+        for (english, persian) in pairs {
+            let left = lex(english).unwrap();
+            let right = lex(persian).unwrap();
+            assert_eq!(left[0].kind, right[0].kind, "keyword mismatch: {english}");
+        }
+    }
+
+    #[test]
     fn keeps_persian_identifiers_and_tracks_positions() {
         let tokens = lex("رده بازیکن\n{ عدد جان = ۱۲; }").unwrap();
         assert_eq!(tokens[1].lexeme, "بازیکن");

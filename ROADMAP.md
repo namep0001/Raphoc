@@ -53,13 +53,13 @@ This roadmap distinguishes implemented work from design goals. A feature is not 
 
 ## Milestone 6 — Visual programming
 
-- [ ] Versioned graph document format.
-- [ ] Typed data and execution pins.
+- [x] Initial versioned graph document format and JSON schema.
+- [ ] Complete typed data and execution pins (the editor prototype has basic pin-type matching).
 - [ ] Control-flow, event and function nodes.
-- [ ] Graph validation and diagnostics.
+- [ ] Full graph validation and diagnostics (basic document checks exist in the editor).
 - [ ] Graph-to-AST lowering.
 - [ ] Text-to-graph support for representable constructs.
-- [ ] Desktop editor and debugging.
+- [x] First browser-based visual editor prototype with node creation, dragging, connections, inspection and JSON save/load.\n- [ ] Production editor, compiler integration and graph debugging.
 
 ## Milestone 7 — Production readiness
 

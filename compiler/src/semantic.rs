@@ -84,7 +84,7 @@ pub fn validate(program: &Program) -> Result<(), SemanticError> {
                     match member {
                         Member::Field { name, .. } => {
                             if !member_names.insert(name.as_str()) {
-                                return Err(SemanticError { message: format!("عضو «{name}» در ردهٔ «{name}» تکرار شده است") });
+                                return Err(SemanticError { message: format!("عضو «{name}» در این رده تکرار شده است") });
                             }
                         }
                         Member::Method(function) => {

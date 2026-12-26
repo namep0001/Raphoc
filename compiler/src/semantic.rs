@@ -1,0 +1,130 @@
+use std::collections::HashSet;
+use crate::parser::{Function, Item, Member, Program, Statement};
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SemanticError {
+    pub message: String,
+}
+
+fn validate_function(function: &Function) -> Result<(), SemanticError> {
+    let mut parameters = HashSet::new();
+    for parameter in &function.parameters {
+        if !parameters.insert(parameter.name.as_str()) {
+            return Err(SemanticError { message: format!("نام ورودی «{}» بیش از یک بار آمده است", parameter.name) });
+        }
+    }
+    validate_statements(&function.body, function.return_type == "void")
+}
+
+fn validate_statements(statements: &[Statement], is_void: bool) -> Result<(), SemanticError> {
+    let mut locals = HashSet::new();
+    for statement in statements {
+        match statement {
+            Statement::Variable { name, .. } => {
+                if !locals.insert(name.as_str()) {
+                    return Err(SemanticError { message: format!("نام متغیر «{name}» در این بخش تکرار شده است") });
+                }
+            }
+            Statement::Return(value) => {
+                if is_void && value.is_some() {
+                    return Err(SemanticError { message: "تابع بی‌بازگشت نمی‌تواند مقداری بازگرداند".into() });
+                }
+                if !is_void && value.is_none() {
+                    return Err(SemanticError { message: "این تابع باید مقداری بازگرداند".into() });
+                }
+            }
+            Statement::Block(inner) => validate_statements(inner, is_void)?,
+            Statement::If { then_branch, else_branch, .. } => {
+                validate_statement(then_branch, is_void)?;
+                if let Some(branch) = else_branch { validate_statement(branch, is_void)?; }
+            }
+            Statement::While { body, .. } => validate_statement(body, is_void)?,
+            Statement::Expression(_) => {}
+        }
+    }
+    Ok(())
+}
+
+fn validate_statement(statement: &Statement, is_void: bool) -> Result<(), SemanticError> {
+    match statement {
+        Statement::Block(inner) => validate_statements(inner, is_void),
+        Statement::Return(value) => {
+            if is_void && value.is_some() {
+                Err(SemanticError { message: "تابع بی‌بازگشت نمی‌تواند مقداری بازگرداند".into() })
+            } else if !is_void && value.is_none() {
+                Err(SemanticError { message: "این تابع باید مقداری بازگرداند".into() })
+            } else { Ok(()) }
+        }
+        Statement::If { then_branch, else_branch, .. } => {
+            validate_statement(then_branch, is_void)?;
+            if let Some(branch) = else_branch { validate_statement(branch, is_void)?; }
+            Ok(())
+        }
+        Statement::While { body, .. } => validate_statement(body, is_void),
+        Statement::Variable { .. } | Statement::Expression(_) => Ok(()),
+    }
+}
+
+pub fn validate(program: &Program) -> Result<(), SemanticError> {
+    let mut imports = HashSet::new();
+    let mut classes = HashSet::new();
+    for item in &program.items {
+        match item {
+            Item::Import(path) => {
+                if !imports.insert(path.as_str()) {
+                    return Err(SemanticError { message: format!("فضای نام «{path}» دوبار وارد شده است") });
+                }
+            }
+            Item::Class { name, members, .. } => {
+                if !classes.insert(name.as_str()) {
+                    return Err(SemanticError { message: format!("ردهٔ «{name}» دوبار تعریف شده است") });
+                }
+                let mut member_names = HashSet::new();
+                for member in members {
+                    match member {
+                        Member::Field { name, .. } => {
+                            if !member_names.insert(name.as_str()) {
+                                return Err(SemanticError { message: format!("عضو «{name}» در ردهٔ «{name}» تکرار شده است") });
+                            }
+                        }
+                        Member::Method(function) => {
+                            if !member_names.insert(function.name.as_str()) {
+                                return Err(SemanticError { message: format!("نام روش «{}» در رده تکرار شده است", function.name) });
+                            }
+                            validate_function(function)?;
+                        }
+                    }
+                }
+            }
+            Item::Function(function) => validate_function(function)?,
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::{lexer::lex, parser::Parser};
+    use super::validate;
+
+    #[test]
+    fn rejects_duplicate_class_members() {
+        let source = "رده بازیکن { عدد جان; عدد جان; }";
+        let program = Parser::new(lex(source).unwrap()).parse_program().unwrap();
+        assert!(validate(&program).is_err());
+    }
+
+    #[test]
+    fn rejects_duplicate_parameters() {
+        let source = "رده بازیکن { تهی جابه‌جا(عدد مقدار, عدد مقدار) {} }";
+        let program = Parser::new(lex(source).unwrap()).parse_program().unwrap();
+        assert!(validate(&program).is_err());
+    }
+
+    #[test]
+    fn accepts_valid_persian_class() {
+        let source = "رده برنامه { ایستا تهی آغاز() { عدد شمار = ۱; چاپ(شمار); } }";
+        let program = Parser::new(lex(source).unwrap()).parse_program().unwrap();
+        assert!(validate(&program).is_ok());
+    }
+}

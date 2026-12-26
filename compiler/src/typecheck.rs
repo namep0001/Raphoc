@@ -84,6 +84,7 @@ fn type_from_name(name: &str) -> Type {
         "string" | "رشته" => Type::String,
         "bool" | "درست‌نما" => Type::Boolean,
         "void" | "تهی" => Type::Void,
+        "var" | "خودکار" => Type::Unknown,
         other => Type::Named(other.to_string()),
     }
 }
@@ -255,7 +256,15 @@ fn check_statements(statements: &[Statement], context: &mut Context<'_>) -> Resu
                 }
             }
             Statement::Variable { name, ty, initializer } => {
-                let declared = type_from_name(ty);
+                let declared = if ty == "var" || ty == "خودکار" {
+                    if let Some(value) = initializer {
+                        infer(value, context)?
+                    } else {
+                        return Err(type_error(format!("متغیر خودکار «{name}» باید مقدار آغازین داشته باشد")));
+                    }
+                } else {
+                    type_from_name(ty)
+                };
                 if let Some(value) = initializer {
                     let actual = infer(value, context)?;
                     if !compatible(&declared, &actual) {
@@ -396,6 +405,18 @@ mod tests {
     fn accepts_persian_numeric_and_boolean_expressions() {
         let source = "رده برنامه { تهی آغاز() { عدد شمار = ۱؛ اگر (شمار < ۳) { شمار += ۱؛ } } }";
         assert!(compile_check(source).is_ok());
+    }
+
+    #[test]
+    fn infers_local_variable_types_in_persian() {
+        let source = "رده برنامه { تهی آغاز() { خودکار شمار = ۱؛ خودکار نام = \"رافوک\"؛ چاپ(شمار)؛ چاپ(نام)؛ } }";
+        assert!(compile_check(source).is_ok());
+    }
+
+    #[test]
+    fn rejects_inferred_variable_without_initializer() {
+        let source = "رده برنامه { تهی آغاز() { خودکار شمار؛ } }";
+        assert!(compile_check(source).is_err());
     }
 
     #[test]

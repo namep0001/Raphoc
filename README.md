@@ -65,7 +65,7 @@ Persian mode has its own vocabulary and standard-library surface. It does not re
 
 ## Getting started
 
-The compiler is under active construction. See [the compiler guide](docs/compiler/building.md) for the current build state and [the roadmap](ROADMAP.md) for implementation status.
+The compiler is under active construction. See [the compiler guide](docs/compiler/building.md), the [Persian beginner tutorial](docs/fa/آموزش-نخست.md), the [Persian language specification](docs/fa/زبان-فارسی.md), and the [roadmap](ROADMAP.md).
 
 ## Design principles
 

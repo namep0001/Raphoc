@@ -476,6 +476,12 @@ mod tests {
     }
 
     #[test]
+    fn parses_native_persian_punctuation() {
+        let source = "استفاده از رافوک.پایه؛ همگانی رده برنامه { تهی آغاز() { چاپ(۱، ۲)؛ } }";
+        assert!(Parser::new(lex(source).unwrap()).parse_program().is_ok());
+    }
+
+    #[test]
     fn parses_structs_and_interface_signatures() {
         let source = "ساختار جایگاه { عدد ایکس; } پیمان حرکت { تهی جابه‌جا(عدد مقدار); }";
         let program = Parser::new(lex(source).unwrap()).parse_program().unwrap();

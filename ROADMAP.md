@@ -59,7 +59,8 @@ This roadmap distinguishes implemented work from design goals. A feature is not 
 - [ ] Full graph validation and diagnostics (basic document checks exist in the editor).
 - [ ] Graph-to-AST lowering.
 - [ ] Text-to-graph support for representable constructs.
-- [x] First browser-based visual editor prototype with node creation, dragging, connections, inspection and JSON save/load.\n- [ ] Production editor, compiler integration and graph debugging.
+- [x] First browser-based visual editor prototype with node creation, dragging, connections, inspection and JSON save/load.
+- [ ] Production editor, compiler integration and graph debugging.
 
 ## Milestone 7 — Production readiness
 

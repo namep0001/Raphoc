@@ -1,0 +1,54 @@
+# Type system and static analysis
+
+## Status
+
+This document describes the current compiler foundation and the rules that future milestones must preserve. The implementation is an early static checker, not a complete sound type system. In particular, generic types, inheritance-aware member lookup, overload resolution, definite assignment, nullable analysis, ownership and borrow checking are not implemented.
+
+## Type categories
+
+The current checker recognizes:
+
+- `int` / `عدد`
+- `float` / `اعشاری`
+- `double` / `دوریز`
+- `string` / `رشته`
+- `char` / `نویسه`
+- `bool` / `درست‌نما`
+- `void` / `تهی`
+- named class, struct and interface types
+- arrays of a single element type
+- `null` / `تهی‌ارجاع`
+- the internal unknown type used while resolving incomplete information
+
+The Persian and English spellings resolve to the same internal type representation.
+
+## Inference and conversions
+
+Local variables declared with `var` / `خودکار` infer their type from an initializer. An inferred local without an initializer is rejected.
+
+The initial conversion rules permit widening from integer to floating-point types, and from float to double. Assignment and argument checking use these compatibility rules. Implicit narrowing is rejected.
+
+Array literals infer an element type from their values. Incompatible element types are rejected. Array indexes must be integers.
+
+## Expressions
+
+The current checker validates numeric arithmetic, numeric comparisons, boolean logical operations, string concatenation, equality, assignment operators, unary operators and boolean conditions for `if`, `while` and `for`.
+
+Known function and method calls are checked for argument count and argument types. Constructor calls are checked when constructor metadata is available. Unresolved calls and some member accesses still produce an unknown type; this permissive behavior is temporary and must be replaced by complete name resolution before a stable release.
+
+## Return analysis
+
+A non-void top-level function must guarantee a return value. The current control-flow analysis recognizes direct returns, blocks containing a guaranteed-return statement, and if/else statements whose two branches both guarantee a return. It does not yet prove loop termination or analyze every control-flow construct.
+
+Void functions may omit a return statement. A return with a value must be compatible with the declared return type; a return without a value is valid only for void functions.
+
+## Planned soundness milestones
+
+1. Complete lexical name and type resolution, including imports and namespaces.
+2. Reject unresolved identifiers, calls and members instead of silently assigning unknown types.
+3. Add overload resolution, inheritance-aware lookup, generic types and constraints.
+4. Track definite assignment and immutable bindings.
+5. Define nullability and pattern matching rules.
+6. Implement ownership, borrowing and lifetime analysis as specified in the memory model.
+7. Add flow-sensitive narrowing and complete control-flow analysis.
+8. Keep English and Persian diagnostics semantically identical while localizing their presentation.

@@ -55,6 +55,8 @@ pub enum Expr {
     Character(String),
     Boolean(bool),
     Null,
+    This,
+    New { ty: String, arguments: Vec<Expr> },
     Unary { operator: String, operand: Box<Expr> },
     Binary { left: Box<Expr>, operator: String, right: Box<Expr> },
     Member { object: Box<Expr>, name: String },
@@ -369,6 +371,20 @@ impl Parser {
     }
 
     fn parse_prefix(&mut self) -> Result<Expr, ParseError> {
+        if self.take_keyword("this") { return Ok(Expr::This); }
+        if self.take_keyword("new") {
+            let ty = self.parse_type()?;
+            self.expect_symbol("(")?;
+            let mut arguments = Vec::new();
+            if !self.take_symbol(")") {
+                loop {
+                    arguments.push(self.parse_expression(0)?);
+                    if self.take_symbol(")") { break; }
+                    self.expect_symbol(",")?;
+                }
+            }
+            return Ok(Expr::New { ty, arguments });
+        }
         if self.take_symbol("!") || self.take_symbol("-") || self.take_symbol("+") {
             let operator = self.previous().lexeme.clone();
             let operand = self.parse_expression(8)?;
@@ -419,6 +435,19 @@ mod tests {
         let source = "استفاده از رافوک.پایه; همگانی رده برنامه {}";
         let program = Parser::new(lex(source).unwrap()).parse_program().unwrap();
         assert_eq!(program.items[0], Item::Import("رافوک.پایه".into()));
+    }
+
+    #[test]
+    fn parses_object_creation_and_current_instance() {
+        let source = "رده بازیکن { بازیکن سازنده() { این.جان = ۱; } تهی آغاز() { بازیکن دیگر = نو بازیکن(); } }";
+        let program = Parser::new(lex(source).unwrap()).parse_program().unwrap();
+        match &program.items[0] {
+            Item::Class { members, .. } => {
+                assert!(matches!(members[0], Member::Method(_)));
+                assert!(matches!(members[1], Member::Method(_)));
+            }
+            _ => panic!("expected class"),
+        }
     }
 
     #[test]

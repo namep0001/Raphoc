@@ -34,13 +34,13 @@ public class Analysis
 Illustrative Persian facade syntax (not implemented):
 
 ```raphoc
-استفاده از رافوک.پایتون.آرایه;
+استفاده از رافوک.پایتون.آرایه؛
 
 همگانی رده تحلیل
 {
     تهی آغاز()
     {
-        آرایه.بساز(۱، ۲، ۳);
+        آرایه.بساز(۱، ۲، ۳)؛
     }
 }
 ```

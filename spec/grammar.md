@@ -34,8 +34,11 @@ block          = "{" { statement } "}" ;
 statement      = block | "return" [ expression ] ";"
                | "if" "(" expression ")" statement [ "else" statement ]
                | "while" "(" expression ")" statement
+               | "for" "(" [ for-initializer ] ";" [ expression ] ";" [ expression ] ")" statement
+               | "break" ";" | "continue" ";"
                | type identifier [ "=" expression ] ";"
                | expression ";" ;
+for-initializer = type identifier [ "=" expression ] | expression ;
 expression     = prefix { postfix | binary-operation } ;
 prefix         = identifier | number | string | character | boolean | null
                | ( "!" | "-" | "+" ) expression
@@ -43,7 +46,7 @@ prefix         = identifier | number | string | character | boolean | null
 postfix        = "." identifier | "(" [ arguments ] ")" ;
 ```
 
-The grammar above uses canonical English token names for readability. Persian source uses the equivalent Persian spellings listed in [the Persian language specification](persian-language.md). The parser also accepts constructors whose name matches the containing class. Auto-properties with `get`/`set` or `دریافت`/`گماردن` accessors are supported; accessor bodies are currently skipped rather than semantically compiled. The parser does not yet support generic types, arrays, interfaces, structs, `for` loops, exceptions, lambdas or top-level functions.
+The grammar above uses canonical English token names for readability. Persian source uses the equivalent Persian spellings listed in [the Persian language specification](persian-language.md). The parser also accepts constructors whose name matches the containing class and counted `for` loops with optional initializer, condition and increment clauses. It recognizes `break` and `continue` statements; loop-context validation is not yet implemented. Auto-properties with `get`/`set` or `دریافت`/`گماردن` accessors are supported; accessor bodies are currently skipped rather than semantically compiled. The parser does not yet support generic types, arrays, interfaces, structs, exceptions, lambdas or top-level functions.
 
 ## Expression precedence
 

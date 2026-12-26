@@ -103,7 +103,7 @@ impl Parser {
         if self.check_symbol(symbol) { self.advance(); true } else { false }
     }
 
-    fn take_keyword(&mut self, keyword: &str) -> bool {
+    fn take_keyword(&mut self, keyword: &'static str) -> bool {
         if self.check_keyword(keyword) { self.advance(); true } else { false }
     }
 

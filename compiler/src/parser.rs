@@ -9,6 +9,8 @@ pub struct Program {
 pub enum Item {
     Import(String),
     Class { name: String, base: Option<String>, members: Vec<Member> },
+    Struct { name: String, members: Vec<Member> },
+    Interface { name: String, members: Vec<Member> },
     Function(Function),
 }
 
@@ -161,17 +163,23 @@ impl Parser {
                 self.expect_symbol(";")?;
                 items.push(Item::Import(path));
             } else if self.take_keyword("class") {
-                items.push(self.parse_class()?);
+                items.push(self.parse_type_declaration("class")?);
+            } else if self.take_keyword("struct") {
+                items.push(self.parse_type_declaration("struct")?);
+            } else if self.take_keyword("interface") {
+                items.push(self.parse_type_declaration("interface")?);
             } else {
-                return Err(self.error("در این بخش تنها دستور واردسازی یا رده پذیرفته می‌شود"));
+                return Err(self.error("در این بخش تنها واردسازی یا تعریف یک گونه پذیرفته می‌شود"));
             }
         }
         Ok(Program { items })
     }
 
-    fn parse_class(&mut self) -> Result<Item, ParseError> {
+    fn parse_type_declaration(&mut self, kind: &str) -> Result<Item, ParseError> {
         let name = self.expect_identifier()?;
-        let base = if self.take_symbol(":") { Some(self.expect_identifier()?) } else { None };
+        let base = if (kind == "class" || kind == "interface") && self.take_symbol(":") {
+            Some(self.expect_identifier()?)
+        } else { None };
         self.expect_symbol("{")?;
         let mut members = Vec::new();
         while !self.check_symbol("}") && !self.at_end() {
@@ -189,7 +197,7 @@ impl Parser {
             let member_name = self.expect_identifier()?;
             if self.take_symbol("(") {
                 let parameters = self.parse_parameters_after_open()?;
-                let body = self.parse_block()?;
+                let body = if self.take_symbol(";") { Vec::new() } else { self.parse_block()? };
                 members.push(Member::Method(Function { name: member_name, return_type: ty, parameters, body }));
             } else if self.take_symbol("{") {
                 let mut has_get = false;
@@ -223,7 +231,12 @@ impl Parser {
             }
         }
         self.expect_symbol("}")?;
-        Ok(Item::Class { name, base, members })
+        match kind {
+            "class" => Ok(Item::Class { name, base, members }),
+            "struct" => Ok(Item::Struct { name, members }),
+            "interface" => Ok(Item::Interface { name, members }),
+            _ => Err(self.error("گونهٔ تعریف ناشناخته است")),
+        }
     }
 
     fn parse_parameters_after_open(&mut self) -> Result<Vec<Parameter>, ParseError> {
@@ -454,6 +467,14 @@ mod tests {
         let source = "استفاده از رافوک.پایه; همگانی رده برنامه {}";
         let program = Parser::new(lex(source).unwrap()).parse_program().unwrap();
         assert_eq!(program.items[0], Item::Import("رافوک.پایه".into()));
+    }
+
+    #[test]
+    fn parses_structs_and_interface_signatures() {
+        let source = "ساختار جایگاه { عدد ایکس; } پیمان حرکت { تهی جابه‌جا(عدد مقدار); }";
+        let program = Parser::new(lex(source).unwrap()).parse_program().unwrap();
+        assert!(matches!(program.items[0], Item::Struct { .. }));
+        assert!(matches!(program.items[1], Item::Interface { .. }));
     }
 
     #[test]

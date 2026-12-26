@@ -1,26 +1,35 @@
 # Raphoc Visual
 
-Raphoc Visual is the planned node-based authoring mode. It is not implemented yet.
+Raphoc Visual is an early browser-based graph editor prototype.
 
-## Shared semantic model
+## Open the editor
 
-A visual graph must lower into the same typed intermediate representation used by text programs. Nodes are not a separate runtime with subtly different behavior.
+Open `editor/index.html` in a modern browser. It has no build step or external JavaScript dependencies.
 
-## Planned node categories
+## Implemented prototype interactions
 
-- Entry points and events
-- Function calls and returns
-- Variables and assignments
-- Branches and loops
-- Arithmetic and comparisons
-- Object construction and member access
-- Async operations
-- Explicit ownership and resource-lifetime nodes
+- Persian and English editor interface, with Persian selected by default.
+- Add event, branch, loop, variable, math, literal, call and return nodes.
+- Drag nodes around the canvas.
+- Select nodes and edit their symbols, labels and literal values.
+- Change literal output types between number, Boolean and text.
+- Connect compatible input and output pins.
+- Remove selected nodes and their attached connections.
+- Save and reopen version-1 `.raphocgraph` documents as JSON.
 
-## Graph document requirements
+## Current limitations
 
-The eventual format will be versioned JSON with stable node IDs, typed pins, explicit connections, source-language metadata and deterministic serialization. Invalid graphs must produce diagnostics before code generation.
+- The editor does not execute graphs.
+- Graphs are not yet lowered into the compiler syntax tree.
+- Node type checking is limited to matching pin labels and basic pin types.
+- There is no undo/redo, zoom-to-fit, search, debugger, custom node editor or graph diff.
+- Text-to-graph conversion is not implemented.
+- The graph format and editor are prototypes and may change before stabilization.
 
-## Round-trip expectations
+## Data format
 
-Graph-to-text export is required for supported constructs. Text-to-graph conversion is best-effort: unsupported constructs remain visible as opaque source nodes rather than being silently discarded.
+See [the graph format specification](../FORMAT.md), [the version-1 JSON schema](../schema/graph-v1.schema.json) and [the sample graph](../../examples/move-forward.raphocgraph).
+
+## Persian interface
+
+Persian labels are stored in [the Persian locale catalog](../locales/fa.json). The Persian source language is intended to use Persian node symbols and Persian-facing library names throughout.

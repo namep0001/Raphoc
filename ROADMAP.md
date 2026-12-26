@@ -8,15 +8,15 @@ This roadmap distinguishes implemented work from design goals. A feature is not 
 - [x] Record English, Persian and visual authoring as first-class goals.
 - [x] Define an initial Persian keyword vocabulary.
 - [x] Add an initial Rust compiler workspace and source-normalization command.
-- [ ] Add automated tests and continuous integration.
+- [x] Add automated tests and continuous integration.
 
 ## Milestone 1 — Language front end
 
-- [ ] Unicode-aware lexer with precise source spans.
-- [ ] Parser and stable abstract syntax tree.
-- [ ] English and Persian grammar mapped to the same AST.
-- [ ] Diagnostics with English and Persian localization.
-- [ ] Imports, namespaces, functions, variables and control flow.
+- [x] Initial Unicode-aware lexer with line and column spans (partial grammar coverage).
+- [x] Initial parser and syntax tree for imports, classes, fields, methods, parameters, blocks, variables, return, if, while and basic expressions (not complete).
+- [x] Initial English and Persian keywords mapped to the same syntax tree.
+- [ ] Complete diagnostic localization and source-span reporting (early Persian diagnostics exist).
+- [ ] Complete imports, namespaces, functions, variables and control flow (initial subset exists).
 
 ## Milestone 2 — Type system
 

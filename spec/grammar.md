@@ -21,7 +21,9 @@ class-declaration = [ modifier ] "class" identifier [ ":" identifier ]
                     "{" { member } "}" ;
 member         = { modifier } type identifier
                  ( "(" [ parameters ] ")" block
+                 | "{" accessor { accessor } "}"
                  | [ "=" expression ] ";" ) ;
+accessor       = ("get" | "set" | "دریافت" | "گماردن") [ block | ";" ] ;
 parameters     = parameter { "," parameter } ;
 parameter      = type identifier ;
 type           = identifier | "void" | "int" | "float" | "double" | "string" | "bool" ;
@@ -39,7 +41,7 @@ prefix         = identifier | number | string | character | boolean | null
 postfix        = "." identifier | "(" [ arguments ] ")" ;
 ```
 
-The grammar above uses canonical English token names for readability. Persian source uses the equivalent Persian spellings listed in [the Persian language specification](persian-language.md). The parser does not yet support every listed lexical operator, generic types, arrays, constructors, properties, interfaces, structs, `for` loops, exceptions, lambdas or top-level functions.
+The grammar above uses canonical English token names for readability. Persian source uses the equivalent Persian spellings listed in [the Persian language specification](persian-language.md). The parser also accepts constructors whose name matches the containing class. Auto-properties with `get`/`set` or `دریافت`/`گماردن` accessors are supported; accessor bodies are currently skipped rather than semantically compiled. The parser does not yet support generic types, arrays, interfaces, structs, `for` loops, exceptions, lambdas or top-level functions.
 
 ## Expression precedence
 

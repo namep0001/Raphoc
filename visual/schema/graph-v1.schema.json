@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://raphoc.dev/schemas/graph-v1.schema.json",
+  "$id": "urn:raphoc:schema:graph-v1",
   "title": "Raphoc Visual Graph",
   "type": "object",
   "required": ["formatVersion", "sourceLanguage", "nodes", "connections"],

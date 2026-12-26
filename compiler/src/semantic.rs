@@ -79,6 +79,7 @@ fn validate_statement(statement: &Statement, is_void: bool, loop_depth: usize) -
 pub fn validate(program: &Program) -> Result<(), SemanticError> {
     let mut imports = HashSet::new();
     let mut classes = HashSet::new();
+    let mut functions = HashSet::new();
     for item in &program.items {
         match item {
             Item::Import(path) => {
@@ -131,7 +132,15 @@ pub fn validate(program: &Program) -> Result<(), SemanticError> {
                     }
                 }
             }
-            Item::Function(function) => validate_function(function)?,
+            Item::Function(function) => {
+                if function.return_type == "var" || function.parameters.iter().any(|p| p.ty == "var") {
+                    return Err(SemanticError { message: "گونهٔ خودکار در تابع سراسری مجاز نیست".into() });
+                }
+                if !functions.insert(function.name.as_str()) {
+                    return Err(SemanticError { message: format!("تابع «{}» دوبار تعریف شده است", function.name) });
+                }
+                validate_function(function)?;
+            }
         }
     }
     Ok(())

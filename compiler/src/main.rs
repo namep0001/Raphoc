@@ -1,0 +1,184 @@
+use std::{env, fs, process};
+
+fn keyword(word: &str) -> Option<&'static str> {
+    Some(match word {
+        "استفاده" => "using",
+        "همگانی" => "public",
+        "نهان" => "private",
+        "وابسته" => "protected",
+        "رده" => "class",
+        "ساختار" => "struct",
+        "پیمان" => "interface",
+        "تهی" => "void",
+        "عدد" => "int",
+        "اعشاری" => "float",
+        "دوریز" => "double",
+        "رشته" => "string",
+        "درست‌نما" => "bool",
+        "اگر" => "if",
+        "وگرنه" => "else",
+        "تاوقتی" => "while",
+        "برای" => "for",
+        "بازگردان" => "return",
+        "نو" => "new",
+        "این" => "this",
+        "ایستا" => "static",
+        "درست" => "true",
+        "نادرست" => "false",
+        "تهی‌ارجاع" => "null",
+        "بشکن" => "break",
+        "ادامه" => "continue",
+        _ => return None,
+    })
+}
+
+fn is_ident_start(c: char) -> bool {
+    c == '_' || c.is_alphabetic()
+}
+
+fn is_ident_continue(c: char) -> bool {
+    c == '_' || c.is_alphanumeric() || c == '\u{200c}'
+}
+
+// Normalize code identifiers while leaving strings, character literals and comments untouched.
+fn normalize(source: &str) -> String {
+    let chars: Vec<char> = source.chars().collect();
+    let mut out = String::with_capacity(source.len());
+    let mut i = 0;
+    while i < chars.len() {
+        let c = chars[i];
+        if c == '"' || c == '\'' {
+            let quote = c;
+            out.push(c);
+            i += 1;
+            while i < chars.len() {
+                let x = chars[i];
+                out.push(x);
+                i += 1;
+                if x == '\\' && i < chars.len() {
+                    out.push(chars[i]);
+                    i += 1;
+                } else if x == quote {
+                    break;
+                }
+            }
+            continue;
+        }
+        if c == '/' && i + 1 < chars.len() && (chars[i + 1] == '/' || chars[i + 1] == '*') {
+            let block = chars[i + 1] == '*';
+            out.push(c);
+            out.push(chars[i + 1]);
+            i += 2;
+            if block {
+                while i < chars.len() {
+                    let x = chars[i];
+                    out.push(x);
+                    i += 1;
+                    if x == '*' && i < chars.len() && chars[i] == '/' {
+                        out.push('/');
+                        i += 1;
+                        break;
+                    }
+                }
+            } else {
+                while i < chars.len() && chars[i] != '\n' {
+                    out.push(chars[i]);
+                    i += 1;
+                }
+            }
+            continue;
+        }
+        if is_ident_start(c) {
+            let start = i;
+            i += 1;
+            while i < chars.len() && is_ident_continue(chars[i]) {
+                i += 1;
+            }
+            let word: String = chars[start..i].iter().collect();
+            out.push_str(keyword(&word).unwrap_or(&word));
+            continue;
+        }
+        out.push(c);
+        i += 1;
+    }
+    out
+}
+
+fn check_delimiters(source: &str) -> Result<(), String> {
+    let mut stack: Vec<(char, usize)> = Vec::new();
+    let mut chars = source.char_indices().peekable();
+    let mut quote: Option<char> = None;
+    let mut escaped = false;
+    let mut line_comment = false;
+    let mut block_comment = false;
+
+    while let Some((byte, c)) = chars.next() {
+        let next = chars.peek().map(|(_, c)| *c);
+        if line_comment {
+            if c == '\n' { line_comment = false; }
+            continue;
+        }
+        if block_comment {
+            if c == '*' && next == Some('/') {
+                chars.next();
+                block_comment = false;
+            }
+            continue;
+        }
+        if let Some(q) = quote {
+            if escaped { escaped = false; }
+            else if c == '\\' { escaped = true; }
+            else if c == q { quote = None; }
+            continue;
+        }
+        if c == '/' && next == Some('/') {
+            chars.next();
+            line_comment = true;
+            continue;
+        }
+        if c == '/' && next == Some('*') {
+            chars.next();
+            block_comment = true;
+            continue;
+        }
+        if c == '"' || c == '\'' { quote = Some(c); continue; }
+        if c == '(' || c == '{' || c == '[' {
+            stack.push((c, byte));
+        } else if c == ')' || c == '}' || c == ']' {
+            let expected = match c { ')' => '(', '}' => '{', ']' => '[', _ => unreachable!() };
+            match stack.pop() {
+                Some((open, _)) if open == expected => {},
+                Some((open, pos)) => return Err(format!("mismatched delimiter at byte {byte}: opened '{open}' at byte {pos}")),
+                None => return Err(format!("unexpected closing delimiter '{c}' at byte {byte}")),
+            }
+        }
+    }
+    if let Some((open, pos)) = stack.pop() {
+        return Err(format!("unclosed delimiter '{open}' opened at byte {pos}"));
+    }
+    if quote.is_some() { return Err("unterminated string or character literal".into()); }
+    if block_comment { return Err("unterminated block comment".into()); }
+    Ok(())
+}
+
+fn usage() {
+    eprintln!("Raphoc compiler foundation\n\nUsage:\n  raphoc normalize <source-file>\n  raphoc check <source-file>");
+}
+
+fn main() {
+    let args: Vec<String> = env::args().collect();
+    if args.len() != 3 { usage(); process::exit(2); }
+    let command = &args[1];
+    let source = match fs::read_to_string(&args[2]) {
+        Ok(s) => s,
+        Err(e) => { eprintln!("raphoc: cannot read {}: {e}", args[2]); process::exit(1); }
+    };
+    match command.as_str() {
+        "normalize" => print!("{}", normalize(&source)),
+        "check" => match check_delimiters(&source) {
+            Ok(()) => println!("{}: delimiters are balanced (syntax is not fully validated)", args[2]),
+            Err(e) => { eprintln!("{}: {e}", args[2]); process::exit(1); }
+        },
+        _ => { usage(); process::exit(2); }
+    }
+}

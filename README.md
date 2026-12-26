@@ -1,2 +1,70 @@
 # Raphoc
-A hybrid programming language
+
+<p align="center">
+  <img src="assets/brand/raphoc-mark.svg" width="112" alt="Raphoc mark">
+</p>
+
+<h1 align="center">Raphoc</h1>
+<p align="center"><strong>One language. Three ways to create.</strong></p>
+<p align="center">A planned native, multilingual and visual programming language.</p>
+
+Raphoc is an ambitious general-purpose language project designed around three equally important authoring modes:
+
+- **English source** with a clean, Unity-inspired class and component style.
+- **Persian source** with a genuinely Persian vocabulary, standard-library surface and right-to-left editor experience.
+- **Visual programs** built from typed nodes and represented by the same language model.
+
+The long-term compiler direction is native code generation, explicit and predictable memory management, and optional runtime services. Python interoperability is planned as an integration layer so existing Python packages can be used where practical.
+
+> **Project status: early development.** This repository currently contains the language direction, initial compiler foundation and design documentation. It is not yet a production compiler. Native code generation, complete type checking, memory safety, Python interoperability and the visual editor are roadmap work; do not treat them as implemented.
+
+## A first look
+
+English:
+
+```raphoc
+استفاده از رافوک.پایه;
+
+همگانی رده بازیکن : موجودیت
+{
+    همگانی اعشاری سرعت = 5.0;
+
+    تهی آغاز()
+    {
+        چاپ("بازیکن آماده شد");
+    }
+}
+```
+
+Persian keywords and the standard-library names above are intended to be Persian. The compiler's internal representation is language-neutral; the editor must preserve the spelling selected by the author.
+
+## Repository map
+
+- `compiler/` — compiler implementation.
+- `spec/` — normative language design.
+- `docs/` — guides, tutorials and reference material.
+- `examples/` — example programs.
+- `visual/` — visual-program graph format and editor design.
+- `branding/` and `assets/` — identity, logo and project artwork.
+
+## Getting started
+
+The compiler is under active construction. See [the compiler guide](docs/compiler/building.md) for the current build state and [the roadmap](ROADMAP.md) for implementation status.
+
+## Design principles
+
+1. Native performance must be measured, not advertised without benchmarks.
+2. Memory safety must be enforced by compiler rules, not marketing claims.
+3. English and Persian are first-class source languages.
+4. Persian mode must not require English keywords or English standard-library names.
+5. Visual graphs and text source must share one semantic model.
+6. Python interoperability must be explicit about runtime and packaging costs.
+7. The language specification is the contract; examples and compiler behavior must follow it.
+
+## Contributing
+
+Read [CONTRIBUTING.md](CONTRIBUTING.md), then open an issue before proposing a major language change.
+
+## License
+
+Apache-2.0. See [LICENSE](LICENSE).

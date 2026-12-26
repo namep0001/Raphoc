@@ -491,6 +491,12 @@ mod tests {
     }
 
     #[test]
+    fn supports_persian_character_type_and_literal() {
+        let source = "رده برنامه { تهی آغاز() { نویسه حرف = 'الف'؛ } }";
+        assert!(compile_check(source).is_ok());
+    }
+
+    #[test]
     fn rejects_incompatible_persian_assignment() {
         let source = "رده برنامه { تهی آغاز() { رشته نام = ۱۲؛ } }";
         assert!(compile_check(source).is_err());

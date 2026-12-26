@@ -29,5 +29,11 @@ jobs:
           cargo run -p raphoc-compiler -- check examples/project/src/برنامه.raphoc
       - name: Check visual editor JavaScript
         run: node --check visual/editor/app.js
+      - name: Validate visual graph and locale JSON
+        run: |
+          python -m json.tool visual/schema/graph-v1.schema.json > /dev/null
+          python -m json.tool examples/move-forward.raphocgraph > /dev/null
+          python -m json.tool visual/locales/fa.json > /dev/null
+          python -m json.tool visual/locales/en.json > /dev/null
       - name: Build
         run: cargo build --workspace --release

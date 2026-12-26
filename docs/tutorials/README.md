@@ -7,6 +7,7 @@ Raphoc tutorials are published alongside compiler milestones. Every executable e
 - [آموزش نخست: ساخت یک برنامهٔ فارسی](../fa/آموزش-نخست.md)
 - [زبان فارسی رافوک](../fa/زبان-فارسی.md)
 - [واژه‌نامهٔ فنی فارسی](../fa/واژه‌نامه.md)
+- [کتابخانهٔ پایهٔ فارسی](../fa/کتابخانه-پایه.md)
 
 ## English
 

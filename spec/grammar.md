@@ -5,8 +5,8 @@ This document records the grammar currently accepted by the parser prototype. It
 ## Lexical forms
 
 - Identifiers: Unicode alphabetic start, followed by Unicode alphanumeric characters, underscore or zero-width non-joiner.
-- Integer and decimal literals: ASCII, Persian or Arabic-Indic digits.
-- Strings: double-quoted, with backslash escapes.
+- Integer and decimal literals: ASCII, Persian or Arabic-Indic digits, optional exponent and common numeric suffixes.
+- Strings: double-quoted, with backslash escapes; interpolated strings begin with `$\"`.
 - Character literals: single-quoted, with backslash escapes.
 - Comments: `// line` and `/* block */`.
 - Operators: arithmetic, comparison, logical, assignment and member-access punctuation supported by the lexer.
@@ -40,7 +40,8 @@ statement      = block | "return" [ expression ] ";"
                | expression ";" ;
 for-initializer = type identifier [ "=" expression ] | expression ;
 expression     = prefix { postfix | binary-operation } ;
-prefix         = identifier | number | string | character | boolean | null
+prefix         = identifier | number | string | character | boolean | null | "this"
+               | "new" type "(" [ arguments ] ")"
                | ( "!" | "-" | "+" ) expression
                | "(" expression ")" ;
 postfix        = "." identifier | "(" [ arguments ] ")" ;

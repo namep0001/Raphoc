@@ -8,6 +8,7 @@ Raphoc tutorials are published alongside compiler milestones. Every executable e
 - [زبان فارسی رافوک](../fa/زبان-فارسی.md)
 - [واژه‌نامهٔ فنی فارسی](../fa/واژه‌نامه.md)
 - [کتابخانهٔ پایهٔ فارسی](../fa/کتابخانه-پایه.md)
+- [طرح مدیریت حافظه](../fa/مدیریت-حافظه.md)
 
 ## English
 

@@ -27,6 +27,7 @@ jobs:
           cargo run -p raphoc-compiler -- check examples/player-unity-style-en.raphoc
           cargo run -p raphoc-compiler -- check examples/player-unity-style-fa.raphoc
           cargo run -p raphoc-compiler -- check examples/project/src/برنامه.raphoc
+          cargo run -p raphoc-compiler -- check examples/functions-fa.raphoc
       - name: Check visual editor JavaScript
         run: node --check visual/editor/app.js
       - name: Validate visual graph and locale JSON

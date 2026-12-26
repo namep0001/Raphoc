@@ -17,5 +17,11 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - name: Test
         run: cargo test --workspace
+      - name: Validate English example
+        run: cargo run -p raphoc-compiler -- check examples/hello-en.raphoc
+      - name: Validate Persian examples
+        run: |
+          cargo run -p raphoc-compiler -- check examples/hello-fa.raphoc
+          cargo run -p raphoc-compiler -- check examples/player-fa.raphoc
       - name: Build
         run: cargo build --workspace --release

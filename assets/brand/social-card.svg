@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 640" role="img" aria-labelledby="title desc">
+  <title id="title">Raphoc social preview</title>
+  <desc id="desc">A programming language project for native compilation, English and Persian source, and visual programming.</desc>
+  <defs>
+    <linearGradient id="glow" x1="90" y1="60" x2="1170" y2="580" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#35D6C5" stop-opacity=".24"/><stop offset="1" stop-color="#7867FF" stop-opacity=".2"/>
+    </linearGradient>
+    <linearGradient id="logo" x1="40" y1="40" x2="220" y2="220" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#35D6C5"/><stop offset="1" stop-color="#7867FF"/>
+    </linearGradient>
+  </defs>
+  <rect width="1280" height="640" rx="32" fill="#0B1220"/>
+  <circle cx="1050" cy="150" r="370" fill="url(#glow)"/>
+  <circle cx="220" cy="610" r="320" fill="url(#glow)" opacity=".55"/>
+  <rect x="82" y="100" width="190" height="190" rx="48" fill="#101827" stroke="#26364C" stroke-width="2"/>
+  <g fill="none" stroke="url(#logo)" stroke-width="17" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M125 154h40l55 73"/><path d="M229 154h-40l-24 73"/><path d="M177 264v-37"/>
+  </g>
+  <circle cx="177" cy="227" r="14" fill="#F5FAFF"/>
+  <text x="322" y="210" fill="#F5FAFF" font-family="Inter,Segoe UI,sans-serif" font-size="86" font-weight="750" letter-spacing="5">RAPHOC</text>
+  <text x="326" y="274" fill="#A8B8CC" font-family="Inter,Segoe UI,sans-serif" font-size="29">One language. Three ways to create.</text>
+  <text x="326" y="326" fill="#35D6C5" font-family="Tahoma,Arial,sans-serif" font-size="26" direction="rtl">یک زبان، سه راه برای آفرینش</text>
+  <g font-family="Inter,Segoe UI,sans-serif" font-size="20" font-weight="600">
+    <rect x="88" y="430" width="330" height="92" rx="18" fill="#14283A" stroke="#2D5961"/>
+    <text x="122" y="485" fill="#8DE9DD">NATIVE COMPILATION</text>
+    <rect x="475" y="430" width="330" height="92" rx="18" fill="#1C2340" stroke="#4A477B"/>
+    <text x="514" y="485" fill="#BFB5FF">ENGLISH + فارسی</text>
+    <rect x="862" y="430" width="330" height="92" rx="18" fill="#2B2638" stroke="#654A68"/>
+    <text x="914" y="485" fill="#F0B7D4">VISUAL PROGRAMMING</text>
+  </g>
+  <text x="90" y="585" fill="#647A95" font-family="Inter,Segoe UI,sans-serif" font-size="17">Early development · Open language design</text>
+</svg>

@@ -205,7 +205,7 @@ pub fn lex(source: &str) -> Result<Vec<Token>, LexError> {
                 i += 1;
             }
             let symbol: String = chars[start..i].iter().collect();
-            if !symbol.chars().all(|x| "(){}[];,.?:+-*/%!=<>|&^~".contains(x)) {
+            if !symbol.chars().all(|x| "(){}[];,.?:+-*/%!=<>|&^~،؛".contains(x)) {
                 return Err(LexError { message: format!("نشان ناشناخته: {symbol}"), line: start_line, column: start_column });
             }
             kind = TokenKind::Symbol;

@@ -26,6 +26,7 @@ pub struct LexError {
 fn keyword(word: &str) -> Option<&'static str> {
     Some(match word {
         "using" | "استفاده" => "using",
+        "var" | "خودکار" => "var",
         "public" | "همگانی" => "public",
         "private" | "نهان" => "private",
         "protected" | "وابسته" => "protected",

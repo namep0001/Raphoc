@@ -217,8 +217,14 @@ fn infer(expression: &Expr, context: &mut Context<'_>) -> Result<Type, TypeError
             let mut element_type = Type::Unknown;
             for value in values {
                 let current = infer(value, context)?;
-                if element_type == Type::Unknown { element_type = current; }
-                else if !compatible(&element_type, &current) && !compatible(&current, &element_type) {
+                if element_type == Type::Unknown {
+                    element_type = current;
+                } else if compatible(&element_type, &current) {
+                    // Keep the existing element type when the new value widens into it.
+                } else if compatible(&current, &element_type) {
+                    // Widen the inferred element type to accommodate the previous values.
+                    element_type = current;
+                } else {
                     return Err(type_error("همهٔ خانه‌های آرایه باید گونه‌های سازگار داشته باشند"));
                 }
             }
@@ -457,6 +463,12 @@ mod tests {
     #[test]
     fn checks_array_inference_and_indexing() {
         let source = "رده برنامه { تهی آغاز() { خودکار داده‌ها = [۱، ۲، ۳]؛ خودکار نخست = داده‌ها[۰]؛ چاپ(نخست)؛ } }";
+        assert!(compile_check(source).is_ok());
+    }
+
+    #[test]
+    fn widens_mixed_numeric_array_element_type() {
+        let source = "رده برنامه { تهی آغاز() { خودکار داده‌ها = [۱، ۲٫۵]؛ اعشاری مقدار = داده‌ها[۰]؛ } }";
         assert!(compile_check(source).is_ok());
     }
 

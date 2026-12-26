@@ -32,6 +32,19 @@ Convert Persian keywords to their internal English spellings for compiler debugg
 cargo run -p raphoc-compiler -- normalize examples/hello-fa.raphoc
 ```
 
+## Persian command aliases
+
+Persian source projects may use fully Persian command names:
+
+```sh
+raphoc واژه‌ها examples/hello-fa.raphoc
+raphoc درخت examples/hello-fa.raphoc
+raphoc بررسی examples/hello-fa.raphoc
+raphoc همسان‌سازی examples/hello-fa.raphoc
+```
+
+The aliases run the same compiler stages as their English counterparts.
+
 ## Current commands
 
 | Command | Current behavior |

@@ -6,6 +6,8 @@
 
 <h1 align="center">Raphoc</h1>
 <p align="center"><strong>One language. Three ways to create.</strong></p>
+
+<p align="center"><a href="https://github.com/namep0001/Raphoc/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/namep0001/Raphoc/actions/workflows/ci.yml/badge.svg?branch=development%2Fraphoc-language-foundation"></a> <img alt="License" src="https://img.shields.io/badge/license-Apache--2.0-blue.svg"></p>
 <p align="center">A planned native, multilingual and visual programming language.</p>
 
 Raphoc is an ambitious general-purpose language project designed around three equally important authoring modes:

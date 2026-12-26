@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raphoc.dev/schemas/graph-v1.schema.json",
+  "title": "Raphoc Visual Graph",
+  "type": "object",
+  "required": ["formatVersion", "sourceLanguage", "nodes", "connections"],
+  "properties": {
+    "formatVersion": { "const": 1 },
+    "sourceLanguage": { "enum": ["en", "fa", "mixed"] },
+    "name": { "type": "string" },
+    "nodes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "kind", "position"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "kind": {
+            "enum": ["event", "literal", "variable.get", "variable.set", "operator", "call", "branch", "loop", "return", "comment"]
+          },
+          "symbol": { "type": "string" },
+          "value": {},
+          "position": {
+            "type": "object",
+            "required": ["x", "y"],
+            "properties": {
+              "x": { "type": "number" },
+              "y": { "type": "number" }
+            },
+            "additionalProperties": false
+          },
+          "data": { "type": "object" }
+        },
+        "additionalProperties": false
+      }
+    },
+    "connections": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["fromNode", "fromPin", "toNode", "toPin"],
+        "properties": {
+          "fromNode": { "type": "string" },
+          "fromPin": { "type": "string" },
+          "toNode": { "type": "string" },
+          "toPin": { "type": "string" }
+        },
+        "additionalProperties": false
+      }
+    },
+    "variables": { "type": "array", "items": { "type": "object" } },
+    "metadata": { "type": "object" }
+  },
+  "additionalProperties": false
+}

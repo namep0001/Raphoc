@@ -1,0 +1,55 @@
+{
+  "formatVersion": 1,
+  "sourceLanguage": "fa",
+  "name": "حرکت رو به جلو",
+  "nodes": [
+    {
+      "id": "event-update",
+      "kind": "event",
+      "symbol": "event.update",
+      "position": { "x": 80, "y": 120 },
+      "data": { "label": "هنگام به‌روزرسانی" }
+    },
+    {
+      "id": "speed",
+      "kind": "variable.get",
+      "symbol": "سرعت",
+      "position": { "x": 80, "y": 280 },
+      "data": { "type": "float" }
+    },
+    {
+      "id": "delta",
+      "kind": "call",
+      "symbol": "زمان.گام",
+      "position": { "x": 300, "y": 280 },
+      "data": { "returnType": "float" }
+    },
+    {
+      "id": "multiply",
+      "kind": "operator",
+      "symbol": "*",
+      "position": { "x": 520, "y": 240 },
+      "data": { "operator": "multiply", "inputType": "float", "outputType": "float" }
+    },
+    {
+      "id": "move",
+      "kind": "call",
+      "symbol": "حرکت",
+      "position": { "x": 760, "y": 120 },
+      "data": { "parameterTypes": ["float"] }
+    }
+  ],
+  "connections": [
+    { "fromNode": "event-update", "fromPin": "exec", "toNode": "move", "toPin": "exec" },
+    { "fromNode": "speed", "fromPin": "value", "toNode": "multiply", "toPin": "left" },
+    { "fromNode": "delta", "fromPin": "value", "toNode": "multiply", "toPin": "right" },
+    { "fromNode": "multiply", "fromPin": "value", "toNode": "move", "toPin": "distance" }
+  ],
+  "variables": [
+    { "name": "سرعت", "type": "float", "default": 5.0 }
+  ],
+  "metadata": {
+    "editor": "Raphoc Visual",
+    "locale": "fa"
+  }
+}

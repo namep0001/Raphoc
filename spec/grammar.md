@@ -1,0 +1,59 @@
+# Initial Raphoc grammar
+
+This document records the grammar currently accepted by the parser prototype. It is intentionally a subset, not the complete language specification. English and Persian keyword spellings map to the same token kinds.
+
+## Lexical forms
+
+- Identifiers: Unicode alphabetic start, followed by Unicode alphanumeric characters, underscore or zero-width non-joiner.
+- Integer and decimal literals: ASCII, Persian or Arabic-Indic digits.
+- Strings: double-quoted, with backslash escapes.
+- Character literals: single-quoted, with backslash escapes.
+- Comments: `// line` and `/* block */`.
+- Operators: arithmetic, comparison, logical, assignment and member-access punctuation supported by the lexer.
+
+## Grammar subset (EBNF)
+
+```ebnf
+program        = { import | class-declaration } ;
+import         = "using" [ "از" ] qualified-name ";" ;
+qualified-name = identifier { "." identifier } ;
+class-declaration = [ modifier ] "class" identifier [ ":" identifier ]
+                    "{" { member } "}" ;
+member         = { modifier } type identifier
+                 ( "(" [ parameters ] ")" block
+                 | [ "=" expression ] ";" ) ;
+parameters     = parameter { "," parameter } ;
+parameter      = type identifier ;
+type           = identifier | "void" | "int" | "float" | "double" | "string" | "bool" ;
+modifier       = "public" | "private" | "protected" | "static" ;
+block          = "{" { statement } "}" ;
+statement      = block | "return" [ expression ] ";"
+               | "if" "(" expression ")" statement [ "else" statement ]
+               | "while" "(" expression ")" statement
+               | type identifier [ "=" expression ] ";"
+               | expression ";" ;
+expression     = prefix { postfix | binary-operation } ;
+prefix         = identifier | number | string | character | boolean | null
+               | ( "!" | "-" | "+" ) expression
+               | "(" expression ")" ;
+postfix        = "." identifier | "(" [ arguments ] ")" ;
+```
+
+The grammar above uses canonical English token names for readability. Persian source uses the equivalent Persian spellings listed in [the Persian language specification](persian-language.md). The parser does not yet support every listed lexical operator, generic types, arrays, constructors, properties, interfaces, structs, `for` loops, exceptions, lambdas or top-level functions.
+
+## Expression precedence
+
+From lowest to highest:
+
+1. Assignment: `=`, `+=`, `-=`, `*=`, `/=` (right associative).
+2. Logical OR: `||`.
+3. Logical AND: `&&`.
+4. Equality: `==`, `!=`.
+5. Comparison: `<`, `>`, `<=`, `>=`.
+6. Addition: `+`, `-`.
+7. Multiplication: `*`, `/`, `%`.
+8. Prefix: `!`, `-`, `+`.
+
+## Stability
+
+No grammar rule is stable until it has parser tests, diagnostic tests, and an entry in the normative language specification.

@@ -20,7 +20,7 @@ This roadmap distinguishes implemented work from design goals. A feature is not 
 
 ## Milestone 2 — Type system
 
-- [ ] Static types and inference (initial structural semantic checks exist).
+- [ ] Complete static type system and inference (initial primitive-expression type checker exists).
 - [ ] Classes, structs, interfaces and generics.
 - [ ] Pattern matching and exhaustive checks.
 - [ ] Ownership, borrowing and lifetime analysis.

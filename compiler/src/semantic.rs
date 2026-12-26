@@ -93,6 +93,20 @@ pub fn validate(program: &Program) -> Result<(), SemanticError> {
                             }
                             validate_function(function)?;
                         }
+                        Member::Property { name, .. } => {
+                            if !member_names.insert(name.as_str()) {
+                                return Err(SemanticError { message: format!("نام ویژگی «{name}» در رده تکرار شده است") });
+                            }
+                        }
+                        Member::Constructor { parameters, body } => {
+                            let constructor = Function {
+                                name: "سازنده".into(),
+                                return_type: "void".into(),
+                                parameters: parameters.clone(),
+                                body: body.clone(),
+                            };
+                            validate_function(&constructor)?;
+                        }
                     }
                 }
             }

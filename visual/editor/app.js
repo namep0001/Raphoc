@@ -123,6 +123,8 @@
     document.documentElement.lang = locale;
     document.documentElement.dir = tr.dir;
     document.body.dir = tr.dir;
+    $("zoom-reset").textContent = locale === "fa" ? "۱۰۰٪" : "100%";
+    $("delete-node").title = tr.deleteNode;
     const ids = {
       "editor-subtitle":"subtitle","document-label":"document","new-graph":"fresh","open-graph":"open","save-graph":"save",
       "palette-title":"palette","group-flow":"flow","group-data":"data","group-actions":"actions",
@@ -210,8 +212,8 @@
     if (!pin) return null;
     const canvasRect = $("canvas").getBoundingClientRect();
     const rect = pin.getBoundingClientRect();
-    return { x: rect.left + rect.width/2 - canvasRect.left + $("canvas").scrollLeft,
-      y: rect.top + rect.height/2 - canvasRect.top + $("canvas").scrollTop };
+    return { x: (rect.left + rect.width/2 - canvasRect.left + $("canvas").scrollLeft) / zoom,
+      y: (rect.top + rect.height/2 - canvasRect.top + $("canvas").scrollTop) / zoom };
   }
 
   function drawConnections() {
@@ -226,7 +228,8 @@
       const bend = Math.max(50, Math.abs(to.x - from.x) * .45);
       const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
       path.setAttribute("d", `M ${from.x} ${from.y} C ${from.x+bend} ${from.y}, ${to.x-bend} ${to.y}, ${to.x} ${to.y}`);
-      const type = nodePins(graph.nodes.find(n => n.id === connection.fromNode)).find(p => p.id === connection.fromPin)?.type;
+      const sourceNode = graph.nodes.find(n => n.id === connection.fromNode);
+      const type = sourceNode ? nodePins(sourceNode).find(p => p.id === connection.fromPin)?.type : null;
       path.setAttribute("class", "edge" + (type === "exec" ? " exec" : ""));
       svg.append(path);
     });
@@ -343,7 +346,7 @@
     a.href = url;
     a.download = (graph.name.replace(/[^\p{L}\p{N}-]+/gu, "-") || "raphoc-graph") + ".raphocgraph";
     a.click();
-    URL.revokeObjectURL(url);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
     setStatus(t("saved"));
   }
   function openGraph(file) {
@@ -352,6 +355,16 @@
       try {
         const loaded = JSON.parse(String(reader.result));
         if (loaded.formatVersion !== 1 || !Array.isArray(loaded.nodes) || !Array.isArray(loaded.connections)) throw new Error("invalid graph");
+        const ids = new Set();
+        for (const node of loaded.nodes) {
+          if (!node || typeof node.id !== "string" || ids.has(node.id) || !definitions[node.kind] ||
+              !node.position || !Number.isFinite(node.position.x) || !Number.isFinite(node.position.y)) throw new Error("invalid node");
+          ids.add(node.id);
+        }
+        for (const edge of loaded.connections) {
+          if (!edge || !ids.has(edge.fromNode) || !ids.has(edge.toNode) ||
+              typeof edge.fromPin !== "string" || typeof edge.toPin !== "string") throw new Error("invalid connection");
+        }
         graph = { ...loaded, variables: loaded.variables || [], metadata: loaded.metadata || {} };
         locale = loaded.sourceLanguage === "en" ? "en" : "fa";
         $("locale-select").value = locale;

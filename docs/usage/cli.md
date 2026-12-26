@@ -20,7 +20,7 @@ Print the syntax tree:
 cargo run -p raphoc-compiler -- parse examples/hello-fa.raphoc
 ```
 
-Validate lexical structure, delimiters, the implemented grammar subset and initial semantic rules:
+Validate lexical structure, delimiters, the implemented grammar subset, structural semantic rules and initial static type checks:
 
 ```sh
 cargo run -p raphoc-compiler -- check examples/hello-fa.raphoc

@@ -188,8 +188,26 @@ fn main() {
                 process::exit(1);
             }
         },
-        "check" => match lexer::lex(&source).and_then(|_| check_delimiters(&source).map_err(|message| lexer::LexError { message, line: 1, column: 1 })) {
-            Ok(()) => println!("{}: delimiters are balanced (syntax is not fully validated)", args[2]),
+        "parse" => match lexer::lex(&source) {
+            Ok(tokens) => match parser::Parser::new(tokens).parse_program() {
+                Ok(program) => println!("{program:#?}"),
+                Err(error) => {
+                    eprintln!("{}:{}:{}: {}", args[2], error.line, error.column, error.message);
+                    process::exit(1);
+                }
+            },
+            Err(error) => {
+                eprintln!("{}:{}:{}: {}", args[2], error.line, error.column, error.message);
+                process::exit(1);
+            }
+        },
+        "check" => match lexer::lex(&source).and_then(|tokens| {
+            check_delimiters(&source).map_err(|message| lexer::LexError { message, line: 1, column: 1 })?;
+            parser::Parser::new(tokens).parse_program().map_err(|error| lexer::LexError {
+                message: error.message, line: error.line, column: error.column
+            })
+        }) {
+            Ok(_) => println!("{}: syntax is valid for the implemented language subset", args[2]),
             Err(e) => { eprintln!("{}: {e}", args[2]); process::exit(1); }
         },
         _ => { usage(); process::exit(2); }

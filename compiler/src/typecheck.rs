@@ -430,6 +430,12 @@ mod tests {
     }
 
     #[test]
+    fn checks_constructor_arguments_and_object_creation() {
+        let source = "رده بازیکن { عدد جان؛ بازیکن(عدد آغازین) { این.جان = آغازین؛ } تهی آغاز() { خودکار بازیکن_تازه = نو بازیکن(۱۰۰)؛ } }";
+        assert!(compile_check(source).is_ok());
+    }
+
+    #[test]
     fn checks_current_instance_field_assignment() {
         let source = "رده بازیکن { عدد جان = ۱۰۰؛ تهی آسیب(عدد مقدار) { این.جان -= مقدار؛ } }";
         assert!(compile_check(source).is_ok());

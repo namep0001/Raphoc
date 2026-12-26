@@ -151,16 +151,16 @@ fn check_delimiters(source: &str) -> Result<(), String> {
             let expected = match c { ')' => '(', '}' => '{', ']' => '[', _ => unreachable!() };
             match stack.pop() {
                 Some((open, _)) if open == expected => {},
-                Some((open, pos)) => return Err(format!("mismatched delimiter at byte {byte}: opened '{open}' at byte {pos}")),
-                None => return Err(format!("unexpected closing delimiter '{c}' at byte {byte}")),
+                Some((open, pos)) => return Err(format!("نشان پایانی در جایگاه {byte} با نشان آغازین «{open}» در جایگاه {pos} سازگار نیست")),
+                None => return Err(format!("نشان پایانی «{c}» در جایگاه {byte} بی‌آغازگر است")),
             }
         }
     }
     if let Some((open, pos)) = stack.pop() {
-        return Err(format!("unclosed delimiter '{open}' opened at byte {pos}"));
+        return Err(format!("نشان آغازین «{open}» در جایگاه {pos} بسته نشده است"));
     }
-    if quote.is_some() { return Err("unterminated string or character literal".into()); }
-    if block_comment { return Err("unterminated block comment".into()); }
+    if quote.is_some() { return Err("رشته یا نویسهٔ متنی بسته نشده است".into()); }
+    if block_comment { return Err("دیدگاه چندخطی بسته نشده است".into()); }
     Ok(())
 }
 

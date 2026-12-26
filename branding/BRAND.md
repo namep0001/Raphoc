@@ -20,7 +20,9 @@ Raphoc represents a bridge between ways of thinking: text, visual logic, English
 
 ## Tagline
 
-**One language. Three ways to create.**\n\nPersian brand line: **یک زبان، سه راه برای آفرینش**.
+**One language. Three ways to create.**
+
+Persian brand line: **یک زبان، سه راه برای آفرینش**.
 
 ## Product description
 

@@ -1,5 +1,6 @@
 mod lexer;
 mod parser;
+mod semantic;
 
 use std::{env, fs, process};
 
@@ -204,9 +205,13 @@ fn main() {
         },
         "check" => match lexer::lex(&source).and_then(|tokens| {
             check_delimiters(&source).map_err(|message| lexer::LexError { message, line: 1, column: 1 })?;
-            parser::Parser::new(tokens).parse_program().map_err(|error| lexer::LexError {
+            let program = parser::Parser::new(tokens).parse_program().map_err(|error| lexer::LexError {
                 message: error.message, line: error.line, column: error.column
-            })
+            })?;
+            semantic::validate(&program).map_err(|error| lexer::LexError {
+                message: error.message, line: 1, column: 1
+            })?;
+            Ok(program)
         }) {
             Ok(_) => println!("{}: syntax is valid for the implemented language subset", args[2]),
             Err(e) => { eprintln!("{}:{}:{}: {}", args[2], e.line, e.column, e.message); process::exit(1); }

@@ -8,6 +8,7 @@ use std::{env, fs, process};
 fn keyword(word: &str) -> Option<&'static str> {
     Some(match word {
         "استفاده" => "using",
+        "خودکار" => "var",
         "همگانی" => "public",
         "نهان" => "private",
         "وابسته" => "protected",

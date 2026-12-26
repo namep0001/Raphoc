@@ -373,7 +373,7 @@ pub fn check(program: &Program) -> Result<(), TypeError> {
                             check_statements(&function.body, &mut context)?;
                         }
                         Member::Constructor { parameters, body } => {
-                            let mut context = Context::new(name, &classes, info, Type::Void);
+                            let mut context = Context::new(name, &classes, &functions, info, Type::Void);
                             for parameter in parameters { context.declare(&parameter.name, type_from_name(&parameter.ty)); }
                             check_statements(body, &mut context)?;
                         }

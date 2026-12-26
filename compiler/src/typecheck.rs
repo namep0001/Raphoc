@@ -142,9 +142,12 @@ fn infer(expression: &Expr, context: &mut Context<'_>) -> Result<Type, TypeError
         Expr::Null => Ok(Type::Null),
         Expr::This => Ok(Type::Named(context.class_name.to_string())),
         Expr::New { ty, arguments } => {
-            let constructor = context.classes.get(ty).and_then(|info| info.methods.get(ty)).cloned();
-            if let Some(constructor) = constructor {
+            let info = context.classes.get(ty)
+                .ok_or_else(|| type_error(format!("رده یا ساختار «{ty}» شناخته‌شده نیست")))?;
+            if let Some(constructor) = info.methods.get(ty).cloned() {
                 check_arguments(&constructor.parameters, arguments, context)?;
+            } else if !arguments.is_empty() {
+                return Err(type_error(format!("سازندهٔ «{ty}» ورودی نمی‌پذیرد")));
             }
             Ok(Type::Named(ty.clone()))
         }
@@ -466,6 +469,18 @@ mod tests {
     fn checks_constructor_arguments_and_object_creation() {
         let source = "رده بازیکن { عدد جان؛ بازیکن(عدد آغازین) { این.جان = آغازین؛ } تهی آغاز() { خودکار بازیکن_تازه = نو بازیکن(۱۰۰)؛ } }";
         assert!(compile_check(source).is_ok());
+    }
+
+    #[test]
+    fn rejects_arguments_when_class_has_no_explicit_constructor() {
+        let source = "رده بازیکن { تهی آغاز() { خودکار تازه = نو بازیکن(۱)؛ } }";
+        assert!(compile_check(source).is_err());
+    }
+
+    #[test]
+    fn rejects_creation_of_unknown_type() {
+        let source = "رده برنامه { تهی آغاز() { خودکار تازه = نو ناشناخته()؛ } }";
+        assert!(compile_check(source).is_err());
     }
 
     #[test]

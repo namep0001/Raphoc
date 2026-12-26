@@ -10,6 +10,7 @@ Raphoc tutorials are published alongside compiler milestones. Every executable e
 - [کتابخانهٔ پایهٔ فارسی](../fa/کتابخانه-پایه.md)
 - [طرح مدیریت حافظه](../fa/مدیریت-حافظه.md)
 - [طرح هم‌روندی](../fa/هم‌روندی.md)
+- [طرح مدیریت خطا](../fa/مدیریت-خطا.md)
 
 ## English
 

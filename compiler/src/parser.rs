@@ -95,7 +95,7 @@ impl Parser {
         self.peek().is_some_and(|t| t.kind == TokenKind::Symbol && t.lexeme == symbol)
     }
 
-    fn check_keyword(&self, keyword: &str) -> bool {
+    fn check_keyword(&self, keyword: &'static str) -> bool {
         self.peek().is_some_and(|t| t.kind == TokenKind::Keyword(keyword))
     }
 

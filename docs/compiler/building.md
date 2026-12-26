@@ -2,7 +2,7 @@
 
 ## Current status
 
-The Rust compiler crate now contains an early Unicode-aware bilingual lexer and a parser for a deliberately small language subset: imports, classes, fields, auto-properties, constructors, methods, parameters, blocks, return statements, conditionals, while/for loops, loop controls, local variables, array literals, indexing, object creation and basic expressions. It also runs early semantic checks for duplicate declarations, duplicate parameters, basic return rules and loop-control placement. It now performs an initial static type pass for primitive expressions, assignments, conditions, arrays and known class members. It does **not** yet provide complete type inference, generic checking, ownership analysis, LLVM IR generation or executable output.
+The Rust compiler crate now contains an early Unicode-aware bilingual lexer and a parser for a deliberately small language subset: imports, classes, structs, interfaces, top-level functions, fields, auto-properties, constructors, methods, parameters, blocks, return statements, conditionals, while/for loops, loop controls, local variables, array literals, indexing, object creation and basic expressions. It also runs early semantic checks for duplicate declarations, duplicate parameters, basic return rules and loop-control placement. It now performs an initial static type pass for primitive expressions, assignments, conditions, arrays and known class members. It does **not** yet provide complete type inference, generic checking, ownership analysis, LLVM IR generation or executable output.
 
 ## Requirements
 

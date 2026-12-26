@@ -1,3 +1,5 @@
+mod lexer;
+
 use std::{env, fs, process};
 
 fn keyword(word: &str) -> Option<&'static str> {
@@ -175,7 +177,18 @@ fn main() {
     };
     match command.as_str() {
         "normalize" => print!("{}", normalize(&source)),
-        "check" => match check_delimiters(&source) {
+        "tokens" => match lexer::lex(&source) {
+            Ok(tokens) => {
+                for token in tokens {
+                    println!("{}:{}\\t{:?}\\t{}", token.line, token.column, token.kind, token.lexeme);
+                }
+            }
+            Err(error) => {
+                eprintln!("{}:{}:{}: {}", args[2], error.line, error.column, error.message);
+                process::exit(1);
+            }
+        },
+        "check" => match lexer::lex(&source).and_then(|_| check_delimiters(&source).map_err(|message| lexer::LexError { message, line: 1, column: 1 })) {
             Ok(()) => println!("{}: delimiters are balanced (syntax is not fully validated)", args[2]),
             Err(e) => { eprintln!("{}: {e}", args[2]); process::exit(1); }
         },

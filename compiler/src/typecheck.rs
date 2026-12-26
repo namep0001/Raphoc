@@ -85,6 +85,7 @@ fn type_from_name(name: &str) -> Type {
         "float" | "اعشاری" => Type::Float,
         "double" | "دوریز" => Type::Double,
         "string" | "رشته" => Type::String,
+        "char" | "نویسه" => Type::Character,
         "bool" | "درست‌نما" => Type::Boolean,
         "void" | "تهی" => Type::Void,
         "var" | "خودکار" => Type::Unknown,

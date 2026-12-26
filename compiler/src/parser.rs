@@ -16,6 +16,8 @@ pub enum Item {
 pub enum Member {
     Field { name: String, ty: String, initializer: Option<Expr> },
     Method(Function),
+    Constructor { parameters: Vec<Parameter>, body: Vec<Statement> },
+    Property { name: String, ty: String, has_get: bool, has_set: bool },
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -167,12 +169,46 @@ impl Parser {
         let mut members = Vec::new();
         while !self.check_symbol("}") && !self.at_end() {
             self.skip_modifiers();
+            if self.peek().is_some_and(|t| t.kind == TokenKind::Identifier && t.lexeme == name)
+                && self.peek_n(1).is_some_and(|t| t.kind == TokenKind::Symbol && t.lexeme == "(") {
+                self.advance();
+                self.advance();
+                let parameters = self.parse_parameters_after_open()?;
+                let body = self.parse_block()?;
+                members.push(Member::Constructor { parameters, body });
+                continue;
+            }
             let ty = self.parse_type()?;
             let member_name = self.expect_identifier()?;
             if self.take_symbol("(") {
                 let parameters = self.parse_parameters_after_open()?;
                 let body = self.parse_block()?;
                 members.push(Member::Method(Function { name: member_name, return_type: ty, parameters, body }));
+            } else if self.take_symbol("{") {
+                let mut has_get = false;
+                let mut has_set = false;
+                while !self.check_symbol("}") && !self.at_end() {
+                    self.skip_modifiers();
+                    let accessor = self.expect_identifier()?;
+                    match accessor.as_str() {
+                        "get" | "دریافت" => has_get = true,
+                        "set" | "گماردن" => has_set = true,
+                        _ => return Err(self.error("در ویژگی تنها دریافت یا گماردن پذیرفته می‌شود")),
+                    }
+                    if self.take_symbol("{") {
+                        let mut depth = 1usize;
+                        while depth > 0 && !self.at_end() {
+                            if self.take_symbol("{") { depth += 1; }
+                            else if self.take_symbol("}") { depth -= 1; }
+                            else { self.advance(); }
+                        }
+                    } else {
+                        self.expect_symbol(";")?;
+                    }
+                }
+                self.expect_symbol("}")?;
+                if !has_get && !has_set { return Err(self.error("ویژگی باید دست‌کم یک دریافت یا گماردن داشته باشد")); }
+                members.push(Member::Property { name: member_name, ty, has_get, has_set });
             } else {
                 let initializer = if self.take_symbol("=") { Some(self.parse_expression(0)?) } else { None };
                 self.expect_symbol(";")?;
@@ -339,6 +375,19 @@ mod tests {
         let source = "استفاده از رافوک.پایه; همگانی رده برنامه {}";
         let program = Parser::new(lex(source).unwrap()).parse_program().unwrap();
         assert_eq!(program.items[0], Item::Import("رافوک.پایه".into()));
+    }
+
+    #[test]
+    fn parses_auto_property_and_constructor() {
+        let source = "رده بازیکن { عدد جان { get; set; } بازیکن(عدد آغازین) { جان = آغازین; } }";
+        let program = Parser::new(lex(source).unwrap()).parse_program().unwrap();
+        match &program.items[0] {
+            Item::Class { members, .. } => {
+                assert!(matches!(members[0], Member::Property { has_get: true, has_set: true, .. }));
+                assert!(matches!(members[1], Member::Constructor { .. }));
+            }
+            _ => panic!("expected class"),
+        }
     }
 
     #[test]

@@ -167,8 +167,29 @@ fn check_delimiters(source: &str) -> Result<(), String> {
     Ok(())
 }
 
+fn is_persian_source(source: &str) -> bool {
+    source.chars().any(|c| ('\u{0600}'..='\u{06FF}').contains(&c))
+}
+
+fn token_label(kind: lexer::TokenKind, persian: bool) -> &'static str {
+    match (kind, persian) {
+        (lexer::TokenKind::Identifier, true) => "نام",
+        (lexer::TokenKind::Keyword(_), true) => "واژه‌کلیدی",
+        (lexer::TokenKind::Number, true) => "عدد",
+        (lexer::TokenKind::StringLiteral, true) => "رشته",
+        (lexer::TokenKind::CharacterLiteral, true) => "نویسه",
+        (lexer::TokenKind::Symbol, true) => "نشانه",
+        (lexer::TokenKind::Identifier, false) => "identifier",
+        (lexer::TokenKind::Keyword(_), false) => "keyword",
+        (lexer::TokenKind::Number, false) => "number",
+        (lexer::TokenKind::StringLiteral, false) => "string",
+        (lexer::TokenKind::CharacterLiteral, false) => "character",
+        (lexer::TokenKind::Symbol, false) => "symbol",
+    }
+}
+
 fn usage() {
-    eprintln!("Raphoc compiler foundation\n\nUsage:\n  raphoc normalize <source-file>\n  raphoc tokens <source-file>\n  raphoc parse <source-file>\n  raphoc check <source-file>");
+    eprintln!("Raphoc compiler foundation / راهنمای مترجم رافوک\n\nEnglish commands:\n  raphoc normalize <source-file>\n  raphoc tokens <source-file>\n  raphoc parse <source-file>\n  raphoc check <source-file>\n\nفرمان‌های فارسی:\n  raphoc همسان‌سازی <پرونده>\n  raphoc واژه‌ها <پرونده>\n  raphoc درخت <پرونده>\n  raphoc بررسی <پرونده>");
 }
 
 fn main() {
@@ -180,11 +201,12 @@ fn main() {
         Err(e) => { eprintln!("raphoc: cannot read {}: {e}", args[2]); process::exit(1); }
     };
     match command.as_str() {
-        "normalize" => print!("{}", normalize(&source)),
-        "tokens" => match lexer::lex(&source) {
+        "normalize" | "همسان‌سازی" => print!("{}", normalize(&source)),
+        "tokens" | "واژه‌ها" => match lexer::lex(&source) {
             Ok(tokens) => {
+                let persian = is_persian_source(&source);
                 for token in tokens {
-                    println!("{}:{}\t{:?}\t{}", token.line, token.column, token.kind, token.lexeme);
+                    println!("{}:{}\t{}\t{}", token.line, token.column, token_label(token.kind, persian), token.lexeme);
                 }
             }
             Err(error) => {
@@ -192,7 +214,7 @@ fn main() {
                 process::exit(1);
             }
         },
-        "parse" => match lexer::lex(&source) {
+        "parse" | "درخت" => match lexer::lex(&source) {
             Ok(tokens) => match parser::Parser::new(tokens).parse_program() {
                 Ok(program) => println!("{program:#?}"),
                 Err(error) => {
@@ -205,7 +227,7 @@ fn main() {
                 process::exit(1);
             }
         },
-        "check" => match lexer::lex(&source).and_then(|tokens| {
+        "check" | "بررسی" => match lexer::lex(&source).and_then(|tokens| {
             check_delimiters(&source).map_err(|message| lexer::LexError { message, line: 1, column: 1 })?;
             let program = parser::Parser::new(tokens).parse_program().map_err(|error| lexer::LexError {
                 message: error.message, line: error.line, column: error.column
@@ -218,7 +240,13 @@ fn main() {
             })?;
             Ok(program)
         }) {
-            Ok(_) => println!("{}: syntax is valid for the implemented language subset", args[2]),
+            Ok(_) => {
+                if is_persian_source(&source) {
+                    println!("بررسی انجام شد: ساختار برنامه در بخش پیاده‌سازی‌شده درست است.");
+                } else {
+                    println!("{}: syntax is valid for the implemented language subset", args[2]);
+                }
+            },
             Err(e) => { eprintln!("{}:{}:{}: {}", args[2], e.line, e.column, e.message); process::exit(1); }
         },
         _ => { usage(); process::exit(2); }
@@ -228,7 +256,14 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
-    use super::{check_delimiters, normalize};
+    use super::{check_delimiters, is_persian_source, normalize, token_label};
+
+    #[test]
+    fn detects_persian_source_and_localizes_token_labels() {
+        assert!(is_persian_source("همگانی رده برنامه"));
+        assert!(!is_persian_source("public class Program"));
+        assert_eq!(token_label(crate::lexer::TokenKind::Keyword("class"), true), "واژه‌کلیدی");
+    }
 
     #[test]
     fn normalizes_persian_keywords() {

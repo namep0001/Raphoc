@@ -41,7 +41,7 @@ The compiler may use LLVM, but the language specification must not depend on LLV
 The current design target is hybrid:
 
 - Value types and ownership-oriented resources use deterministic lifetime rules.
-- Reference-counted or tracing-managed facilities may be available for selected high-level objects.
+- Reference-counted shared ownership may be available for selected high-level objects. A tracing collector is not part of the default runtime.
 - Interoperability boundaries make allocation, ownership transfer and cleanup explicit.
 - No garbage collector or runtime service may be silently required by a supposedly standalone native program.
 

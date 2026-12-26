@@ -60,12 +60,12 @@ Persian mode has its own vocabulary and standard-library surface. It does not re
 - `spec/` — normative language design.
 - `docs/` — guides, tutorials, compiler usage, package design and reference material.
 - `examples/` — example programs.
-- `visual/` — visual-program graph format and editor design.
+- `visual/` — visual graph format, editor prototype and localized node labels.
 - `branding/` and `assets/` — identity, logo and project artwork.
 
 ## Getting started
 
-The compiler is under active construction. See [the compiler guide](docs/compiler/building.md), the [CLI guide](docs/usage/cli.md), the [package design](docs/packages.md), the [Persian beginner tutorial](docs/fa/آموزش-نخست.md), the [Persian language specification](docs/fa/زبان-فارسی.md), and the [roadmap](ROADMAP.md).
+The compiler is under active construction. See [the compiler guide](docs/compiler/building.md), the [CLI guide](docs/usage/cli.md), the [package design](docs/packages.md), the [visual editor prototype](visual/editor/index.html), the [Persian beginner tutorial](docs/fa/آموزش-نخست.md), the [Persian language specification](docs/fa/زبان-فارسی.md), and the [roadmap](ROADMAP.md).
 
 ## Design principles
 

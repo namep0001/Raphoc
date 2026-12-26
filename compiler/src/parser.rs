@@ -41,6 +41,9 @@ pub enum Statement {
     Variable { name: String, ty: String, initializer: Option<Expr> },
     If { condition: Expr, then_branch: Box<Statement>, else_branch: Option<Box<Statement>> },
     While { condition: Expr, body: Box<Statement> },
+    For { initializer: Option<Box<Statement>>, condition: Option<Expr>, increment: Option<Expr>, body: Box<Statement> },
+    Break,
+    Continue,
     Expression(Expr),
 }
 
@@ -275,9 +278,50 @@ impl Parser {
             let body = Box::new(self.parse_statement()?);
             return Ok(Statement::While { condition, body });
         }
+        if self.take_keyword("for") {
+            self.expect_symbol("(")?;
+            let initializer = if self.take_symbol(";") {
+                None
+            } else {
+                let statement = self.parse_for_initializer()?;
+                Some(Box::new(statement))
+            };
+            let condition = if self.check_symbol(";") { None } else { Some(self.parse_expression(0)?) };
+            self.expect_symbol(";")?;
+            let increment = if self.check_symbol(")") { None } else { Some(self.parse_expression(0)?) };
+            self.expect_symbol(")")?;
+            let body = Box::new(self.parse_statement()?);
+            return Ok(Statement::For { initializer, condition, increment, body });
+        }
+        if self.take_keyword("break") {
+            self.expect_symbol(";")?;
+            return Ok(Statement::Break);
+        }
+        if self.take_keyword("continue") {
+            self.expect_symbol(";")?;
+            return Ok(Statement::Continue);
+        }
         let expression = self.parse_expression(0)?;
         self.expect_symbol(";")?;
         Ok(Statement::Expression(expression))
+    }
+
+    fn parse_for_initializer(&mut self) -> Result<Statement, ParseError> {
+        let type_ahead = self.peek().is_some_and(|t| {
+            t.kind == TokenKind::Identifier ||
+            matches!(t.kind, TokenKind::Keyword("int" | "float" | "double" | "string" | "bool"))
+        }) && self.peek_n(1).is_some_and(|t| t.kind == TokenKind::Identifier);
+        if type_ahead {
+            let ty = self.parse_type()?;
+            let name = self.expect_identifier()?;
+            let initializer = if self.take_symbol("=") { Some(self.parse_expression(0)?) } else { None };
+            self.expect_symbol(";")?;
+            Ok(Statement::Variable { name, ty, initializer })
+        } else {
+            let expression = self.parse_expression(0)?;
+            self.expect_symbol(";")?;
+            Ok(Statement::Expression(expression))
+        }
     }
 
     fn precedence(operator: &str) -> u8 {
@@ -375,6 +419,19 @@ mod tests {
         let source = "استفاده از رافوک.پایه; همگانی رده برنامه {}";
         let program = Parser::new(lex(source).unwrap()).parse_program().unwrap();
         assert_eq!(program.items[0], Item::Import("رافوک.پایه".into()));
+    }
+
+    #[test]
+    fn parses_persian_for_loop_and_loop_controls() {
+        let source = "رده برنامه { تهی آغاز() { برای (عدد شمار = ۰; شمار < ۳; شمار += ۱) { اگر (شمار == ۲) { بشکن; } ادامه; } } }";
+        let program = Parser::new(lex(source).unwrap()).parse_program().unwrap();
+        match &program.items[0] {
+            Item::Class { members, .. } => match &members[0] {
+                Member::Method(function) => assert!(matches!(function.body[0], Statement::For { .. })),
+                _ => panic!("expected method"),
+            },
+            _ => panic!("expected class"),
+        }
     }
 
     #[test]

@@ -14,7 +14,8 @@ This document records the grammar currently accepted by the parser prototype. It
 ## Grammar subset (EBNF)
 
 ```ebnf
-program        = { import | class-declaration | struct-declaration | interface-declaration } ;
+program        = { import | class-declaration | struct-declaration | interface-declaration | function-declaration } ;
+function-declaration = [ modifier ] type identifier "(" [ parameters ] ")" block ;
 import         = "using" [ "از" ] qualified-name ";" ;
 qualified-name = identifier { "." identifier } ;
 class-declaration = [ modifier ] "class" identifier [ ":" identifier ]

@@ -23,11 +23,27 @@ The long-term compiler direction is native code generation, explicit and predict
 English:
 
 ```raphoc
+using Raphoc.Core;
+
+public class Player : Entity
+{
+    public float Speed = 5.0;
+
+    void Start()
+    {
+        Console.WriteLine("Player ready");
+    }
+}
+```
+
+Persian:
+
+```raphoc
 استفاده از رافوک.پایه;
 
 همگانی رده بازیکن : موجودیت
 {
-    همگانی اعشاری سرعت = 5.0;
+    همگانی اعشاری سرعت = ۵٫۰;
 
     تهی آغاز()
     {
@@ -36,7 +52,7 @@ English:
 }
 ```
 
-Persian keywords and the standard-library names above are intended to be Persian. The compiler's internal representation is language-neutral; the editor must preserve the spelling selected by the author.
+Persian mode has its own vocabulary and standard-library surface. It does not require English keywords, English type names or English API names. The compiler maps both source vocabularies to the same language-neutral syntax model while retaining original source spelling for diagnostics and tools.
 
 ## Repository map
 

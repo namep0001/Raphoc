@@ -22,7 +22,8 @@
       incompatible: "گونهٔ ورودی و خروجی سازگار نیست.", saved: "پرونده ذخیره شد.",
       loaded: "پرونده بارگذاری شد.", deleted: "گره پاک شد.", newGraph: "برنامهٔ تازه ساخته شد.",
       selectNode: "یک گره را برای ویرایش برگزینید.", zoom: "بزرگ‌نمایی",
-      literalValue: "مقدار", variableName: "نام متغیر", functionName: "نام تابع"
+      literalValue: "مقدار", variableName: "نام متغیر", functionName: "نام تابع",
+      valueType: "گونهٔ مقدار", typeNumber: "عدد", typeBoolean: "درست‌نما", typeText: "رشته"
     },
     en: {
       dir: "ltr", subtitle: "Visual programming", document: "Document", fresh: "New", open: "Open", save: "Save",
@@ -45,7 +46,8 @@
       incompatible: "The input and output types do not match.", saved: "Graph saved.",
       loaded: "Graph loaded.", deleted: "Node deleted.", newGraph: "New graph created.",
       selectNode: "Select a node to edit it.", zoom: "Zoom",
-      literalValue: "Value", variableName: "Variable name", functionName: "Function name"
+      literalValue: "Value", variableName: "Variable name", functionName: "Function name",
+      valueType: "Value type", typeNumber: "Number", typeBoolean: "Boolean", typeText: "Text"
     }
   };
 
@@ -90,7 +92,11 @@
   }
   function nodePins(node) {
     const def = definitions[node.kind];
-    return def ? def.pins : [];
+    if (!def) return [];
+    if (node.kind === "literal" || node.kind === "variable.get") {
+      return [{ id: "value", dir: "out", type: node.data?.valueType || "number", label: "value" }];
+    }
+    return def.pins;
   }
   function createNode(kind, x, y) {
     const def = definitions[kind];
@@ -98,7 +104,7 @@
     return {
       id, kind, symbol: def.symbol,
       position: { x, y },
-      data: { label: locale === "fa" ? def.fa : def.en, value: kind === "literal" ? 5 : undefined }
+      data: { label: locale === "fa" ? def.fa : def.en, value: kind === "literal" ? 5 : undefined, valueType: "number" }
     };
   }
   function addNode(kind) {
@@ -238,6 +244,18 @@
     const extra = $("node-extra");
     extra.innerHTML = "";
     if (node.kind === "literal") {
+      const typeLabel = document.createElement("label");
+      typeLabel.className = "field-label";
+      typeLabel.textContent = t("valueType");
+      const typeSelect = document.createElement("select");
+      typeSelect.id = "literal-type";
+      typeSelect.className = "field-input";
+      [["number",t("typeNumber")],["bool",t("typeBoolean")],["string",t("typeText")]].forEach(([value,label]) => {
+        const option = document.createElement("option");
+        option.value = value; option.textContent = label;
+        typeSelect.append(option);
+      });
+      typeSelect.value = node.data.valueType || "number";
       const label = document.createElement("label");
       label.className = "field-label";
       label.textContent = t("literalValue");
@@ -245,7 +263,7 @@
       input.id = "literal-value";
       input.className = "field-input";
       input.value = node.data.value ?? 5;
-      extra.append(label, input);
+      extra.append(typeLabel, typeSelect, label, input);
     }
   }
 
@@ -384,7 +402,12 @@
     if (!node) return;
     node.symbol = $("node-symbol").value;
     node.data = { ...(node.data || {}), label: $("node-label").value };
-    if ($("literal-value")) node.data.value = Number($("literal-value").value);
+    if ($("literal-type")) node.data.valueType = $("literal-type").value;
+    if ($("literal-value")) {
+      const type = node.data.valueType || "number";
+      node.data.value = type === "number" ? Number($("literal-value").value) :
+        type === "bool" ? $("literal-value").value === "true" : $("literal-value").value;
+    }
     render();
   });
   $("zoom-in").addEventListener("click", () => { zoom = Math.min(1.6, zoom + .1); $("nodes-layer").style.transform = "scale(" + zoom + ")"; $("nodes-layer").style.transformOrigin = "0 0"; $("connections").style.transform = "scale(" + zoom + ")"; $("connections").style.transformOrigin = "0 0"; $("zoom-reset").textContent = Math.round(zoom*100) + "%"; });

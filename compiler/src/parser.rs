@@ -119,8 +119,14 @@ impl Parser {
 
     fn parse_type(&mut self) -> Result<String, ParseError> {
         if let Some(token) = self.peek() {
-            if token.kind == TokenKind::Identifier || matches!(token.kind, TokenKind::Keyword("void" | "int" | "float" | "double" | "string" | "bool")) {
+            if token.kind == TokenKind::Identifier {
                 return Ok(self.advance().unwrap().lexeme);
+            }
+            if let TokenKind::Keyword(name) = token.kind {
+                if matches!(name, "void" | "int" | "float" | "double" | "string" | "bool") {
+                    self.advance();
+                    return Ok(name.to_string());
+                }
             }
         }
         Err(self.error("نام گونه در اینجا لازم است"))

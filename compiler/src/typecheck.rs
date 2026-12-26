@@ -396,6 +396,14 @@ mod tests {
     }
 
     #[test]
+    fn checks_top_level_function_parameter_and_return_types() {
+        let valid = "همگانی عدد جمع(عدد راست، عدد چپ) { بازگردان راست + چپ؛ }";
+        let invalid = "همگانی رشته جمع(عدد راست، عدد چپ) { بازگردان راست + چپ؛ }";
+        assert!(compile_check(valid).is_ok());
+        assert!(compile_check(invalid).is_err());
+    }
+
+    #[test]
     fn rejects_incompatible_persian_assignment() {
         let source = "رده برنامه { تهی آغاز() { رشته نام = ۱۲؛ } }";
         assert!(compile_check(source).is_err());

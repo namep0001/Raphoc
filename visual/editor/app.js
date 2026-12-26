@@ -104,7 +104,7 @@
     return {
       id, kind, symbol: def.symbol,
       position: { x, y },
-      data: { label: locale === "fa" ? def.fa : def.en, value: kind === "literal" ? 5 : undefined, valueType: "number" }
+      data: { label: "", value: kind === "literal" ? 5 : undefined, valueType: "number" }
     };
   }
   function addNode(kind) {
@@ -180,6 +180,12 @@
     symbol.className = "node-symbol";
     symbol.textContent = node.symbol;
     body.append(symbol);
+    if (node.data?.label) {
+      const caption = document.createElement("div");
+      caption.className = "node-caption";
+      caption.textContent = node.data.label;
+      body.append(caption);
+    }
     if (node.kind === "literal") {
       const value = document.createElement("span");
       value.textContent = String(node.data.value ?? 5);

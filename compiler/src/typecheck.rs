@@ -412,6 +412,12 @@ mod tests {
     }
 
     #[test]
+    fn resolves_calls_to_top_level_functions() {
+        let source = "همگانی عدد جمع(عدد راست، عدد چپ) { بازگردان راست + چپ؛ } رده برنامه { تهی آغاز() { خودکار پاسخ = جمع(۱، ۲)؛ چاپ(پاسخ)؛ } }";
+        assert!(compile_check(source).is_ok());
+    }
+
+    #[test]
     fn rejects_incompatible_persian_assignment() {
         let source = "رده برنامه { تهی آغاز() { رشته نام = ۱۲؛ } }";
         assert!(compile_check(source).is_err());

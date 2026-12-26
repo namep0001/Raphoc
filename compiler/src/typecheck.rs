@@ -1,0 +1,407 @@
+use std::collections::HashMap;
+use crate::parser::{Expr, Function, Item, Member, Program, Statement};
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Type {
+    Int,
+    Float,
+    Double,
+    String,
+    Character,
+    Boolean,
+    Void,
+    Null,
+    Named(String),
+    Array(Box<Type>),
+    Unknown,
+}
+
+#[derive(Debug, Clone)]
+struct MethodInfo {
+    return_type: Type,
+    parameters: Vec<Type>,
+}
+
+#[derive(Debug, Clone, Default)]
+struct ClassInfo {
+    fields: HashMap<String, Type>,
+    methods: HashMap<String, MethodInfo>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TypeError {
+    pub message: String,
+}
+
+struct Context<'a> {
+    class_name: &'a str,
+    classes: &'a HashMap<String, ClassInfo>,
+    fields: &'a HashMap<String, Type>,
+    methods: &'a HashMap<String, MethodInfo>,
+    scopes: Vec<HashMap<String, Type>>,
+    expected_return: Type,
+}
+
+impl<'a> Context<'a> {
+    fn new(
+        class_name: &'a str,
+        classes: &'a HashMap<String, ClassInfo>,
+        info: &'a ClassInfo,
+        expected_return: Type,
+    ) -> Self {
+        Self {
+            class_name,
+            classes,
+            fields: &info.fields,
+            methods: &info.methods,
+            scopes: vec![HashMap::new()],
+            expected_return,
+        }
+    }
+
+    fn push_scope(&mut self) { self.scopes.push(HashMap::new()); }
+    fn pop_scope(&mut self) { self.scopes.pop(); }
+
+    fn declare(&mut self, name: &str, ty: Type) {
+        if let Some(scope) = self.scopes.last_mut() {
+            scope.insert(name.to_string(), ty);
+        }
+    }
+
+    fn lookup(&self, name: &str) -> Type {
+        for scope in self.scopes.iter().rev() {
+            if let Some(ty) = scope.get(name) { return ty.clone(); }
+        }
+        self.fields.get(name).cloned().unwrap_or(Type::Unknown)
+    }
+}
+
+fn type_from_name(name: &str) -> Type {
+    match name {
+        "int" | "عدد" => Type::Int,
+        "float" | "اعشاری" => Type::Float,
+        "double" | "دوریز" => Type::Double,
+        "string" | "رشته" => Type::String,
+        "bool" | "درست‌نما" => Type::Boolean,
+        "void" | "تهی" => Type::Void,
+        other => Type::Named(other.to_string()),
+    }
+}
+
+fn numeric(ty: &Type) -> bool {
+    matches!(ty, Type::Int | Type::Float | Type::Double | Type::Unknown)
+}
+
+fn compatible(target: &Type, value: &Type) -> bool {
+    if *target == Type::Unknown || *value == Type::Unknown || target == value { return true; }
+    match (target, value) {
+        (Type::Double, Type::Int | Type::Float) => true,
+        (Type::Float, Type::Int) => true,
+        (Type::Named(_), Type::Null) | (Type::Array(_), Type::Null) | (Type::String, Type::Null) => true,
+        (Type::Array(a), Type::Array(b)) => compatible(a, b),
+        _ => false,
+    }
+}
+
+fn promoted(left: &Type, right: &Type) -> Type {
+    if left == &Type::Double || right == &Type::Double { Type::Double }
+    else if left == &Type::Float || right == &Type::Float { Type::Float }
+    else if left == &Type::Int && right == &Type::Int { Type::Int }
+    else { Type::Unknown }
+}
+
+fn number_type(value: &str) -> Type {
+    let normalized: String = value.chars().map(|c| match c {
+        '۰'..='۹' => char::from_u32('0' as u32 + (c as u32 - '۰' as u32)).unwrap_or(c),
+        '٠'..='٩' => char::from_u32('0' as u32 + (c as u32 - '٠' as u32)).unwrap_or(c),
+        '٫' => '.',
+        other => other,
+    }).collect();
+    let lower = normalized.to_ascii_lowercase();
+    if lower.ends_with('d') { Type::Double }
+    else if lower.ends_with('f') { Type::Float }
+    else if lower.contains('.') || lower.contains('e') { Type::Float }
+    else { Type::Int }
+}
+
+fn type_error(message: impl Into<String>) -> TypeError {
+    TypeError { message: message.into() }
+}
+
+fn infer(expression: &Expr, context: &mut Context<'_>) -> Result<Type, TypeError> {
+    match expression {
+        Expr::Name(name) => Ok(context.lookup(name)),
+        Expr::Number(value) => Ok(number_type(value)),
+        Expr::String(_) => Ok(Type::String),
+        Expr::Character(_) => Ok(Type::Character),
+        Expr::Boolean(_) => Ok(Type::Boolean),
+        Expr::Null => Ok(Type::Null),
+        Expr::This => Ok(Type::Named(context.class_name.to_string())),
+        Expr::New { ty, arguments } => {
+            if let Some(info) = context.classes.get(ty) {
+                if let Some(constructor) = info.methods.get(ty) {
+                    check_arguments(&constructor.parameters, arguments, context)?;
+                }
+            }
+            Ok(Type::Named(ty.clone()))
+        }
+        Expr::Unary { operator, operand } => {
+            let operand_type = infer(operand, context)?;
+            match operator.as_str() {
+                "!" if operand_type == Type::Boolean || operand_type == Type::Unknown => Ok(Type::Boolean),
+                "+" | "-" if numeric(&operand_type) => Ok(operand_type),
+                "!" => Err(type_error("عملگر نقیض به مقدار درست‌نما نیاز دارد")),
+                _ => Err(type_error("عملگر یکانی با این گونه سازگار نیست")),
+            }
+        }
+        Expr::Binary { left, operator, right } => {
+            let left_type = infer(left, context)?;
+            let right_type = infer(right, context)?;
+            match operator.as_str() {
+                "=" | "+=" | "-=" | "*=" | "/=" => {
+                    if !compatible(&left_type, &right_type) {
+                        return Err(type_error(format!("نمی‌توان مقدار {:?} را به {:?} نسبت داد", right_type, left_type)));
+                    }
+                    if operator != "=" && !numeric(&left_type) && !(operator == "+=" && left_type == Type::String) {
+                        return Err(type_error("این عملگر انتساب برای این گونه‌ها معتبر نیست"));
+                    }
+                    Ok(left_type)
+                }
+                "+" if left_type == Type::String && right_type == Type::String => Ok(Type::String),
+                "+" | "-" | "*" | "/" | "%" if numeric(&left_type) && numeric(&right_type) => Ok(promoted(&left_type, &right_type)),
+                "<" | ">" | "<=" | ">=" if numeric(&left_type) && numeric(&right_type) => Ok(Type::Boolean),
+                "==" | "!=" if compatible(&left_type, &right_type) || compatible(&right_type, &left_type) => Ok(Type::Boolean),
+                "&&" | "||" if left_type == Type::Boolean && right_type == Type::Boolean => Ok(Type::Boolean),
+                "+" | "-" | "*" | "/" | "%" => Err(type_error("عمل ریاضی به مقدارهای عددی سازگار نیاز دارد")),
+                "&&" | "||" => Err(type_error("عملگر منطقی به دو مقدار درست‌نما نیاز دارد")),
+                _ => Ok(Type::Unknown),
+            }
+        }
+        Expr::Member { object, name } => {
+            let object_type = infer(object, context)?;
+            if let Type::Named(class_name) = object_type {
+                if let Some(info) = context.classes.get(&class_name) {
+                    return Ok(info.fields.get(name).cloned().unwrap_or(Type::Unknown));
+                }
+            }
+            Ok(Type::Unknown)
+        }
+        Expr::Call { callee, arguments } => {
+            let method = match callee.as_ref() {
+                Expr::Name(name) => context.methods.get(name).cloned(),
+                Expr::Member { object, name } => {
+                    match infer(object, context)? {
+                        Type::Named(class_name) => context.classes.get(&class_name).and_then(|info| info.methods.get(name)).cloned(),
+                        _ => None,
+                    }
+                }
+                _ => None,
+            };
+            if let Some(method) = method {
+                check_arguments(&method.parameters, arguments, context)?;
+                Ok(method.return_type)
+            } else {
+                for argument in arguments { let _ = infer(argument, context)?; }
+                Ok(Type::Unknown)
+            }
+        }
+        Expr::Group(inner) => infer(inner, context),
+        Expr::Array(values) => {
+            let mut element_type = Type::Unknown;
+            for value in values {
+                let current = infer(value, context)?;
+                if element_type == Type::Unknown { element_type = current; }
+                else if !compatible(&element_type, &current) && !compatible(&current, &element_type) {
+                    return Err(type_error("همهٔ خانه‌های آرایه باید گونه‌های سازگار داشته باشند"));
+                }
+            }
+            Ok(Type::Array(Box::new(element_type)))
+        }
+        Expr::Index { target, index } => {
+            let target_type = infer(target, context)?;
+            let index_type = infer(index, context)?;
+            if index_type != Type::Int && index_type != Type::Unknown {
+                return Err(type_error("نمایهٔ آرایه باید عدد صحیح باشد"));
+            }
+            if let Type::Array(element) = target_type { Ok(*element) } else { Ok(Type::Unknown) }
+        }
+    }
+}
+
+fn check_arguments(parameters: &[Type], arguments: &[Expr], context: &mut Context<'_>) -> Result<(), TypeError> {
+    if parameters.len() != arguments.len() {
+        return Err(type_error(format!("شمار ورودی‌ها درست نیست؛ {} ورودی لازم است", parameters.len())));
+    }
+    for (expected, argument) in parameters.iter().zip(arguments) {
+        let actual = infer(argument, context)?;
+        if !compatible(expected, &actual) {
+            return Err(type_error(format!("گونهٔ ورودی {:?} با گونهٔ لازم {:?} سازگار نیست", actual, expected)));
+        }
+    }
+    Ok(())
+}
+
+fn check_statements(statements: &[Statement], context: &mut Context<'_>) -> Result<(), TypeError> {
+    for statement in statements {
+        match statement {
+            Statement::Block(inner) => {
+                context.push_scope();
+                check_statements(inner, context)?;
+                context.pop_scope();
+            }
+            Statement::Return(value) => {
+                let actual = if let Some(value) = value { infer(value, context)? } else { Type::Void };
+                if !compatible(&context.expected_return, &actual) {
+                    return Err(type_error(format!("تابع باید {:?} بازگرداند، اما {:?} بازگردانده شد", context.expected_return, actual)));
+                }
+            }
+            Statement::Variable { name, ty, initializer } => {
+                let declared = type_from_name(ty);
+                if let Some(value) = initializer {
+                    let actual = infer(value, context)?;
+                    if !compatible(&declared, &actual) {
+                        return Err(type_error(format!("مقدار آغازین متغیر «{name}» با گونهٔ آن سازگار نیست")));
+                    }
+                }
+                context.declare(name, declared);
+            }
+            Statement::If { condition, then_branch, else_branch } => {
+                let condition_type = infer(condition, context)?;
+                if condition_type != Type::Boolean && condition_type != Type::Unknown {
+                    return Err(type_error("شرط اگر باید از گونهٔ درست‌نما باشد"));
+                }
+                check_statement(then_branch, context)?;
+                if let Some(branch) = else_branch { check_statement(branch, context)?; }
+            }
+            Statement::While { condition, body } => {
+                let condition_type = infer(condition, context)?;
+                if condition_type != Type::Boolean && condition_type != Type::Unknown {
+                    return Err(type_error("شرط حلقه باید از گونهٔ درست‌نما باشد"));
+                }
+                check_statement(body, context)?;
+            }
+            Statement::For { initializer, condition, increment, body } => {
+                context.push_scope();
+                if let Some(initializer) = initializer { check_statement(initializer, context)?; }
+                if let Some(condition) = condition {
+                    let condition_type = infer(condition, context)?;
+                    if condition_type != Type::Boolean && condition_type != Type::Unknown {
+                        return Err(type_error("شرط حلقه باید از گونهٔ درست‌نما باشد"));
+                    }
+                }
+                if let Some(increment) = increment { let _ = infer(increment, context)?; }
+                check_statement(body, context)?;
+                context.pop_scope();
+            }
+            Statement::Break | Statement::Continue => {}
+            Statement::Expression(expression) => { let _ = infer(expression, context)?; }
+        }
+    }
+    Ok(())
+}
+
+fn check_statement(statement: &Statement, context: &mut Context<'_>) -> Result<(), TypeError> {
+    check_statements(std::slice::from_ref(statement), context)
+}
+
+fn signature(function: &Function) -> MethodInfo {
+    MethodInfo {
+        return_type: type_from_name(&function.return_type),
+        parameters: function.parameters.iter().map(|p| type_from_name(&p.ty)).collect(),
+    }
+}
+
+pub fn check(program: &Program) -> Result<(), TypeError> {
+    let mut classes = HashMap::new();
+    for item in &program.items {
+        match item {
+            Item::Class { name, members, .. } | Item::Struct { name, members } | Item::Interface { name, members } => {
+                let mut info = ClassInfo::default();
+                for member in members {
+                    match member {
+                        Member::Field { name, ty, .. } | Member::Property { name, ty, .. } => {
+                            info.fields.insert(name.clone(), type_from_name(ty));
+                        }
+                        Member::Method(function) => { info.methods.insert(function.name.clone(), signature(function)); }
+                        Member::Constructor { parameters, .. } => {
+                            info.methods.insert(name.clone(), MethodInfo {
+                                return_type: Type::Void,
+                                parameters: parameters.iter().map(|p| type_from_name(&p.ty)).collect(),
+                            });
+                        }
+                    }
+                }
+                classes.insert(name.clone(), info);
+            }
+            _ => {}
+        }
+    }
+
+    for item in &program.items {
+        match item {
+            Item::Class { name, members, .. } | Item::Struct { name, members } | Item::Interface { name, members } => {
+                let info = classes.get(name).expect("type information was collected");
+                for member in members {
+                    match member {
+                        Member::Field { name: field_name, ty, initializer: Some(value) } => {
+                            let mut context = Context::new(name, &classes, info, Type::Void);
+                            let expected = type_from_name(ty);
+                            let actual = infer(value, &mut context)?;
+                            if !compatible(&expected, &actual) {
+                                return Err(type_error(format!("مقدار آغازین ویژگی «{field_name}» با گونهٔ آن سازگار نیست")));
+                            }
+                        }
+                        Member::Method(function) => {
+                            let mut context = Context::new(name, &classes, info, type_from_name(&function.return_type));
+                            for parameter in &function.parameters { context.declare(&parameter.name, type_from_name(&parameter.ty)); }
+                            check_statements(&function.body, &mut context)?;
+                        }
+                        Member::Constructor { parameters, body } => {
+                            let mut context = Context::new(name, &classes, info, Type::Void);
+                            for parameter in parameters { context.declare(&parameter.name, type_from_name(&parameter.ty)); }
+                            check_statements(body, &mut context)?;
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            Item::Function(function) => {
+                let empty = ClassInfo::default();
+                let mut context = Context::new("", &classes, &empty, type_from_name(&function.return_type));
+                for parameter in &function.parameters { context.declare(&parameter.name, type_from_name(&parameter.ty)); }
+                check_statements(&function.body, &mut context)?;
+            }
+            Item::Import(_) => {}
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::{lexer::lex, parser::Parser};
+    use super::check;
+
+    fn compile_check(source: &str) -> Result<(), super::TypeError> {
+        let program = Parser::new(lex(source).unwrap()).parse_program().unwrap();
+        check(&program)
+    }
+
+    #[test]
+    fn rejects_incompatible_persian_assignment() {
+        let source = "رده برنامه { تهی آغاز() { رشته نام = ۱۲؛ } }";
+        assert!(compile_check(source).is_err());
+    }
+
+    #[test]
+    fn accepts_persian_numeric_and_boolean_expressions() {
+        let source = "رده برنامه { تهی آغاز() { عدد شمار = ۱؛ اگر (شمار < ۳) { شمار += ۱؛ } } }";
+        assert!(compile_check(source).is_ok());
+    }
+
+    #[test]
+    fn rejects_non_boolean_condition() {
+        let source = "رده برنامه { تهی آغاز() { اگر (۱۲) { چاپ(۱)؛ } } }";
+        assert!(compile_check(source).is_err());
+    }
+}

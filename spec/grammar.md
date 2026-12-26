@@ -9,7 +9,7 @@ This document records the grammar currently accepted by the parser prototype. It
 - Strings: double-quoted, with backslash escapes; interpolated strings begin with `$\"`.
 - Character literals: single-quoted, with backslash escapes.
 - Comments: `// line` and `/* block */`.
-- Operators: arithmetic, comparison, logical, assignment and member-access punctuation supported by the lexer.
+- Operators: arithmetic, comparison, logical, assignment and member-access punctuation supported by the lexer. Persian source may use «؛» for statement termination and «،» for argument separation.
 
 ## Grammar subset (EBNF)
 

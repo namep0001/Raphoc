@@ -95,23 +95,31 @@ pub fn validate(program: &Program) -> Result<(), SemanticError> {
                 let mut member_names = HashSet::new();
                 for member in members {
                     match member {
-                        Member::Field { name, .. } => {
+                        Member::Field { name, ty, .. } => {
+                            if ty == "var" { return Err(SemanticError { message: "گونهٔ خودکار تنها برای متغیرهای محلی مجاز است".into() }); }
                             if !member_names.insert(name.as_str()) {
                                 return Err(SemanticError { message: format!("عضو «{name}» در این رده تکرار شده است") });
                             }
                         }
                         Member::Method(function) => {
+                            if function.return_type == "var" || function.parameters.iter().any(|p| p.ty == "var") {
+                                return Err(SemanticError { message: "گونهٔ خودکار در ورودی یا نتیجهٔ روش مجاز نیست".into() });
+                            }
                             if !member_names.insert(function.name.as_str()) {
                                 return Err(SemanticError { message: format!("نام روش «{}» در رده تکرار شده است", function.name) });
                             }
                             validate_function(function)?;
                         }
-                        Member::Property { name, .. } => {
+                        Member::Property { name, ty, .. } => {
+                            if ty == "var" { return Err(SemanticError { message: "ویژگی باید گونهٔ آشکار داشته باشد".into() }); }
                             if !member_names.insert(name.as_str()) {
                                 return Err(SemanticError { message: format!("نام ویژگی «{name}» در رده تکرار شده است") });
                             }
                         }
                         Member::Constructor { parameters, body } => {
+                            if parameters.iter().any(|p| p.ty == "var") {
+                                return Err(SemanticError { message: "گونهٔ خودکار در ورودی سازنده مجاز نیست".into() });
+                            }
                             let constructor = Function {
                                 name: "سازنده".into(),
                                 return_type: "void".into(),

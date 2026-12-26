@@ -40,7 +40,7 @@ Illustrative Persian facade syntax (not implemented):
 {
     تهی آغاز()
     {
-        متغیرها داده‌ها = آرایه.بساز([۱، ۲، ۳]);
+        آرایه.بساز(۱، ۲، ۳);
     }
 }
 ```

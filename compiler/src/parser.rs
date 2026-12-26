@@ -62,6 +62,8 @@ pub enum Expr {
     Member { object: Box<Expr>, name: String },
     Call { callee: Box<Expr>, arguments: Vec<Expr> },
     Group(Box<Expr>),
+    Array(Vec<Expr>),
+    Index { target: Box<Expr>, index: Box<Expr> },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -339,6 +341,12 @@ impl Parser {
     fn parse_expression(&mut self, minimum: u8) -> Result<Expr, ParseError> {
         let mut left = self.parse_prefix()?;
         loop {
+            if self.take_symbol("[") {
+                let index = self.parse_expression(0)?;
+                self.expect_symbol("]")?;
+                left = Expr::Index { target: Box::new(left), index: Box::new(index) };
+                continue;
+            }
             if self.take_symbol(".") {
                 let name = self.expect_identifier()?;
                 left = Expr::Member { object: Box::new(left), name };
@@ -395,6 +403,17 @@ impl Parser {
             self.expect_symbol(")")?;
             return Ok(Expr::Group(Box::new(expression)));
         }
+        if self.take_symbol("[") {
+            let mut values = Vec::new();
+            if !self.take_symbol("]") {
+                loop {
+                    values.push(self.parse_expression(0)?);
+                    if self.take_symbol("]") { break; }
+                    self.expect_symbol(",")?;
+                }
+            }
+            return Ok(Expr::Array(values));
+        }
         let token = self.advance().ok_or_else(|| self.error("عبارت ناتمام است"))?;
         Ok(match token.kind {
             TokenKind::Identifier => Expr::Name(token.lexeme),
@@ -435,6 +454,13 @@ mod tests {
         let source = "استفاده از رافوک.پایه; همگانی رده برنامه {}";
         let program = Parser::new(lex(source).unwrap()).parse_program().unwrap();
         assert_eq!(program.items[0], Item::Import("رافوک.پایه".into()));
+    }
+
+    #[test]
+    fn parses_array_literals_and_index_access() {
+        let source = "رده برنامه { تهی آغاز() { عدد شمار = [۱, ۲, ۳][۰]; } }";
+        let program = Parser::new(lex(source).unwrap()).parse_program().unwrap();
+        assert!(matches!(&program.items[0], Item::Class { members, .. } if matches!(&members[0], Member::Method(function) if matches!(function.body[0], Statement::Variable { .. }))));
     }
 
     #[test]

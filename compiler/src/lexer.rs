@@ -122,7 +122,15 @@ pub fn lex(source: &str) -> Result<Vec<Token>, LexError> {
         }
 
         let kind;
-        if c == '"' || c == '\'' || (c == '
+        if c == '"' || c == '\'' || (c == '$' && i + 1 < chars.len() && chars[i + 1] == '"') {
+            let prefixed = c == '$';
+            if prefixed {
+                advance(c, &mut line, &mut column);
+                i += 1;
+            }
+            let quote = if prefixed { '"' } else { c };
+            i += 1;
+            advance(quote, &mut line, &mut column);
             let mut closed = false;
             while i < chars.len() {
                 let x = chars[i];

@@ -175,7 +175,12 @@ impl Parser {
             } else if self.take_keyword("interface") {
                 items.push(self.parse_type_declaration("interface")?);
             } else {
-                return Err(self.error("در این بخش تنها واردسازی یا تعریف یک گونه پذیرفته می‌شود"));
+                let return_type = self.parse_type()?;
+                let name = self.expect_identifier()?;
+                self.expect_symbol("(")?;
+                let parameters = self.parse_parameters_after_open()?;
+                let body = self.parse_block()?;
+                items.push(Item::Function(Function { name, return_type, parameters, body }));
             }
         }
         Ok(Program { items })
@@ -479,6 +484,14 @@ mod tests {
     fn parses_native_persian_punctuation() {
         let source = "استفاده از رافوک.پایه؛ همگانی رده برنامه { تهی آغاز() { چاپ(۱، ۲)؛ } }";
         assert!(Parser::new(lex(source).unwrap()).parse_program().is_ok());
+    }
+
+    #[test]
+    fn parses_top_level_functions_in_both_languages() {
+        let english = "public int Add(int left, int right) { return left + right; }";
+        let persian = "همگانی عدد جمع(عدد راست، عدد چپ) { بازگردان راست + چپ؛ }";
+        assert!(Parser::new(lex(english).unwrap()).parse_program().is_ok());
+        assert!(Parser::new(lex(persian).unwrap()).parse_program().is_ok());
     }
 
     #[test]

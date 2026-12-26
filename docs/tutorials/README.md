@@ -1,18 +1,23 @@
 # Tutorials
 
-Tutorials will be added alongside compiler milestones. Each tutorial must be executable with the released compiler version it names.
+Raphoc tutorials are published alongside compiler milestones. Every executable example must be checked by the compiler version named in the tutorial.
 
-Planned sequence:
+## Persian
 
-1. Install the compiler and editor.
-2. Write a first English program.
-3. Write the same program in Persian.
-4. Mix English and Persian identifiers in a mixed-mode project.
-5. Build classes, structs and interfaces.
-6. Work with collections and files.
-7. Handle errors and asynchronous tasks.
-8. Call Python packages through the interoperability bridge.
-9. Create and debug a visual graph.
-10. Package and distribute a native application.
+- [آموزش نخست: ساخت یک برنامهٔ فارسی](../fa/آموزش-نخست.md)
+- [زبان فارسی رافوک](../fa/زبان-فارسی.md)
+- [واژه‌نامهٔ فنی فارسی](../fa/واژه‌نامه.md)
 
-At the current foundation milestone, only the source normalizer and delimiter checker are available. See [building the compiler](../compiler/building.md).
+## English
+
+1. Build the compiler from source.
+2. Write a first class-oriented program.
+3. Understand imports, fields, methods and control flow.
+4. Read token and parser output.
+5. Learn the type system when its implementation is available.
+6. Use the Python interoperability bridge when it is implemented.
+7. Create and debug a visual graph when the editor is implemented.
+
+## Current compiler scope
+
+The compiler currently provides a Unicode-aware bilingual lexer, a parser for a limited class-oriented subset, initial semantic checks and syntax validation. It does not yet produce executable programs. Follow [the compiler build guide](../compiler/building.md) and [the implementation roadmap](../../ROADMAP.md).

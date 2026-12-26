@@ -418,6 +418,24 @@ mod tests {
     }
 
     #[test]
+    fn checks_array_inference_and_indexing() {
+        let source = "رده برنامه { تهی آغاز() { خودکار داده‌ها = [۱، ۲، ۳]؛ خودکار نخست = داده‌ها[۰]؛ چاپ(نخست)؛ } }";
+        assert!(compile_check(source).is_ok());
+    }
+
+    #[test]
+    fn resolves_instance_fields_and_method_calls() {
+        let source = "رده حسابگر { عدد جمع(عدد راست، عدد چپ) { بازگردان راست + چپ؛ } تهی آغاز() { خودکار پاسخ = جمع(۲، ۳)؛ } }";
+        assert!(compile_check(source).is_ok());
+    }
+
+    #[test]
+    fn checks_current_instance_field_assignment() {
+        let source = "رده بازیکن { عدد جان = ۱۰۰؛ تهی آسیب(عدد مقدار) { این.جان -= مقدار؛ } }";
+        assert!(compile_check(source).is_ok());
+    }
+
+    #[test]
     fn rejects_incompatible_persian_assignment() {
         let source = "رده برنامه { تهی آغاز() { رشته نام = ۱۲؛ } }";
         assert!(compile_check(source).is_err());

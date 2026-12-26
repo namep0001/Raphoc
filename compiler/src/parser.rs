@@ -140,7 +140,7 @@ impl Parser {
                 return Ok(self.advance().unwrap().lexeme);
             }
             if let TokenKind::Keyword(name) = token.kind {
-                if matches!(name, "void" | "int" | "float" | "double" | "string" | "bool") {
+                if matches!(name, "void" | "int" | "float" | "double" | "string" | "bool" | "var" | "var") {
                     self.advance();
                     return Ok(name.to_string());
                 }

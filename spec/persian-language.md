@@ -31,6 +31,7 @@ The compiler implementation may use English internal token names and APIs. Those
 | float | اعشاری | floating-point number |
 | double | دوریز | double-precision number |
 | string | رشته | text |
+| char | نویسه | character literal or value |
 | bool | درست‌نما | Boolean |
 | if | اگر | conditional |
 | else | وگرنه | alternative branch |

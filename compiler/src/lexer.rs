@@ -241,7 +241,11 @@ mod tests {
     fn recognizes_float_suffix_and_interpolated_strings() {
         let tokens = lex(r#"عدد سرعت = 5f; رشته نام = $"درود {بازیکن}";"#).unwrap();
         assert_eq!(tokens.iter().filter(|t| t.kind == TokenKind::Number).count(), 1);
-        assert!(tokens.iter().any(|t| t.kind == TokenKind::StringLiteral && t.lexeme.starts_with('
+        assert!(tokens.iter().any(|t| t.kind == TokenKind::StringLiteral && t.lexeme.starts_with("$")));
+    }
+
+    #[test]
+    fn supports_persian_and_arabic_indic_digits() {
         let tokens = lex("۱۲۳ ١٢٣ 123").unwrap();
         assert_eq!(tokens.iter().filter(|t| t.kind == TokenKind::Number).count(), 3);
     }

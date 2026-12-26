@@ -39,7 +39,11 @@ fn validate_statements(statements: &[Statement], is_void: bool) -> Result<(), Se
                 if let Some(branch) = else_branch { validate_statement(branch, is_void)?; }
             }
             Statement::While { body, .. } => validate_statement(body, is_void)?,
-            Statement::Expression(_) => {}
+            Statement::For { initializer, body, .. } => {
+                if let Some(initializer) = initializer { validate_statement(initializer, is_void)?; }
+                validate_statement(body, is_void)?;
+            }
+            Statement::Break | Statement::Continue | Statement::Expression(_) => {}
         }
     }
     Ok(())
@@ -61,7 +65,11 @@ fn validate_statement(statement: &Statement, is_void: bool) -> Result<(), Semant
             Ok(())
         }
         Statement::While { body, .. } => validate_statement(body, is_void),
-        Statement::Variable { .. } | Statement::Expression(_) => Ok(()),
+        Statement::For { initializer, body, .. } => {
+            if let Some(initializer) = initializer { validate_statement(initializer, is_void)?; }
+            validate_statement(body, is_void)
+        }
+        Statement::Break | Statement::Continue | Statement::Variable { .. } | Statement::Expression(_) => Ok(()),
     }
 }
 

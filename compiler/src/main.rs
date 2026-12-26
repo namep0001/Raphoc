@@ -182,3 +182,51 @@ fn main() {
         _ => { usage(); process::exit(2); }
     }
 }
+
+
+#[cfg(test)]
+mod tests {
+    use super::{check_delimiters, normalize};
+
+    #[test]
+    fn normalizes_persian_keywords() {
+        let source = "همگانی رده بازیکن { تهی آغاز() { اگر (درست) { بازگردان; } } }";
+        let result = normalize(source);
+        assert!(result.contains("public class بازیکن"));
+        assert!(result.contains("void آغاز()"));
+        assert!(result.contains("if (true)"));
+        assert!(result.contains("return;"));
+    }
+
+    #[test]
+    fn leaves_strings_and_comments_untouched() {
+        let source = r#"چاپ("همگانی رده"); // اگر بازگردان
+/* تهی کلاس */"#;
+        let result = normalize(source);
+        assert!(result.contains(r#"چاپ("همگانی رده")"#));
+        assert!(result.contains("// اگر بازگردان"));
+        assert!(result.contains("/* تهی کلاس */"));
+    }
+
+    #[test]
+    fn recognizes_zero_width_non_joiner_in_identifiers() {
+        let source = "درست‌نما مقدار = درست;";
+        let result = normalize(source);
+        assert_eq!(result, "bool مقدار = true;");
+    }
+
+    #[test]
+    fn accepts_balanced_delimiters_and_ignores_literals() {
+        assert!(check_delimiters(r#"تابع() { چاپ("}"); /* ] */ }"#).is_ok());
+    }
+
+    #[test]
+    fn rejects_mismatched_delimiters() {
+        assert!(check_delimiters("تابع(]").is_err());
+    }
+
+    #[test]
+    fn rejects_unterminated_string() {
+        assert!(check_delimiters(r#"چاپ("درود)"#).is_err());
+    }
+}

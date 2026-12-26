@@ -332,7 +332,7 @@ impl Parser {
     fn parse_for_initializer(&mut self) -> Result<Statement, ParseError> {
         let type_ahead = self.peek().is_some_and(|t| {
             t.kind == TokenKind::Identifier ||
-            matches!(t.kind, TokenKind::Keyword("int" | "float" | "double" | "string" | "bool"))
+            matches!(t.kind, TokenKind::Keyword("int" | "float" | "double" | "string" | "bool" | "var"))
         }) && self.peek_n(1).is_some_and(|t| t.kind == TokenKind::Identifier);
         if type_ahead {
             let ty = self.parse_type()?;

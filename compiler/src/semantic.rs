@@ -86,7 +86,9 @@ pub fn validate(program: &Program) -> Result<(), SemanticError> {
                     return Err(SemanticError { message: format!("فضای نام «{path}» دوبار وارد شده است") });
                 }
             }
-            Item::Class { name, members, .. } => {
+            Item::Class { name, members, .. }
+            | Item::Struct { name, members }
+            | Item::Interface { name, members } => {
                 if !classes.insert(name.as_str()) {
                     return Err(SemanticError { message: format!("ردهٔ «{name}» دوبار تعریف شده است") });
                 }
@@ -156,6 +158,13 @@ mod tests {
     #[test]
     fn accepts_loop_control_inside_a_persian_loop() {
         let source = "رده برنامه { تهی آغاز() { تاوقتی (درست) { ادامه; بشکن; } } }";
+        let program = Parser::new(lex(source).unwrap()).parse_program().unwrap();
+        assert!(validate(&program).is_ok());
+    }
+
+    #[test]
+    fn accepts_persian_struct_and_interface() {
+        let source = "ساختار جایگاه { عدد ایکس; } پیمان حرکت { تهی جابه‌جا(عدد مقدار); }";
         let program = Parser::new(lex(source).unwrap()).parse_program().unwrap();
         assert!(validate(&program).is_ok());
     }

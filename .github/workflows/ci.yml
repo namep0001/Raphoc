@@ -27,5 +27,7 @@ jobs:
           cargo run -p raphoc-compiler -- check examples/player-unity-style-en.raphoc
           cargo run -p raphoc-compiler -- check examples/player-unity-style-fa.raphoc
           cargo run -p raphoc-compiler -- check examples/project/src/برنامه.raphoc
+      - name: Check visual editor JavaScript
+        run: node --check visual/editor/app.js
       - name: Build
         run: cargo build --workspace --release

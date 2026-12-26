@@ -24,5 +24,7 @@ jobs:
           cargo run -p raphoc-compiler -- check examples/hello-fa.raphoc
           cargo run -p raphoc-compiler -- check examples/player-fa.raphoc
           cargo run -p raphoc-compiler -- check examples/player-properties-fa.raphoc
+          cargo run -p raphoc-compiler -- check examples/player-unity-style-en.raphoc
+          cargo run -p raphoc-compiler -- check examples/player-unity-style-fa.raphoc
       - name: Build
         run: cargo build --workspace --release

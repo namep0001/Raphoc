@@ -20,7 +20,7 @@ This roadmap distinguishes implemented work from design goals. A feature is not 
 
 ## Milestone 2 — Type system
 
-- [ ] Complete static type system and inference (initial primitive-expression type checker exists).
+- [ ] Complete static type system and inference (initial primitive-expression and local inference checks exist).
 - [ ] Classes, structs, interfaces and generics.
 - [ ] Pattern matching and exhaustive checks.
 - [ ] Ownership, borrowing and lifetime analysis.
@@ -55,7 +55,7 @@ This roadmap distinguishes implemented work from design goals. A feature is not 
 
 - [x] Initial versioned graph document format and JSON schema.
 - [ ] Complete typed data and execution pins (the editor prototype has basic pin-type matching).
-- [ ] Control-flow, event and function nodes.
+- [x] Initial event, branch, loop, call, return, variable, literal and arithmetic nodes in the browser prototype.
 - [ ] Full graph validation and diagnostics (basic document checks exist in the editor).
 - [ ] Graph-to-AST lowering.
 - [ ] Text-to-graph support for representable constructs.
@@ -72,4 +72,4 @@ This roadmap distinguishes implemented work from design goals. A feature is not 
 
 ## Current truth
 
-The project is at Milestone 0. No production-readiness claim should be made until the compiler, tests, tooling and documentation have been validated together.
+The project is in early front-end, type-system and visual-editor development. Native code generation, complete language semantics, ownership checking, Python interoperability and production tooling remain unfinished.

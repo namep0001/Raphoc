@@ -19,10 +19,12 @@ import         = "using" [ "از" ] qualified-name ";" ;
 qualified-name = identifier { "." identifier } ;
 class-declaration = [ modifier ] "class" identifier [ ":" identifier ]
                     "{" { member } "}" ;
-member         = { modifier } type identifier
-                 ( "(" [ parameters ] ")" block
-                 | "{" accessor { accessor } "}"
-                 | [ "=" expression ] ";" ) ;
+member         = { modifier }
+                 ( identifier "(" [ parameters ] ")" block
+                 | type identifier
+                   ( "(" [ parameters ] ")" block
+                   | "{" accessor { accessor } "}"
+                   | [ "=" expression ] ";" ) ) ;
 accessor       = ("get" | "set" | "دریافت" | "گماردن") [ block | ";" ] ;
 parameters     = parameter { "," parameter } ;
 parameter      = type identifier ;

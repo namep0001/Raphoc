@@ -45,7 +45,7 @@ The compiler implementation may use English internal token names and APIs. Those
 | null | تهی‌ارجاع | absent reference |
 | break | بشکن | exit loop |
 | continue | ادامه | next loop iteration |
-| inferred local type (`var`) | خودکار | infer a local variable type from its initializer |\n| async | ناهمگام | asynchronous function declaration (planned) |\n| await | چشم‌به‌راه | await an asynchronous result (planned) |\n| using/import alias | نام‌گذاری | alias declaration (provisional) |
+| inferred local type (`var`) | خودکار | infer a local variable type from its initializer |\n| async | ناهمگام | asynchronous function declaration (planned) |\n| await | چشم‌به‌راه | await an asynchronous result (planned) |\n| try | بکوش | begin an error-handling region (planned) |\n| catch | بگیر | handle a matching error (planned) |\n| finally | سرانجام | execute cleanup after success or failure (planned) |\n| throw | پرتاب | raise an error (planned) |\n| using/import alias | نام‌گذاری | alias declaration (provisional) |
 
 These are provisional language keywords. Before the grammar is frozen, native Persian speakers should review clarity, register, consistency and ambiguity. In particular, words that overlap ordinary identifiers must be escaped or revised.
 

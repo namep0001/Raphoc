@@ -65,6 +65,7 @@ button { color: inherit; cursor: pointer; }
 .node-badge { width: 18px; height: 18px; display: grid; place-items: center; border-radius: 5px; background: #2d5a5d; color: #9bf4e8; font-size: 10px; }
 .node-body { padding: 10px; display: grid; gap: 8px; font-size: 11px; color: #c7d4e5; }
 .node-symbol { color: #f0f5fc; font-weight: 600; overflow-wrap: anywhere; }
+.node-caption { color: #91a5bd; font-size: 10px; line-height: 1.5; overflow-wrap: anywhere; }
 .node-pins { display: grid; gap: 7px; padding: 0 8px 9px; }
 .pin-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 16px; font-size: 10px; color: #9fb0c5; }
 .pin { width: 11px; height: 11px; border: 2px solid #6f91b6; border-radius: 50%; background: #17283e; padding: 0; flex: 0 0 auto; }

@@ -1,6 +1,7 @@
 mod lexer;
 mod parser;
 mod semantic;
+mod typecheck;
 
 use std::{env, fs, process};
 
@@ -209,6 +210,9 @@ fn main() {
                 message: error.message, line: error.line, column: error.column
             })?;
             semantic::validate(&program).map_err(|error| lexer::LexError {
+                message: error.message, line: 1, column: 1
+            })?;
+            typecheck::check(&program).map_err(|error| lexer::LexError {
                 message: error.message, line: 1, column: 1
             })?;
             Ok(program)

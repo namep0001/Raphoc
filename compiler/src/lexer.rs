@@ -38,6 +38,7 @@ fn keyword(word: &str) -> Option<&'static str> {
         "float" | "اعشاری" => "float",
         "double" | "دوریز" => "double",
         "string" | "رشته" => "string",
+        "char" | "نویسه" => "char",
         "bool" | "درست‌نما" => "bool",
         "if" | "اگر" => "if",
         "else" | "وگرنه" => "else",

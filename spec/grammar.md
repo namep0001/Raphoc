@@ -42,13 +42,14 @@ for-initializer = type identifier [ "=" expression ] | expression ;
 expression     = prefix { postfix | binary-operation } ;
 prefix         = identifier | number | string | character | boolean | null | "this"
                | "new" type "(" [ arguments ] ")"
+               | "[" [ arguments ] "]"
                | ( "!" | "-" | "+" ) expression
                | "(" expression ")" ;
 postfix        = "." identifier | "(" [ arguments ] ")" | "[" expression "]" ;
-prefix         = prefix | "[" [ arguments ] "]" ;
+arguments      = expression { "," expression } ;
 ```
 
-The grammar above uses canonical English token names for readability. Persian source uses the equivalent Persian spellings listed in [the Persian language specification](persian-language.md). The parser also accepts constructors whose name matches the containing class and counted `for` loops with optional initializer, condition and increment clauses. It recognizes `break` and `continue` statements; loop-context validation is not yet implemented. Auto-properties with `get`/`set` or `دریافت`/`گماردن` accessors are supported; accessor bodies are currently skipped rather than semantically compiled. The parser supports array literals and indexed access, but not array type declarations or full collection semantics. It does not yet support generic types, interfaces, structs, exceptions, lambdas or top-level functions.
+The grammar above uses canonical English token names for readability. Persian source uses the equivalent Persian spellings listed in [the Persian language specification](persian-language.md). The parser also accepts constructors whose name matches the containing class and counted `for` loops with optional initializer, condition and increment clauses. It recognizes `break` and `continue` statements and rejects them outside a loop. Auto-properties with `get`/`set` or `دریافت`/`گماردن` accessors are supported; accessor bodies are currently skipped rather than semantically compiled. The parser supports array literals and indexed access, but not array type declarations or full collection semantics. It does not yet support generic types, interfaces, structs, exceptions, lambdas or top-level functions.
 
 ## Expression precedence
 

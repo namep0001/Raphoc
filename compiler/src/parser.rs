@@ -103,7 +103,13 @@ impl Parser {
     }
 
     fn check_symbol(&self, symbol: &str) -> bool {
-        self.peek().is_some_and(|t| t.kind == TokenKind::Symbol && t.lexeme == symbol)
+        self.peek().is_some_and(|t| {
+            t.kind == TokenKind::Symbol && (
+                t.lexeme == symbol ||
+                (symbol == ";" && t.lexeme == "؛") ||
+                (symbol == "," && t.lexeme == "،")
+            )
+        })
     }
 
     fn check_keyword(&self, keyword: &'static str) -> bool {

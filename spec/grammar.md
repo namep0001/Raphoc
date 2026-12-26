@@ -14,11 +14,15 @@ This document records the grammar currently accepted by the parser prototype. It
 ## Grammar subset (EBNF)
 
 ```ebnf
-program        = { import | class-declaration } ;
+program        = { import | class-declaration | struct-declaration | interface-declaration } ;
 import         = "using" [ "از" ] qualified-name ";" ;
 qualified-name = identifier { "." identifier } ;
 class-declaration = [ modifier ] "class" identifier [ ":" identifier ]
                     "{" { member } "}" ;
+struct-declaration = [ modifier ] "struct" identifier "{" { member } "}" ;
+interface-declaration = [ modifier ] "interface" identifier [ ":" identifier ]
+                        "{" { member-signature } "}" ;
+member-signature = type identifier "(" [ parameters ] ")" ";" ;
 member         = { modifier }
                  ( identifier "(" [ parameters ] ")" block
                  | type identifier
@@ -49,7 +53,7 @@ postfix        = "." identifier | "(" [ arguments ] ")" | "[" expression "]" ;
 arguments      = expression { "," expression } ;
 ```
 
-The grammar above uses canonical English token names for readability. Persian source uses the equivalent Persian spellings listed in [the Persian language specification](persian-language.md). The parser also accepts constructors whose name matches the containing class and counted `for` loops with optional initializer, condition and increment clauses. It recognizes `break` and `continue` statements and rejects them outside a loop. Auto-properties with `get`/`set` or `دریافت`/`گماردن` accessors are supported; accessor bodies are currently skipped rather than semantically compiled. The parser supports array literals and indexed access, but not array type declarations or full collection semantics. It does not yet support generic types, interfaces, structs, exceptions, lambdas or top-level functions.
+The grammar above uses canonical English token names for readability. Persian source uses the equivalent Persian spellings listed in [the Persian language specification](persian-language.md). The parser also accepts constructors whose name matches the containing class and counted `for` loops with optional initializer, condition and increment clauses. It recognizes `break` and `continue` statements and rejects them outside a loop. Auto-properties with `get`/`set` or `دریافت`/`گماردن` accessors are supported; accessor bodies are currently skipped rather than semantically compiled. The parser supports array literals and indexed access, but not array type declarations or full collection semantics. It does not yet support generic types, exceptions, lambdas or top-level functions. Interface declarations currently support method signatures only; interface conformance and implementation checking are not yet available.
 
 ## Expression precedence
 

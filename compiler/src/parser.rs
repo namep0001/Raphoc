@@ -138,6 +138,9 @@ impl Parser {
         while !self.at_end() {
             self.skip_modifiers();
             if self.take_keyword("using") {
+                if self.peek().is_some_and(|t| t.kind == TokenKind::Identifier && t.lexeme == "از") {
+                    self.advance();
+                }
                 let mut path = self.expect_identifier()?;
                 while self.take_symbol(".") { path.push('.'); path.push_str(&self.expect_identifier()?); }
                 self.expect_symbol(";")?;
@@ -323,6 +326,13 @@ mod tests {
             }
             _ => panic!("expected class"),
         }
+    }
+
+    #[test]
+    fn accepts_natural_persian_import_phrase() {
+        let source = "استفاده از رافوک.پایه; همگانی رده برنامه {}";
+        let program = Parser::new(lex(source).unwrap()).parse_program().unwrap();
+        assert_eq!(program.items[0], Item::Import("رافوک.پایه".into()));
     }
 
     #[test]

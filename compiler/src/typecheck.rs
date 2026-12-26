@@ -138,10 +138,9 @@ fn infer(expression: &Expr, context: &mut Context<'_>) -> Result<Type, TypeError
         Expr::Null => Ok(Type::Null),
         Expr::This => Ok(Type::Named(context.class_name.to_string())),
         Expr::New { ty, arguments } => {
-            if let Some(info) = context.classes.get(ty) {
-                if let Some(constructor) = info.methods.get(ty) {
-                    check_arguments(&constructor.parameters, arguments, context)?;
-                }
+            let constructor = context.classes.get(ty).and_then(|info| info.methods.get(ty)).cloned();
+            if let Some(constructor) = constructor {
+                check_arguments(&constructor.parameters, arguments, context)?;
             }
             Ok(Type::Named(ty.clone()))
         }

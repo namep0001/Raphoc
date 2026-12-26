@@ -13,10 +13,10 @@ fn validate_function(function: &Function) -> Result<(), SemanticError> {
             return Err(SemanticError { message: format!("نام ورودی «{}» بیش از یک بار آمده است", parameter.name) });
         }
     }
-    validate_statements(&function.body, function.return_type == "void")
+    validate_statements(&function.body, function.return_type == "void", 0)
 }
 
-fn validate_statements(statements: &[Statement], is_void: bool) -> Result<(), SemanticError> {
+fn validate_statements(statements: &[Statement], is_void: bool, loop_depth: usize) -> Result<(), SemanticError> {
     let mut locals = HashSet::new();
     for statement in statements {
         match statement {
@@ -25,23 +25,19 @@ fn validate_statements(statements: &[Statement], is_void: bool) -> Result<(), Se
                     return Err(SemanticError { message: format!("نام متغیر «{name}» در این بخش تکرار شده است") });
                 }
             }
-            Statement::Return(value) => {
-                if is_void && value.is_some() {
-                    return Err(SemanticError { message: "تابع بی‌بازگشت نمی‌تواند مقداری بازگرداند".into() });
-                }
-                if !is_void && value.is_none() {
-                    return Err(SemanticError { message: "این تابع باید مقداری بازگرداند".into() });
-                }
-            }
-            Statement::Block(inner) => validate_statements(inner, is_void)?,
+            Statement::Return(value) => validate_return(value, is_void)?,
+            Statement::Block(inner) => validate_statements(inner, is_void, loop_depth)?,
             Statement::If { then_branch, else_branch, .. } => {
-                validate_statement(then_branch, is_void)?;
-                if let Some(branch) = else_branch { validate_statement(branch, is_void)?; }
+                validate_statement(then_branch, is_void, loop_depth)?;
+                if let Some(branch) = else_branch { validate_statement(branch, is_void, loop_depth)?; }
             }
-            Statement::While { body, .. } => validate_statement(body, is_void)?,
+            Statement::While { body, .. } => validate_statement(body, is_void, loop_depth + 1)?,
             Statement::For { initializer, body, .. } => {
-                if let Some(initializer) = initializer { validate_statement(initializer, is_void)?; }
-                validate_statement(body, is_void)?;
+                if let Some(initializer) = initializer { validate_statement(initializer, is_void, loop_depth)?; }
+                validate_statement(body, is_void, loop_depth + 1)?;
+            }
+            Statement::Break | Statement::Continue if loop_depth == 0 => {
+                return Err(SemanticError { message: "دستور شکستن یا ادامه دادن تنها درون حلقه مجاز است".into() });
             }
             Statement::Break | Statement::Continue | Statement::Expression(_) => {}
         }
@@ -49,25 +45,32 @@ fn validate_statements(statements: &[Statement], is_void: bool) -> Result<(), Se
     Ok(())
 }
 
-fn validate_statement(statement: &Statement, is_void: bool) -> Result<(), SemanticError> {
+fn validate_return(value: &Option<crate::parser::Expr>, is_void: bool) -> Result<(), SemanticError> {
+    if is_void && value.is_some() {
+        Err(SemanticError { message: "تابع بی‌بازگشت نمی‌تواند مقداری بازگرداند".into() })
+    } else if !is_void && value.is_none() {
+        Err(SemanticError { message: "این تابع باید مقداری بازگرداند".into() })
+    } else {
+        Ok(())
+    }
+}
+
+fn validate_statement(statement: &Statement, is_void: bool, loop_depth: usize) -> Result<(), SemanticError> {
     match statement {
-        Statement::Block(inner) => validate_statements(inner, is_void),
-        Statement::Return(value) => {
-            if is_void && value.is_some() {
-                Err(SemanticError { message: "تابع بی‌بازگشت نمی‌تواند مقداری بازگرداند".into() })
-            } else if !is_void && value.is_none() {
-                Err(SemanticError { message: "این تابع باید مقداری بازگرداند".into() })
-            } else { Ok(()) }
-        }
+        Statement::Block(inner) => validate_statements(inner, is_void, loop_depth),
+        Statement::Return(value) => validate_return(value, is_void),
         Statement::If { then_branch, else_branch, .. } => {
-            validate_statement(then_branch, is_void)?;
-            if let Some(branch) = else_branch { validate_statement(branch, is_void)?; }
+            validate_statement(then_branch, is_void, loop_depth)?;
+            if let Some(branch) = else_branch { validate_statement(branch, is_void, loop_depth)?; }
             Ok(())
         }
-        Statement::While { body, .. } => validate_statement(body, is_void),
+        Statement::While { body, .. } => validate_statement(body, is_void, loop_depth + 1),
         Statement::For { initializer, body, .. } => {
-            if let Some(initializer) = initializer { validate_statement(initializer, is_void)?; }
-            validate_statement(body, is_void)
+            if let Some(initializer) = initializer { validate_statement(initializer, is_void, loop_depth)?; }
+            validate_statement(body, is_void, loop_depth + 1)
+        }
+        Statement::Break | Statement::Continue if loop_depth == 0 => {
+            Err(SemanticError { message: "دستور شکستن یا ادامه دادن تنها درون حلقه مجاز است".into() })
         }
         Statement::Break | Statement::Continue | Statement::Variable { .. } | Statement::Expression(_) => Ok(()),
     }
@@ -141,6 +144,20 @@ mod tests {
         let source = "رده بازیکن { تهی جابه‌جا(عدد مقدار, عدد مقدار) {} }";
         let program = Parser::new(lex(source).unwrap()).parse_program().unwrap();
         assert!(validate(&program).is_err());
+    }
+
+    #[test]
+    fn rejects_loop_control_outside_a_loop() {
+        let source = "رده برنامه { تهی آغاز() { بشکن; } }";
+        let program = Parser::new(lex(source).unwrap()).parse_program().unwrap();
+        assert!(validate(&program).is_err());
+    }
+
+    #[test]
+    fn accepts_loop_control_inside_a_persian_loop() {
+        let source = "رده برنامه { تهی آغاز() { تاوقتی (درست) { ادامه; بشکن; } } }";
+        let program = Parser::new(lex(source).unwrap()).parse_program().unwrap();
+        assert!(validate(&program).is_ok());
     }
 
     #[test]

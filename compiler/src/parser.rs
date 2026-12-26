@@ -36,6 +36,7 @@ pub struct Parameter {
 pub enum Statement {
     Block(Vec<Statement>),
     Return(Option<Expr>),
+    Variable { name: String, ty: String, initializer: Option<Expr> },
     If { condition: Expr, then_branch: Box<Statement>, else_branch: Option<Box<Statement>> },
     While { condition: Expr, body: Box<Statement> },
     Expression(Expr),
@@ -72,6 +73,7 @@ impl Parser {
     pub fn new(tokens: Vec<Token>) -> Self { Self { tokens, current: 0 } }
 
     fn peek(&self) -> Option<&Token> { self.tokens.get(self.current) }
+    fn peek_n(&self, offset: usize) -> Option<&Token> { self.tokens.get(self.current + offset) }
     fn previous(&self) -> &Token { &self.tokens[self.current - 1] }
     fn at_end(&self) -> bool { self.current >= self.tokens.len() }
 
@@ -196,6 +198,17 @@ impl Parser {
     }
 
     fn parse_statement(&mut self) -> Result<Statement, ParseError> {
+        let type_ahead = self.peek().is_some_and(|t| {
+            t.kind == TokenKind::Identifier ||
+            matches!(t.kind, TokenKind::Keyword("int" | "float" | "double" | "string" | "bool"))
+        }) && self.peek_n(1).is_some_and(|t| t.kind == TokenKind::Identifier);
+        if type_ahead {
+            let ty = self.parse_type()?;
+            let name = self.expect_identifier()?;
+            let initializer = if self.take_symbol("=") { Some(self.parse_expression(0)?) } else { None };
+            self.expect_symbol(";")?;
+            return Ok(Statement::Variable { name, ty, initializer });
+        }
         if self.check_symbol("{") { return Ok(Statement::Block(self.parse_block()?)); }
         if self.take_keyword("return") {
             let value = if self.check_symbol(";") { None } else { Some(self.parse_expression(0)?) };

@@ -244,6 +244,33 @@ fn check_arguments(parameters: &[Type], arguments: &[Expr], context: &mut Contex
     Ok(())
 }
 
+fn guarantees_return(statement: &Statement) -> bool {
+    match statement {
+        Statement::Return(_) => true,
+        Statement::Block(statements) => statements.iter().any(guarantees_return),
+        Statement::If { then_branch, else_branch: Some(else_branch), .. } => {
+            guarantees_return(then_branch) && guarantees_return(else_branch)
+        }
+        _ => false,
+    }
+}
+
+fn check_return_coverage(
+    name: &str,
+    return_type: &Type,
+    statements: &[Statement],
+) -> Result<(), TypeError> {
+    if *return_type != Type::Void
+        && !statements.iter().any(guarantees_return)
+    {
+        return Err(type_error(format!(
+            "تابع «{name}» از گونهٔ {:?} باید در همهٔ مسیرها مقداری بازگرداند",
+            return_type
+        )));
+    }
+    Ok(())
+}
+
 fn check_statements(statements: &[Statement], context: &mut Context<'_>) -> Result<(), TypeError> {
     for statement in statements {
         match statement {
@@ -368,7 +395,11 @@ pub fn check(program: &Program) -> Result<(), TypeError> {
                             }
                         }
                         Member::Method(function) => {
-                            let mut context = Context::new(name, &classes, &functions, info, type_from_name(&function.return_type));
+                            let return_type = type_from_name(&function.return_type);
+                            if !function.body.is_empty() {
+                                check_return_coverage(&function.name, &return_type, &function.body)?;
+                            }
+                            let mut context = Context::new(name, &classes, &functions, info, return_type);
                             for parameter in &function.parameters { context.declare(&parameter.name, type_from_name(&parameter.ty)); }
                             check_statements(&function.body, &mut context)?;
                         }
@@ -383,7 +414,9 @@ pub fn check(program: &Program) -> Result<(), TypeError> {
             }
             Item::Function(function) => {
                 let empty = ClassInfo::default();
-                let mut context = Context::new("", &classes, &functions, &empty, type_from_name(&function.return_type));
+                let return_type = type_from_name(&function.return_type);
+                check_return_coverage(&function.name, &return_type, &function.body)?;
+                let mut context = Context::new("", &classes, &functions, &empty, return_type);
                 for parameter in &function.parameters { context.declare(&parameter.name, type_from_name(&parameter.ty)); }
                 check_statements(&function.body, &mut context)?;
             }
@@ -463,6 +496,24 @@ mod tests {
     fn rejects_inferred_variable_without_initializer() {
         let source = "رده برنامه { تهی آغاز() { خودکار شمار؛ } }";
         assert!(compile_check(source).is_err());
+    }
+
+    #[test]
+    fn rejects_non_void_function_without_a_guaranteed_return() {
+        let source = "همگانی عدد پاسخ(عدد ورودی) { اگر (ورودی > ۰) { بازگردان ۱؛ } }";
+        assert!(compile_check(source).is_err());
+    }
+
+    #[test]
+    fn accepts_non_void_function_when_both_branches_return() {
+        let source = "همگانی عدد پاسخ(عدد ورودی) { اگر (ورودی > ۰) { بازگردان ۱؛ } وگرنه { بازگردان ۰؛ } }";
+        assert!(compile_check(source).is_ok());
+    }
+
+    #[test]
+    fn accepts_void_function_without_return_value() {
+        let source = "همگانی تهی آغاز() { چاپ(۱)؛ }";
+        assert!(compile_check(source).is_ok());
     }
 
     #[test]

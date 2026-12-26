@@ -1,6 +1,6 @@
 # Contributing to Raphoc
 
-Thank you for considering a contribution.
+Thank you for considering a contribution. By participating, you agree to follow the [Code of Conduct](CODE_OF_CONDUCT.md). Security issues must be reported through the process in [SECURITY.md](SECURITY.md), not in public issues.
 
 ## Before changing the language
 

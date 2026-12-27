@@ -648,6 +648,31 @@ mod tests {
     }
 
     #[test]
+    fn user_defined_print_function_overrides_builtin_call_fallback() {
+        let module = IrModule { functions: vec![
+            IrFunction {
+                name: "Print".into(),
+                parameters: vec!["value".into()],
+                return_type: "int".into(),
+                entry: 0,
+                blocks: vec![block(0, vec![
+                    Instruction::Constant { result: 0, value: Constant::Number("1".into()) },
+                ], Terminator::Return(Some(0)))],
+            },
+            IrFunction {
+                name: "caller".into(),
+                parameters: vec![],
+                return_type: "void".into(),
+                entry: 0,
+                blocks: vec![block(0, vec![
+                    Instruction::Call { result: 0, callee: "Print".into(), receiver: None, arguments: vec![] },
+                ], Terminator::Return(None))],
+            },
+        ]};
+        assert!(verify(&module).unwrap_err().message.contains("expected 1"));
+    }
+
+    #[test]
     fn rejects_void_function_result_used_as_an_operand() {
         let module = IrModule { functions: vec![
             IrFunction {

@@ -108,7 +108,6 @@ impl<'a> Context<'a> {
         class_name: &'a str,
         classes: &'a HashMap<String, ClassInfo>,
         functions: &'a HashMap<String, MethodInfo>,
-        info: &'a ClassInfo,
         expected_return: Type,
     ) -> Self {
         Self {
@@ -647,8 +646,7 @@ pub fn check(program: &Program) -> Result<(), TypeError> {
     for item in &program.items {
         match item {
             Item::Class { name, members, .. } | Item::Struct { name, members } | Item::Interface { name, members } => {
-                let info = classes.get(name).expect("type information was collected");
-                for member in members {
+                                for member in members {
                     match member {
                         Member::Field { ty, .. } | Member::Property { ty, .. } => {
                             validate_declared_type(ty, &classes, false)?;
@@ -669,7 +667,7 @@ pub fn check(program: &Program) -> Result<(), TypeError> {
                 for member in members {
                     match member {
                         Member::Field { name: field_name, ty, initializer: Some(value) } => {
-                            let mut context = Context::new(name, &classes, &functions, info, Type::Void);
+                            let mut context = Context::new(name, &classes, &functions, Type::Void);
                             context.allow_unresolved_external = allow_unresolved_external;
                             let expected = type_from_name(ty);
                             let actual = infer(value, &mut context)?;
@@ -686,7 +684,7 @@ pub fn check(program: &Program) -> Result<(), TypeError> {
                             if !function.body.is_empty() {
                                 check_return_coverage(&function.name, &return_type, &function.body)?;
                             }
-                            let mut context = Context::new(name, &classes, &functions, info, return_type);
+                            let mut context = Context::new(name, &classes, &functions, return_type);
                             context.allow_unresolved_external = allow_unresolved_external;
                             for parameter in &function.parameters { context.declare(&parameter.name, type_from_name(&parameter.ty)); }
                             check_statements(&function.body, &mut context)?;
@@ -707,14 +705,13 @@ pub fn check(program: &Program) -> Result<(), TypeError> {
                 }
             }
             Item::Function(function) => {
-                let empty = ClassInfo::default();
                 validate_declared_type(&function.return_type, &classes, true)?;
                 for parameter in &function.parameters {
                     validate_declared_type(&parameter.ty, &classes, false)?;
                 }
                 let return_type = type_from_name(&function.return_type);
                 check_return_coverage(&function.name, &return_type, &function.body)?;
-                let mut context = Context::new("", &classes, &functions, &empty, return_type);
+                let mut context = Context::new("", &classes, &functions, return_type);
                 context.allow_unresolved_external = allow_unresolved_external;
                 for parameter in &function.parameters { context.declare(&parameter.name, type_from_name(&parameter.ty)); }
                 check_statements(&function.body, &mut context)?;

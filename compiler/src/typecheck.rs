@@ -29,8 +29,6 @@ struct ClassInfo {
     methods: HashMap<String, MethodInfo>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub 
 fn lookup_field(
     classes: &HashMap<String, ClassInfo>,
     class_name: &str,

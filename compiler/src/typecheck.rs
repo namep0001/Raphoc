@@ -291,7 +291,7 @@ fn infer(expression: &Expr, context: &mut Context<'_>) -> Result<Type, TypeError
                     if !is_assignable(left) {
                         return Err(type_error("سمت چپ انتساب باید یک متغیر، ویژگی یا خانهٔ آرایه باشد"));
                     }
-                    if !compatible_with_classes(&left_type, &right_type, context.classes) {
+                    if !expression_compatible(&left_type, right, &right_type, context)? {
                         return Err(type_error(format!("نمی‌توان مقدار {:?} را به {:?} نسبت داد", right_type, left_type)));
                     }
                     if operator != "=" && !numeric(&left_type) && !(operator == "+=" && left_type == Type::String) {
@@ -381,6 +381,50 @@ fn infer(expression: &Expr, context: &mut Context<'_>) -> Result<Type, TypeError
     }
 }
 
+fn expression_compatible(
+    expected: &Type,
+    expression: &Expr,
+    actual: &Type,
+    context: &mut Context<'_>,
+) -> Result<bool, TypeError> {
+    if let (Type::Array(expected_element), Expr::Array(values), Type::Array(_)) =
+        (expected, expression, actual)
+    {
+        if values.is_empty() { return Ok(true); }
+        for value in values {
+            let actual_element = infer(value, context)?;
+            if !expression_compatible(expected_element, value, &actual_element, context)? {
+                return Ok(false);
+            }
+        }
+        return Ok(true);
+    }
+    Ok(compatible_with_classes(expected, actual, context.classes))
+}
+
+fn expression_conversion_cost(
+    expected: &Type,
+    actual: &Type,
+    expression: &Expr,
+    context: &mut Context<'_>,
+) -> Result<Option<u32>, TypeError> {
+    if let (Type::Array(expected_element), Expr::Array(values), Type::Array(_)) =
+        (expected, expression, actual)
+    {
+        if values.is_empty() { return Ok(Some(1)); }
+        let mut total = 0;
+        for value in values {
+            let actual_element = infer(value, context)?;
+            let Some(cost) = expression_conversion_cost(expected_element, &actual_element, value, context)? else {
+                return Ok(None);
+            };
+            total += cost;
+        }
+        return Ok(Some(total));
+    }
+    Ok(conversion_cost(expected, actual, context.classes))
+}
+
 fn conversion_cost(expected: &Type, actual: &Type, classes: &HashMap<String, ClassInfo>) -> Option<u32> {
     if expected == actual { return Some(0); }
     if *expected == Type::Unknown || *actual == Type::Unknown { return Some(4); }
@@ -412,8 +456,8 @@ fn resolve_overload(candidates: &[MethodInfo], arguments: &[Expr], context: &mut
         if candidate.parameters.len() != actual_types.len() { continue; }
         let mut score = 0u32;
         let mut valid = true;
-        for (expected, actual) in candidate.parameters.iter().zip(&actual_types) {
-            if let Some(cost) = conversion_cost(expected, actual, context.classes) {
+        for ((expected, actual), argument) in candidate.parameters.iter().zip(&actual_types).zip(arguments) {
+            if let Some(cost) = expression_conversion_cost(expected, actual, argument, context)? {
                 score += cost;
             } else {
                 valid = false;
@@ -472,7 +516,11 @@ fn check_statements(statements: &[Statement], context: &mut Context<'_>) -> Resu
             }
             Statement::Return(value) => {
                 let actual = if let Some(value) = value { infer(value, context)? } else { Type::Void };
-                if !compatible_with_classes(&context.expected_return, &actual, context.classes) {
+                if let Some(value) = value {
+                    if !expression_compatible(&context.expected_return, value, &actual, context)? {
+                        return Err(type_error(format!("تابع باید {:?} بازگرداند، اما {:?} بازگردانده شد", context.expected_return, actual)));
+                    }
+                } else if !compatible_with_classes(&context.expected_return, &actual, context.classes) {
                     return Err(type_error(format!("تابع باید {:?} بازگرداند، اما {:?} بازگردانده شد", context.expected_return, actual)));
                 }
             }
@@ -489,7 +537,7 @@ fn check_statements(statements: &[Statement], context: &mut Context<'_>) -> Resu
                 };
                 if let Some(value) = initializer {
                     let actual = infer(value, context)?;
-                    if !compatible_with_classes(&declared, &actual, context.classes) {
+                    if !expression_compatible(&declared, value, &actual, context)? {
                         return Err(type_error(format!("مقدار آغازین متغیر «{name}» با گونهٔ آن سازگار نیست")));
                     }
                 }
@@ -749,7 +797,7 @@ pub fn check(program: &Program) -> Result<(), TypeError> {
                             context.allow_unresolved_external = allow_unresolved_external;
                             let expected = type_from_name(ty);
                             let actual = infer(value, &mut context)?;
-                            if !compatible_with_classes(&expected, &actual, &classes) {
+                            if !expression_compatible(&expected, value, &actual, &mut context)? {
                                 return Err(type_error(format!("مقدار آغازین ویژگی «{field_name}» با گونهٔ آن سازگار نیست")));
                             }
                         }
@@ -1007,6 +1055,24 @@ mod tests {
     fn rejects_covariant_array_arguments_during_overload_resolution() {
         let source = "رده موجود {} رده بازیکن: موجود {} همگانی تهی پذیرش(موجود[] مقدار) {} رده برنامه { تهی آغاز() { بازیکن[] بازیکنان = [نو بازیکن()]؛ پذیرش(بازیکنان)؛ } }";
         assert!(compile_check(source).is_err());
+    }
+
+    #[test]
+    fn accepts_empty_array_with_explicit_element_type() {
+        let source = "رده برنامه { تهی آغاز() { عدد[] داده‌ها = []؛ } }";
+        assert!(compile_check(source).is_ok());
+    }
+
+    #[test]
+    fn accepts_nested_empty_arrays_with_explicit_element_types() {
+        let source = "رده برنامه { تهی آغاز() { عدد[][] جدول = [[], []]؛ } }";
+        assert!(compile_check(source).is_ok());
+    }
+
+    #[test]
+    fn accepts_empty_array_arguments_when_parameter_type_is_known() {
+        let source = "همگانی تهی پردازش(عدد[] داده‌ها) {} رده برنامه { تهی آغاز() { پردازش([])؛ } }";
+        assert!(compile_check(source).is_ok());
     }
 
     #[test]

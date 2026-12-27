@@ -42,7 +42,7 @@ The checker verifies that explicit local, field, property, parameter and return 
 
 Imported type resolution is not implemented yet. Consequently, external types must not be assumed available merely because an import statement exists.
 
-The left side of an assignment must be a variable, field/property access, or array element. Literal values, calls and other computed expressions cannot be assignment targets. Local variables declared without an initializer are tracked by definite-assignment analysis: reading one before assignment is rejected. Assignment in both branches of an `if` is recognized; assignment inside a loop is not assumed to occur because the loop may execute zero times. Compound assignment reads the previous value and therefore requires prior initialization.
+The left side of an assignment must be a variable, field/property access, or array element. Literal values, calls and other computed expressions cannot be assignment targets. Local variables declared without an initializer are tracked by definite-assignment analysis: reading one before assignment is rejected. Declarations inside an unbraced `if`, `while` or `for` body are scoped to that body and do not leak into the surrounding block. Assignment in both branches of an `if` is recognized; assignment inside a loop is not assumed to occur because the loop may execute zero times. Compound assignment reads the previous value and therefore requires prior initialization.
 
 ## Return analysis
 

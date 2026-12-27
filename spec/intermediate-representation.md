@@ -2,7 +2,7 @@
 
 ## Status
 
-Raphoc has an initial control-flow intermediate representation (IR), an AST lowering pass, and a structural verifier. This is a compiler-internal prototype. It is not LLVM IR, machine code, bytecode, or an executable format. There is no optimizer, register allocator, runtime ABI, or backend yet.
+Raphoc has an initial control-flow intermediate representation (IR), an AST lowering pass, a structural verifier, and a conservative constant-folding pass. This is a compiler-internal prototype. It is not LLVM IR, machine code, bytecode, or an executable format. There is no register allocator, runtime ABI, or backend yet.
 
 ## Function model
 
@@ -44,7 +44,7 @@ Before printing IR, the compiler verifies:
 - Function return contracts: void functions cannot return values, non-void functions must return one.
 - Unique parameter names within each function.
 
-The verifier is structural and only checks the return-value presence contract. It does not yet validate the actual type of returned values, operand types, call signatures, or instruction-specific type constraints.
+The verifier is structural and only checks the return-value presence contract. The optimizer folds supported constant unary/binary expressions within each basic block and replaces branches with known boolean conditions by direct jumps. It does not perform cross-block data-flow analysis, dead-code elimination, or instruction scheduling. It does not yet validate the actual type of returned values, operand types, call signatures, or instruction-specific type constraints.
 
 ## Current limitations
 
@@ -62,7 +62,7 @@ Print the validated IR for one source file:
 cargo run -p raphoc-compiler -- ir examples/hello-fa.raphoc
 ```
 
-The Persian alias is:
+Run the conservative constant-folding pass and print the optimized IR:
 
 ```sh
 cargo run -p raphoc-compiler -- میانی examples/hello-fa.raphoc

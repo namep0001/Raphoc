@@ -2,7 +2,7 @@
 
 ## Status
 
-Raphoc has an initial control-flow intermediate representation (IR), an AST lowering pass, a structural verifier, and a conservative constant-folding pass. This is a compiler-internal prototype. It is not LLVM IR, machine code, bytecode, or an executable format. There is no register allocator, runtime ABI, or backend yet.
+Raphoc has an initial control-flow intermediate representation (IR), an AST lowering pass, a structural verifier, and a conservative constant optimizer. This is a compiler-internal prototype. It is not LLVM IR, machine code, bytecode, or an executable format. There is no register allocator, runtime ABI, or backend yet.
 
 ## Function model
 
@@ -44,7 +44,18 @@ Before printing IR, the compiler verifies:
 - Function return contracts: void functions cannot return values, non-void functions must return one.
 - Unique parameter names within each function.
 
-The verifier is structural and only checks the return-value presence contract. The optimizer folds supported constant unary/binary expressions within each basic block, replaces branches with known boolean conditions by direct jumps, then removes blocks unreachable from the function entry and renumbers the remaining control-flow graph. It does not perform cross-block data-flow analysis, general dead-code elimination, or instruction scheduling. It does not yet validate the actual type of returned values, operand types, call signatures, or instruction-specific type constraints.
+The verifier is structural and only checks the return-value presence contract.
+
+## Optimization
+
+The current conservative optimizer:
+
+- Folds supported constant unary and binary expressions.
+- Propagates constants across basic blocks for immutable temporary values.
+- Replaces branches with known Boolean conditions by direct jumps.
+- Removes blocks unreachable from the function entry and renumbers the remaining control-flow graph.
+
+Cross-block propagation relies on the IR verifier's dominance rule: a value definition must dominate every reachable use. The optimizer does not propagate mutable local-variable contents through `Load`/`Store`, perform general dead-code elimination, or schedule instructions. It also does not yet validate returned-value types, operand types, call signatures, or instruction-specific type constraints.
 
 ## Current limitations
 
@@ -62,10 +73,10 @@ Print the validated IR for one source file:
 cargo run -p raphoc-compiler -- ir examples/hello-fa.raphoc
 ```
 
-Run the conservative constant-folding pass and print the optimized IR:
+Run the optimizer and print the optimized IR:
 
 ```sh
-cargo run -p raphoc-compiler -- میانی examples/hello-fa.raphoc
+cargo run -p raphoc-compiler -- opt examples/hello-fa.raphoc
 ```
 
-The command runs lexical, parsing, semantic, and current type checks before lowering the syntax tree, then verifies the generated IR before printing it.
+The Persian aliases are `میانی` and `بهینه`. The command runs lexical, parsing, semantic, and current type checks before lowering the syntax tree, then verifies the generated IR before optimization and printing.

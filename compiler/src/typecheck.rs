@@ -515,13 +515,14 @@ fn check_statements(statements: &[Statement], context: &mut Context<'_>) -> Resu
                 context.pop_scope();
             }
             Statement::Return(value) => {
+                let expected_return = context.expected_return.clone();
                 let actual = if let Some(value) = value { infer(value, context)? } else { Type::Void };
                 if let Some(value) = value {
-                    if !expression_compatible(&context.expected_return, value, &actual, context)? {
-                        return Err(type_error(format!("تابع باید {:?} بازگرداند، اما {:?} بازگردانده شد", context.expected_return, actual)));
+                    if !expression_compatible(&expected_return, value, &actual, context)? {
+                        return Err(type_error(format!("تابع باید {:?} بازگرداند، اما {:?} بازگردانده شد", expected_return, actual)));
                     }
-                } else if !compatible_with_classes(&context.expected_return, &actual, context.classes) {
-                    return Err(type_error(format!("تابع باید {:?} بازگرداند، اما {:?} بازگردانده شد", context.expected_return, actual)));
+                } else if !compatible_with_classes(&expected_return, &actual, context.classes) {
+                    return Err(type_error(format!("تابع باید {:?} بازگرداند، اما {:?} بازگردانده شد", expected_return, actual)));
                 }
             }
             Statement::Variable { name, ty, initializer } => {

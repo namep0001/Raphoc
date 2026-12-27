@@ -238,7 +238,7 @@ fn verify_function(function: &IrFunction) -> Result<(), IrVerificationError> {
         }
     }
 
-    let constant_types = known_constant_types(function);
+    // Check types that are statically recoverable from literal constants.\n    let constant_types = known_constant_types(function);
     verify_known_operand_types(function, &constant_types)?;
 
     // Values are function-scoped. A definition must occur earlier in its block,

@@ -56,6 +56,8 @@ Persian:
 
 Persian mode has its own vocabulary and standard-library surface. It does not require English keywords, English type names or English API names. The compiler maps both source vocabularies to the same language-neutral syntax model while retaining original source spelling for diagnostics and tools.
 
+Array declarations, nested arrays, indexing, contextual empty literals and mutable-array invariance are covered by the current checker. See the [array tutorial](docs/tutorials/arrays.md), its [Persian counterpart](docs/fa/آرایه‌ها.md), and the validated [English](examples/arrays-en.raphoc) and [Persian](examples/arrays-fa.raphoc) examples.
+
 ## Repository map
 
 - `compiler/` — compiler implementation.
@@ -67,7 +69,7 @@ Persian mode has its own vocabulary and standard-library surface. It does not re
 
 ## Getting started
 
-The compiler is under active construction. See [the compiler guide](docs/compiler/building.md), the [CLI guide](docs/usage/cli.md), the [package design](docs/packages.md), the [visual editor prototype](visual/editor/index.html), the [Persian documentation hub](docs/fa/راهنما.md) and [Persian beginner tutorial](docs/fa/آموزش-نخست.md), the [Persian language specification](docs/fa/زبان-فارسی.md), the [Persian standard library design](docs/fa/کتابخانه-پایه.md), and the [roadmap](ROADMAP.md).
+The compiler is under active construction. See [the compiler guide](docs/compiler/building.md), the [CLI guide](docs/usage/cli.md), the [package design](docs/packages.md), the [visual editor prototype](visual/editor/index.html), the [Persian documentation hub](docs/fa/راهنما.md) and [Persian beginner tutorial](docs/fa/آموزش-نخست.md), and the [array tutorial](docs/tutorials/arrays.md), the [Persian language specification](docs/fa/زبان-فارسی.md), the [Persian standard library design](docs/fa/کتابخانه-پایه.md), and the [roadmap](ROADMAP.md).
 
 ## Design principles
 

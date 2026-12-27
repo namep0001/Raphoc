@@ -990,7 +990,7 @@ mod tests {
 
     #[test]
     fn supports_persian_character_type_and_literal() {
-        let source = "رده برنامه { تهی آغاز() { نویسه حرف = 'الف'؛ } }";
+        let source = "رده برنامه { تهی آغاز() { نویسه حرف = 'ا'؛ } }";
         assert!(compile_check(source).is_ok());
     }
 

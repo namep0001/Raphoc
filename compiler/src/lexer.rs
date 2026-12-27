@@ -154,30 +154,61 @@ pub fn lex(source: &str) -> Result<Vec<Token>, LexError> {
             }
             kind = if quote == '"' { TokenKind::StringLiteral } else { TokenKind::CharacterLiteral };
         } else if digit_value(c).is_some() {
-            i += 1;
-            advance(c, &mut line, &mut column);
+            let mut seen_decimal = false;
+            let mut seen_exponent = false;
             while i < chars.len() {
-                if digit_value(chars[i]).is_some() {
+                let current = chars[i];
+                if digit_value(current).is_some() {
+                    advance(current, &mut line, &mut column);
                     i += 1;
-                    advance(chars[i - 1], &mut line, &mut column);
-                } else if chars[i] == '.' || chars[i] == '٫' {
+                } else if current == '_' {
+                    let previous_is_digit = i > start && digit_value(chars[i - 1]).is_some();
+                    let next_is_digit = i + 1 < chars.len() && digit_value(chars[i + 1]).is_some();
+                    if !previous_is_digit || !next_is_digit {
+                        return Err(LexError {
+                            message: "جداکنندهٔ زیرخط باید میان دو رقم باشد".into(),
+                            line,
+                            column,
+                        });
+                    }
+                    advance(current, &mut line, &mut column);
                     i += 1;
-                    advance(chars[i - 1], &mut line, &mut column);
-                } else if chars[i] == '_' {
+                } else if current == '.' || current == '٫' {
+                    if seen_decimal || seen_exponent {
+                        return Err(LexError {
+                            message: "عدد دارای جداکنندهٔ اعشاری نامعتبر است".into(),
+                            line,
+                            column,
+                        });
+                    }
+                    seen_decimal = true;
+                    advance(current, &mut line, &mut column);
                     i += 1;
-                    advance('_', &mut line, &mut column);
-                } else if (chars[i] == 'e' || chars[i] == 'E') && i + 1 < chars.len() {
+                } else if current == 'e' || current == 'E' {
+                    if seen_exponent {
+                        return Err(LexError {
+                            message: "عدد دارای توان تکراری است".into(),
+                            line,
+                            column,
+                        });
+                    }
+                    seen_exponent = true;
+                    advance(current, &mut line, &mut column);
                     i += 1;
-                    advance(chars[i - 1], &mut line, &mut column);
                     if i < chars.len() && (chars[i] == '+' || chars[i] == '-') {
                         advance(chars[i], &mut line, &mut column);
                         i += 1;
                     }
-                    while i < chars.len() && digit_value(chars[i]).is_some() {
-                        advance(chars[i], &mut line, &mut column);
-                        i += 1;
+                    if i >= chars.len() || digit_value(chars[i]).is_none() {
+                        return Err(LexError {
+                            message: "توان عدد باید دست‌کم یک رقم داشته باشد".into(),
+                            line,
+                            column,
+                        });
                     }
-                } else { break; }
+                } else {
+                    break;
+                }
             }
             while i < chars.len() && matches!(chars[i], 'f' | 'F' | 'd' | 'D' | 'u' | 'U' | 'l' | 'L') {
                 advance(chars[i], &mut line, &mut column);
@@ -257,6 +288,18 @@ mod tests {
         let tokens = lex("رده بازیکن\n{ عدد جان = ۱۲; }").unwrap();
         assert_eq!(tokens[1].lexeme, "بازیکن");
         assert_eq!(tokens[2].line, 2);
+    }
+
+    #[test]
+    fn rejects_malformed_decimal_and_exponent_literals() {
+        for source in ["1.2.3", "1e", "1e+", "1e2e3", "1_", "1__2"] {
+            assert!(lex(source).is_err(), "accepted malformed number: {source}");
+        }
+    }
+
+    #[test]
+    fn accepts_valid_exponents_and_digit_separators() {
+        assert!(lex("1_000.25e-2 ۱۲٫۵e+۲").is_ok());
     }
 
     #[test]

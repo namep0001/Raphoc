@@ -108,6 +108,7 @@ struct Context<'a> {
     scopes: Vec<HashMap<String, Type>>,
     expected_return: Type,
     allow_unresolved_external: bool,
+    loop_depth: usize,
 }
 
 impl<'a> Context<'a> {
@@ -124,6 +125,7 @@ impl<'a> Context<'a> {
             scopes: vec![HashMap::new()],
             expected_return,
             allow_unresolved_external: true,
+            loop_depth: 0,
         }
     }
 
@@ -568,7 +570,10 @@ fn check_statements(statements: &[Statement], context: &mut Context<'_>) -> Resu
                 if condition_type != Type::Boolean && condition_type != Type::Unknown {
                     return Err(type_error("شرط حلقه باید از گونهٔ درست‌نما باشد"));
                 }
-                check_scoped_statement(body, context)?;
+                context.loop_depth += 1;
+                let result = check_scoped_statement(body, context);
+                context.loop_depth -= 1;
+                result?;
             }
             Statement::For { initializer, condition, increment, body } => {
                 context.push_scope();
@@ -580,10 +585,17 @@ fn check_statements(statements: &[Statement], context: &mut Context<'_>) -> Resu
                     }
                 }
                 if let Some(increment) = increment { let _ = infer(increment, context)?; }
-                check_scoped_statement(body, context)?;
+                context.loop_depth += 1;
+                let result = check_scoped_statement(body, context);
+                context.loop_depth -= 1;
+                result?;
                 context.pop_scope();
             }
-            Statement::Break | Statement::Continue => {}
+            Statement::Break | Statement::Continue => {
+                if context.loop_depth == 0 {
+                    return Err(type_error("دستورهای شکستن و ادامه فقط درون حلقه مجاز هستند"));
+                }
+            }
             Statement::Expression(expression) => { let _ = infer(expression, context)?; }
         }
     }
@@ -1211,6 +1223,24 @@ mod tests {
     fn rejects_inheritance_cycles() {
         let source = "رده الف: ب {} رده ب: الف {}";
         assert!(compile_check(source).is_err());
+    }
+
+    #[test]
+    fn rejects_break_outside_loop() {
+        let source = "رده برنامه { تهی آغاز() { بشکن؛ } }";
+        assert!(compile_check(source).is_err());
+    }
+
+    #[test]
+    fn rejects_continue_outside_loop() {
+        let source = "رده برنامه { تهی آغاز() { ادامه؛ } }";
+        assert!(compile_check(source).is_err());
+    }
+
+    #[test]
+    fn accepts_break_and_continue_inside_nested_loops() {
+        let source = "رده برنامه { تهی آغاز() { تاوقتی (درست) { برای (;;) { بشکن؛ ادامه؛ } } } }";
+        assert!(compile_check(source).is_ok());
     }
 
     #[test]

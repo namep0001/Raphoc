@@ -32,6 +32,7 @@ A limited operand-type check is now applied when types are directly knowable fro
 - Each directly known operand of logical operators is independently required to be Boolean, even when the other operand is dynamic.
 - Unary logical negation requires a Boolean constant; unary numeric signs require numeric constants.
 - Equality checks reject known incompatible constant categories, while allowing null comparisons.
+- Return statements reject directly known constants that cannot be converted to the declared primitive return type. Numeric widening follows the current front-end rules (int to float/double, and float to double); string, character, and Boolean constants must match their corresponding primitive return type. Null constants are accepted for reference-like return types.
 
 This is an early constant-derived validation layer, not a complete typed IR. Values produced by loads, calls, field access, array access, or object construction do not yet carry verified types. Return-value types, call signatures, field types, array element types, and general instruction constraints remain unchecked.
 

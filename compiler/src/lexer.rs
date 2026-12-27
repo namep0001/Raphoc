@@ -229,9 +229,27 @@ pub fn lex(source: &str) -> Result<Vec<Token>, LexError> {
                     break;
                 }
             }
+            let suffix_start = i;
             while i < chars.len() && matches!(chars[i], 'f' | 'F' | 'd' | 'D' | 'u' | 'U' | 'l' | 'L') {
                 advance(chars[i], &mut line, &mut column);
                 i += 1;
+            }
+            let suffix: String = chars[suffix_start..i].iter().collect();
+            let lower_suffix = suffix.to_ascii_lowercase();
+            let valid_suffix = if lower_suffix.is_empty() {
+                true
+            } else if lower_suffix == "f" || lower_suffix == "d" {
+                !lower_suffix.is_empty()
+            } else {
+                !seen_decimal && !seen_exponent &&
+                    matches!(lower_suffix.as_str(), "u" | "l" | "ul" | "lu")
+            };
+            if !valid_suffix {
+                return Err(LexError {
+                    message: "پسوند عددی تکراری یا ناسازگار است".into(),
+                    line: start_line,
+                    column: start_column,
+                });
             }
             kind = TokenKind::Number;
         } else if ident_start(c) {
@@ -319,6 +337,18 @@ mod tests {
     #[test]
     fn accepts_valid_exponents_and_digit_separators() {
         assert!(lex("1_000.25e-2 ۱۲٫۵e+۲").is_ok());
+    }
+
+    #[test]
+    fn accepts_supported_numeric_suffixes() {
+        assert!(lex("12u 12L 12UL 12lu 1.5f 2e3D").is_ok());
+    }
+
+    #[test]
+    fn rejects_repeated_or_incompatible_numeric_suffixes() {
+        for source in ["12uu", "12ll", "12ulul", "1.5u", "2e3L", "1.0fd", "3ff"] {
+            assert!(lex(source).is_err(), "accepted invalid numeric suffix: {source}");
+        }
     }
 
     #[test]

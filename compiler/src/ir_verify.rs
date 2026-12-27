@@ -121,7 +121,28 @@ fn dominators(
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum KnownType { Number, String, Character, Boolean, Null }
+enum KnownType { Int, Float, Double, String, Character, Boolean, Null }
+
+fn known_number_type(value: &str) -> KnownType {
+    let normalized: String = value.chars().map(|character| match character {
+        '۰'..='۹' => char::from_u32('0' as u32 + (character as u32 - '۰' as u32)).unwrap_or(character),
+        '٠'..='٩' => char::from_u32('0' as u32 + (character as u32 - '٠' as u32)).unwrap_or(character),
+        '٫' => '.',
+        other => other,
+    }).collect();
+    let lower = normalized.to_ascii_lowercase();
+    if lower.ends_with('d') { KnownType::Double }
+    else if lower.ends_with('f') || lower.contains('.') || lower.contains('e') { KnownType::Float }
+    else { KnownType::Int }
+}
+
+fn is_numeric_type(ty: KnownType) -> bool {
+    matches!(ty, KnownType::Int | KnownType::Float | KnownType::Double)
+}
+
+fn numeric_type_compatible(left: KnownType, right: KnownType) -> bool {
+    is_numeric_type(left) && is_numeric_type(right)
+}
 
 fn known_constant_types(function: &IrFunction) -> HashMap<ValueId, KnownType> {
     let mut types = HashMap::new();
@@ -129,7 +150,7 @@ fn known_constant_types(function: &IrFunction) -> HashMap<ValueId, KnownType> {
         for instruction in &block.instructions {
             if let Instruction::Constant { result, value } = instruction {
                 let ty = match value {
-                    crate::ir::Constant::Number(_) => KnownType::Number,
+                    crate::ir::Constant::Number(number) => known_number_type(number),
                     crate::ir::Constant::String(_) => KnownType::String,
                     crate::ir::Constant::Character(_) => KnownType::Character,
                     crate::ir::Constant::Boolean(_) => KnownType::Boolean,
@@ -154,7 +175,7 @@ fn verify_known_operand_types(
                     if let Some(ty) = types.get(operand) {
                         let valid = match operator.as_str() {
                             "!" => *ty == KnownType::Boolean,
-                            "+" | "-" => *ty == KnownType::Number,
+                            "+" | "-" => *ty == KnownType::Int | KnownType::Float | KnownType::Double,
                             _ => true,
                         };
                         if !valid {
@@ -190,6 +211,28 @@ fn verify_known_operand_types(
                         }
                     }
                 }
+                Instruction::GetIndex { index, .. } | Instruction::SetIndex { index, .. } => {
+                    if let Some(ty) = types.get(index) {
+                        if *ty != KnownType::Int {
+                            return Err(fail(format!("array index in block {} has known type {ty:?}; expected Int", block.id)));
+                        }
+                    }
+                }
+                Instruction::MakeArray { elements, .. } => {
+                    let known: Vec<KnownType> = elements.iter().filter_map(|value| types.get(value).copied()).collect();
+                    if let Some(first) = known.first().copied() {
+                        for current in known.iter().copied().skip(1) {
+                            let compatible = if is_numeric_type(first) && is_numeric_type(current) {
+                                true
+                            } else {
+                                first == current || first == KnownType::Null || current == KnownType::Null
+                            };
+                            if !compatible {
+                                return Err(fail(format!("array in block {} contains incompatible known element types {first:?} and {current:?}", block.id)));
+                            }
+                        }
+                    }
+                }
                 _ => {}
             }
         }
@@ -212,12 +255,12 @@ fn constant_matches_return_type(value: &crate::ir::Constant, return_type: &str) 
         "int" | "عدد" => match value {
             Constant::Number(number) => {
                 let lower = number.to_ascii_lowercase();
-                Some(!lower.contains('.') && !lower.contains('e') && !lower.ends_with('f') && !lower.ends_with('d'))
+                Some(known_number_type(number) == KnownType::Int)
             }
             _ => Some(false),
         },
         "float" | "اعشاری" => match value {
-            Constant::Number(number) => Some(!number.to_ascii_lowercase().ends_with('d')),
+            Constant::Number(number) => Some(matches!(known_number_type(number), KnownType::Int | KnownType::Float)),
             _ => Some(false),
         },
         "double" | "دوریز" => match value {

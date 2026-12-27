@@ -28,7 +28,7 @@ Local variables declared with `var` / `خودکار` infer their type from an in
 
 The initial conversion rules permit widening from integer to floating-point types, and from float to double. Assignment and argument checking use these compatibility rules. Implicit narrowing is rejected.
 
-Array literals infer an element type from their values. Incompatible element types are rejected. Array indexes must be integers.
+Array literals infer an element type from their values. Incompatible element types are rejected. Array indexes must be integers. Mutable arrays are invariant in their element type: an array of a derived class cannot be used as an array of its base class, because writes through the base-typed reference could violate the original array's element type. Assignments between arrays therefore require identical element types; element-wise widening would require an explicit copying conversion.
 
 ## Expressions
 

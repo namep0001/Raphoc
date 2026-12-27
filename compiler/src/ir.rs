@@ -141,6 +141,9 @@ impl FunctionLowerer {
             Expr::Binary { left, operator, right } if matches!(operator.as_str(), "=" | "+=" | "-=" | "*=" | "/=") => {
                 self.lower_assignment(left, operator, right)
             }
+            Expr::Binary { left, operator, right } if operator == "&&" || operator == "||" => {
+                self.lower_short_circuit(left, operator, right)
+            }
             Expr::Binary { left, operator, right } => {
                 let left = self.lower_expression(left);
                 let right = self.lower_expression(right);
@@ -155,21 +158,23 @@ impl FunctionLowerer {
                 result
             }
             Expr::Call { callee, arguments } => {
-                let arguments = arguments.iter().map(|arg| self.lower_expression(arg)).collect();
                 match callee.as_ref() {
                     Expr::Name(name) => {
+                        let arguments = arguments.iter().map(|arg| self.lower_expression(arg)).collect();
                         let result = self.new_value();
                         self.emit(Instruction::Call { result, callee: name.clone(), receiver: None, arguments });
                         result
                     }
                     Expr::Member { object, name } => {
                         let receiver = self.lower_expression(object);
+                        let arguments = arguments.iter().map(|arg| self.lower_expression(arg)).collect();
                         let result = self.new_value();
                         self.emit(Instruction::Call { result, callee: name.clone(), receiver: Some(receiver), arguments });
                         result
                     }
                     _ => {
                         let callee = self.lower_expression(callee);
+                        let arguments = arguments.iter().map(|arg| self.lower_expression(arg)).collect();
                         let result = self.new_value();
                         self.emit(Instruction::CallIndirect { result, callee, arguments });
                         result
@@ -191,6 +196,42 @@ impl FunctionLowerer {
                 result
             }
         }
+    }
+
+    fn lower_short_circuit(&mut self, left: &Expr, operator: &str, right: &Expr) -> ValueId {
+        // Store the branch result in a compiler-generated temporary. This avoids
+        // requiring a phi instruction while preserving lazy RHS evaluation.
+        let left_value = self.lower_expression(left);
+        let result_name = format!("$short_circuit_{}", self.next_value);
+        let rhs_block = self.new_block();
+        let bypass_block = self.new_block();
+        let merge_block = self.new_block();
+
+        let (then_block, else_block, bypass_value) = if operator == "&&" {
+            (rhs_block, bypass_block, false)
+        } else {
+            (bypass_block, rhs_block, true)
+        };
+        self.terminate(Terminator::Branch {
+            condition: left_value,
+            then_block,
+            else_block,
+        });
+
+        self.switch_to(bypass_block);
+        let bypass = self.constant(Constant::Boolean(bypass_value));
+        self.emit(Instruction::Store { name: result_name.clone(), value: bypass });
+        self.terminate(Terminator::Jump(merge_block));
+
+        self.switch_to(rhs_block);
+        let right_value = self.lower_expression(right);
+        self.emit(Instruction::Store { name: result_name.clone(), value: right_value });
+        self.terminate(Terminator::Jump(merge_block));
+
+        self.switch_to(merge_block);
+        let result = self.new_value();
+        self.emit(Instruction::Load { result, name: result_name });
+        result
     }
 
     fn constant(&mut self, value: Constant) -> ValueId {
@@ -428,6 +469,37 @@ mod tests {
         let function = &module.functions[0];
         assert!(function.blocks.iter().flat_map(|block| &block.instructions).any(|instruction| matches!(instruction, Instruction::Binary { operator, .. } if operator == "+")));
         assert!(function.blocks.iter().any(|block| matches!(block.terminator, Some(Terminator::Return(Some(_))))));
+    }
+
+    #[test]
+    fn lowers_logical_and_with_a_lazy_rhs_block() {
+        let module = lower_source("درست‌نما بررسی(درست‌نما چپ) { بازگردان چپ && تابع_جانبی()؛ }");
+        let function = &module.functions[0];
+        assert!(function.blocks.iter().any(|block| matches!(block.terminator, Some(Terminator::Branch { .. }))));
+        let rhs_call_block = function.blocks.iter().position(|block| {
+            block.instructions.iter().any(|instruction| matches!(instruction, Instruction::Call { callee, .. } if callee == "تابع_جانبی"))
+        }).unwrap();
+        let entry = function.blocks.iter().find(|block| block.id == function.entry).unwrap();
+        let branch = entry.terminator.as_ref().unwrap();
+        assert!(matches!(branch, Terminator::Branch { then_block, else_block, .. } if *then_block == rhs_call_block || *else_block == rhs_call_block));
+    }
+
+    #[test]
+    fn lowers_logical_or_with_a_lazy_rhs_block() {
+        let module = lower_source("درست‌نما بررسی(درست‌نما چپ) { بازگردان چپ || تابع_جانبی()؛ }");
+        let function = &module.functions[0];
+        assert!(function.blocks.iter().any(|block| matches!(block.terminator, Some(Terminator::Branch { .. }))));
+        assert!(function.blocks.iter().any(|block| block.instructions.iter().any(|instruction| matches!(instruction, Instruction::Call { callee, .. } if callee == "تابع_جانبی"))));
+    }
+
+    #[test]
+    fn evaluates_method_receiver_before_arguments() {
+        let module = lower_source("تهی اجرا() { نو سازنده().روش(آرگومان())؛ }");
+        let function = &module.functions[0];
+        let instructions = &function.blocks[0].instructions;
+        let receiver_index = instructions.iter().position(|instruction| matches!(instruction, Instruction::NewObject { .. })).unwrap();
+        let argument_index = instructions.iter().position(|instruction| matches!(instruction, Instruction::Call { callee, .. } if callee == "آرگومان")).unwrap();
+        assert!(receiver_index < argument_index);
     }
 
     #[test]

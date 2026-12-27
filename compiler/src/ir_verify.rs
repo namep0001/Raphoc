@@ -140,22 +140,83 @@ fn is_numeric_type(ty: KnownType) -> bool {
     matches!(ty, KnownType::Int | KnownType::Float | KnownType::Double)
 }
 
-fn known_constant_types(function: &IrFunction) -> HashMap<ValueId, KnownType> {
+fn merge_known_types(left: KnownType, right: KnownType) -> Option<KnownType> {
+    if left == right { return Some(left); }
+    if is_numeric_type(left) && is_numeric_type(right) {
+        return Some(if left == KnownType::Double || right == KnownType::Double {
+            KnownType::Double
+        } else if left == KnownType::Float || right == KnownType::Float {
+            KnownType::Float
+        } else {
+            KnownType::Int
+        });
+    }
+    if (left == KnownType::Null && right == KnownType::String)
+        || (right == KnownType::Null && left == KnownType::String)
+    {
+        return Some(KnownType::String);
+    }
+    None
+}
+
+fn known_value_types(function: &IrFunction) -> HashMap<ValueId, KnownType> {
     let mut types = HashMap::new();
+    let mut stores = HashMap::<String, Vec<ValueId>>::new();
+    let mut loads = Vec::<(ValueId, String)>::new();
+
     for block in &function.blocks {
         for instruction in &block.instructions {
-            if let Instruction::Constant { result, value } = instruction {
-                let ty = match value {
-                    crate::ir::Constant::Number(number) => known_number_type(number),
-                    crate::ir::Constant::String(_) => KnownType::String,
-                    crate::ir::Constant::Character(_) => KnownType::Character,
-                    crate::ir::Constant::Boolean(_) => KnownType::Boolean,
-                    crate::ir::Constant::Null => KnownType::Null,
-                };
-                types.insert(*result, ty);
+            match instruction {
+                Instruction::Constant { result, value } => {
+                    let ty = match value {
+                        crate::ir::Constant::Number(number) => known_number_type(number),
+                        crate::ir::Constant::String(_) => KnownType::String,
+                        crate::ir::Constant::Character(_) => KnownType::Character,
+                        crate::ir::Constant::Boolean(_) => KnownType::Boolean,
+                        crate::ir::Constant::Null => KnownType::Null,
+                    };
+                    types.insert(*result, ty);
+                }
+                Instruction::Store { name, value } => stores.entry(name.clone()).or_default().push(*value),
+                Instruction::Load { result, name } => loads.push((*result, name.clone())),
+                _ => {}
             }
         }
     }
+
+    // Infer local types only when every store to that name is known and all
+    // stored types can be merged. This deliberately stays conservative because
+    // the current IR does not preserve lexical-scope identities.
+    for _ in 0..=function.blocks.iter().map(|block| block.instructions.len()).sum::<usize>() {
+        let mut inferred_locals = HashMap::<String, KnownType>::new();
+        for (name, values) in &stores {
+            let Some(mut merged) = values.first().and_then(|value| types.get(value)).copied() else {
+                continue;
+            };
+            let mut valid = true;
+            for value in values.iter().skip(1) {
+                let Some(next) = types.get(value).copied() else {
+                    valid = false;
+                    break;
+                };
+                let Some(promoted) = merge_known_types(merged, next) else {
+                    valid = false;
+                    break;
+                };
+                merged = promoted;
+            }
+            if valid { inferred_locals.insert(name.clone(), merged); }
+        }
+
+        let mut changed = false;
+        for (result, name) in &loads {
+            if let Some(ty) = inferred_locals.get(name) {
+                if types.insert(*result, *ty) != Some(*ty) { changed = true; }
+            }
+        }
+        if !changed { break; }
+    }
+
     types
 }
 
@@ -242,39 +303,22 @@ fn verify_known_operand_types(
     Ok(())
 }
 
-fn constant_matches_return_type(value: &crate::ir::Constant, return_type: &str) -> Option<bool> {
-    use crate::ir::Constant;
-
-    let normalized = return_type.trim();
-    match normalized {
-        "int" | "عدد" => match value {
-            Constant::Number(number) => {
-                Some(known_number_type(number) == KnownType::Int)
-            }
-            _ => Some(false),
-        },
-        "float" | "اعشاری" => match value {
-            Constant::Number(number) => Some(matches!(known_number_type(number), KnownType::Int | KnownType::Float)),
-            _ => Some(false),
-        },
-        "double" | "دوریز" => match value {
-            Constant::Number(_) => Some(true),
-            _ => Some(false),
-        },
-        "string" | "رشته" => Some(matches!(value, Constant::String(_) | Constant::Null)),
-        "char" | "نویسه" => Some(matches!(value, Constant::Character(_))),
-        "bool" | "درست‌نما" => Some(matches!(value, Constant::Boolean(_))),
+fn known_type_matches_return_type(ty: KnownType, return_type: &str) -> Option<bool> {
+    match return_type.trim() {
+        "int" | "عدد" => Some(ty == KnownType::Int),
+        "float" | "اعشاری" => Some(matches!(ty, KnownType::Int | KnownType::Float)),
+        "double" | "دوریز" => Some(is_numeric_type(ty)),
+        "string" | "رشته" => Some(matches!(ty, KnownType::String | KnownType::Null)),
+        "char" | "نویسه" => Some(ty == KnownType::Character),
+        "bool" | "درست‌نما" => Some(ty == KnownType::Boolean),
         "void" | "تهی" => Some(false),
-        _ => match value {
-            Constant::Null => Some(true),
-            _ => None,
-        },
+        _ => if ty == KnownType::Null { Some(true) } else { None },
     }
 }
 
 fn verify_known_return_types(
     function: &IrFunction,
-    constant_values: &HashMap<ValueId, &crate::ir::Constant>,
+    types: &HashMap<ValueId, KnownType>,
 ) -> Result<(), IrVerificationError> {
     let fail = |message: String| IrVerificationError {
         function: function.name.clone(),
@@ -283,10 +327,10 @@ fn verify_known_return_types(
 
     for block in &function.blocks {
         if let Some(Terminator::Return(Some(value))) = &block.terminator {
-            if let Some(constant) = constant_values.get(value) {
-                if constant_matches_return_type(constant, &function.return_type) == Some(false) {
+            if let Some(ty) = types.get(value).copied() {
+                if known_type_matches_return_type(ty, &function.return_type) == Some(false) {
                     return Err(fail(format!(
-                        "return value %{value} has a constant type incompatible with return type '{}' in block {}",
+                        "return value %{value} has known type {ty:?}, incompatible with return type '{}' in block {}",
                         function.return_type, block.id
                     )));
                 }
@@ -389,16 +433,9 @@ fn verify_function(function: &IrFunction) -> Result<(), IrVerificationError> {
     verify_instruction_shapes(function)?;
 
     // Check types that are statically recoverable from literal constants.
-    let constant_types = known_constant_types(function);
-    verify_known_operand_types(function, &constant_types)?;
-    let constant_values: HashMap<ValueId, &crate::ir::Constant> = function.blocks.iter()
-        .flat_map(|block| block.instructions.iter())
-        .filter_map(|instruction| match instruction {
-            Instruction::Constant { result, value } => Some((*result, value)),
-            _ => None,
-        })
-        .collect();
-    verify_known_return_types(function, &constant_values)?;
+    let known_types = known_value_types(function);
+    verify_known_operand_types(function, &known_types)?;
+    verify_known_return_types(function, &known_types)?;
 
     // Values are function-scoped. A definition must occur earlier in its block,
     // or in a block that dominates every reachable use.
@@ -496,6 +533,40 @@ mod tests {
         assert!(verify(&module).unwrap_err().message.contains("void function returns a value"));
         module.functions[0].return_type = "تهی".into();
         assert!(verify(&module).unwrap_err().message.contains("void function returns a value"));
+    }
+
+    #[test]
+    fn rejects_local_constant_return_with_incompatible_type() {
+        let mut module = function(vec![block(0, vec![
+            Instruction::Constant { result: 0, value: Constant::String("wrong".into()) },
+            Instruction::Store { name: "message".into(), value: 0 },
+            Instruction::Load { result: 1, name: "message".into() },
+        ], Terminator::Return(Some(1)))]);
+        module.functions[0].return_type = "int".into();
+        assert!(verify(&module).unwrap_err().message.contains("known type String"));
+    }
+
+    #[test]
+    fn accepts_local_numeric_return_widening() {
+        let mut module = function(vec![block(0, vec![
+            Instruction::Constant { result: 0, value: Constant::Number("12".into()) },
+            Instruction::Store { name: "amount".into(), value: 0 },
+            Instruction::Load { result: 1, name: "amount".into() },
+        ], Terminator::Return(Some(1)))]);
+        module.functions[0].return_type = "double".into();
+        assert!(verify(&module).is_ok());
+    }
+
+    #[test]
+    fn checks_known_local_types_in_binary_operations() {
+        let module = function(vec![block(0, vec![
+            Instruction::Constant { result: 0, value: Constant::String("text".into()) },
+            Instruction::Store { name: "value".into(), value: 0 },
+            Instruction::Load { result: 1, name: "value".into() },
+            Instruction::Constant { result: 2, value: Constant::Number("2".into()) },
+            Instruction::Binary { result: 3, operator: "*".into(), left: 1, right: 2 },
+        ], Terminator::Return(None))]);
+        assert!(verify(&module).unwrap_err().message.contains("numeric left operand"));
     }
 
     #[test]

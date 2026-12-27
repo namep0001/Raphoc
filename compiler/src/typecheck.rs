@@ -364,6 +364,29 @@ fn infer(expression: &Expr, context: &mut Context<'_>) -> Result<Type, TypeError
     }
 }
 
+fn conversion_cost(expected: &Type, actual: &Type, classes: &HashMap<String, ClassInfo>) -> Option<u32> {
+    if expected == actual { return Some(0); }
+    if *expected == Type::Unknown || *actual == Type::Unknown { return Some(4); }
+    match (expected, actual) {
+        (Type::Float, Type::Int) | (Type::Double, Type::Float) => Some(1),
+        (Type::Double, Type::Int) => Some(2),
+        (Type::Named(base), Type::Named(derived)) if is_subtype(derived, base, classes) => {
+            let mut distance = 1;
+            let mut current = derived.as_str();
+            let mut visited = HashSet::new();
+            while current != base {
+                if !visited.insert(current.to_string()) { return None; }
+                current = classes.get(current)?.base.as_deref()?;
+                distance += 1;
+            }
+            Some(2 + distance)
+        }
+        (Type::Named(_) | Type::Array(_) | Type::String, Type::Null) => Some(3),
+        (Type::Array(target), Type::Array(value)) => conversion_cost(target, value, classes),
+        _ => None,
+    }
+}
+
 fn resolve_overload(candidates: &[MethodInfo], arguments: &[Expr], context: &mut Context<'_>) -> Result<MethodInfo, TypeError> {
     let mut actual_types = Vec::with_capacity(arguments.len());
     for argument in arguments { actual_types.push(infer(argument, context)?); }
@@ -373,11 +396,12 @@ fn resolve_overload(candidates: &[MethodInfo], arguments: &[Expr], context: &mut
         let mut score = 0u32;
         let mut valid = true;
         for (expected, actual) in candidate.parameters.iter().zip(&actual_types) {
-            if expected == actual { continue; }
-            if *actual == Type::Unknown || *expected == Type::Unknown { score += 4; }
-            else if compatible(expected, actual) { score += 1; }
-            else if compatible_with_classes(expected, actual, context.classes) { score += 2; }
-            else { valid = false; break; }
+            if let Some(cost) = conversion_cost(expected, actual, context.classes) {
+                score += cost;
+            } else {
+                valid = false;
+                break;
+            }
         }
         if valid { matches.push((score, candidate.clone())); }
     }
@@ -776,6 +800,31 @@ mod tests {
         let invalid = "همگانی رشته جمع(عدد راست، عدد چپ) { بازگردان راست + چپ؛ }";
         assert!(compile_check(valid).is_ok());
         assert!(compile_check(invalid).is_err());
+    }
+
+
+    #[test]
+    fn resolves_overloaded_top_level_functions_by_exact_type() {
+        let source = "همگانی عدد گزینش(عدد مقدار) { بازگردان مقدار؛ } همگانی رشته گزینش(رشته مقدار) { بازگردان مقدار؛ } رده برنامه { تهی آغاز() { عدد عددی = گزینش(۱)؛ رشته متنی = گزینش(\"رافوک\")؛ } }";
+        assert!(compile_check(source).is_ok());
+    }
+
+    #[test]
+    fn prefers_the_least_costly_numeric_overload() {
+        let source = "همگانی اعشاری گزینش(اعشاری مقدار) { بازگردان مقدار؛ } همگانی دوریز گزینش(دوریز مقدار) { بازگردان مقدار؛ } رده برنامه { تهی آغاز() { اعشاری پاسخ = گزینش(۱)؛ } }";
+        assert!(compile_check(source).is_ok());
+    }
+
+    #[test]
+    fn rejects_ambiguous_overload_calls() {
+        let source = "همگانی رشته گزینش(اعشاری مقدار) { بازگردان \"الف\"؛ } همگانی رشته گزینش(دوریز مقدار) { بازگردان \"ب\"؛ } رده برنامه { تهی آغاز() { خودکار پاسخ = گزینش(۱٫۵f)؛ } }";
+        assert!(compile_check(source).is_err());
+    }
+
+    #[test]
+    fn resolves_overloaded_methods_and_constructors() {
+        let source = "رده بازیکن { بازیکن(عدد مقدار) {} بازیکن(رشته مقدار) {} عدد تبدیل(عدد مقدار) { بازگردان مقدار؛ } رشته تبدیل(رشته مقدار) { بازگردان مقدار؛ } تهی آغاز() { خودکار الف = نو بازیکن(۱)؛ خودکار ب = نو بازیکن(\"نام\")؛ عدد عددی = تبدیل(۲)؛ رشته متنی = تبدیل(\"نام\")؛ } }";
+        assert!(compile_check(source).is_ok());
     }
 
     #[test]

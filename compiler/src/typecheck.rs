@@ -41,6 +41,7 @@ struct Context<'a> {
     methods: &'a HashMap<String, MethodInfo>,
     scopes: Vec<HashMap<String, Type>>,
     expected_return: Type,
+    allow_unresolved_external: bool,
 }
 
 impl<'a> Context<'a> {
@@ -59,6 +60,7 @@ impl<'a> Context<'a> {
             methods: &info.methods,
             scopes: vec![HashMap::new()],
             expected_return,
+            allow_unresolved_external: true,
         }
     }
 
@@ -158,7 +160,12 @@ fn is_assignable(expression: &Expr) -> bool {
 
 fn infer(expression: &Expr, context: &mut Context<'_>) -> Result<Type, TypeError> {
     match expression {
-        Expr::Name(name) => Ok(context.lookup(name)),
+        Expr::Name(name) => {
+            let ty = context.lookup(name);
+            if ty == Type::Unknown && !context.allow_unresolved_external {
+                Err(type_error(format!("شناسهٔ «{name}» تعریف نشده است")))
+            } else { Ok(ty) }
+        },
         Expr::Number(value) => Ok(number_type(value)),
         Expr::String(_) => Ok(Type::String),
         Expr::Character(_) => Ok(Type::Character),
@@ -214,7 +221,8 @@ fn infer(expression: &Expr, context: &mut Context<'_>) -> Result<Type, TypeError
             let object_type = infer(object, context)?;
             if let Type::Named(class_name) = object_type {
                 if let Some(info) = context.classes.get(&class_name) {
-                    return Ok(info.fields.get(name).cloned().unwrap_or(Type::Unknown));
+                    return info.fields.get(name).cloned()
+                        .ok_or_else(|| type_error(format!("ویژگی «{name}» در ردهٔ «{class_name}» تعریف نشده است")));
                 }
             }
             Ok(Type::Unknown)
@@ -233,6 +241,16 @@ fn infer(expression: &Expr, context: &mut Context<'_>) -> Result<Type, TypeError
             if let Some(method) = method {
                 check_arguments(&method.parameters, arguments, context)?;
                 Ok(method.return_type)
+            } else if matches!(callee.as_ref(), Expr::Name(name) if matches!(name.as_str(), "Print" | "print" | "println" | "چاپ")) {
+                for argument in arguments { let _ = infer(argument, context)?; }
+                Ok(Type::Void)
+            } else if !context.allow_unresolved_external {
+                let name = match callee.as_ref() {
+                    Expr::Name(name) => name.clone(),
+                    Expr::Member { name, .. } => name.clone(),
+                    _ => "فراخوانی".into(),
+                };
+                Err(type_error(format!("تابع یا روش «{name}» تعریف نشده است")))
             } else {
                 for argument in arguments { let _ = infer(argument, context)?; }
                 Ok(Type::Unknown)
@@ -392,6 +410,7 @@ pub fn check(program: &Program) -> Result<(), TypeError> {
             Some((function.name.clone(), signature(function)))
         } else { None }
     }).collect();
+    let allow_unresolved_external = program.items.iter().any(|item| matches!(item, Item::Import(_)));
     let mut classes = HashMap::new();
     for item in &program.items {
         match item {
@@ -443,6 +462,7 @@ pub fn check(program: &Program) -> Result<(), TypeError> {
                     match member {
                         Member::Field { name: field_name, ty, initializer: Some(value) } => {
                             let mut context = Context::new(name, &classes, &functions, info, Type::Void);
+                            context.allow_unresolved_external = allow_unresolved_external;
                             let expected = type_from_name(ty);
                             let actual = infer(value, &mut context)?;
                             if !compatible(&expected, &actual) {
@@ -459,11 +479,13 @@ pub fn check(program: &Program) -> Result<(), TypeError> {
                                 check_return_coverage(&function.name, &return_type, &function.body)?;
                             }
                             let mut context = Context::new(name, &classes, &functions, info, return_type);
+                            context.allow_unresolved_external = allow_unresolved_external;
                             for parameter in &function.parameters { context.declare(&parameter.name, type_from_name(&parameter.ty)); }
                             check_statements(&function.body, &mut context)?;
                         }
                         Member::Constructor { parameters, body } => {
                             let mut context = Context::new(name, &classes, &functions, info, Type::Void);
+                            context.allow_unresolved_external = allow_unresolved_external;
                             for parameter in parameters {
                                 validate_declared_type(&parameter.ty, &classes, false)?;
                                 context.declare(&parameter.name, type_from_name(&parameter.ty));
@@ -483,6 +505,7 @@ pub fn check(program: &Program) -> Result<(), TypeError> {
                 let return_type = type_from_name(&function.return_type);
                 check_return_coverage(&function.name, &return_type, &function.body)?;
                 let mut context = Context::new("", &classes, &functions, &empty, return_type);
+                context.allow_unresolved_external = allow_unresolved_external;
                 for parameter in &function.parameters { context.declare(&parameter.name, type_from_name(&parameter.ty)); }
                 check_statements(&function.body, &mut context)?;
             }
@@ -601,6 +624,30 @@ mod tests {
     #[test]
     fn accepts_assignment_to_variables_fields_and_array_elements() {
         let source = "رده بازیکن { عدد جان؛ تهی آغاز() { جان = ۱۰۰؛ خودکار داده‌ها = [۱، ۲]؛ داده‌ها[۰] = ۳؛ این.جان = ۹۰؛ } }";
+        assert!(compile_check(source).is_ok());
+    }
+
+    #[test]
+    fn rejects_unresolved_identifiers_without_imports() {
+        let source = "رده برنامه { تهی آغاز() { چاپ(مقدار_گمشده)؛ } }";
+        assert!(compile_check(source).is_err());
+    }
+
+    #[test]
+    fn rejects_unresolved_calls_without_imports() {
+        let source = "رده برنامه { تهی آغاز() { اجرا_نشده()؛ } }";
+        assert!(compile_check(source).is_err());
+    }
+
+    #[test]
+    fn rejects_unknown_members_on_known_types() {
+        let source = "رده برنامه { عدد جان؛ تهی آغاز() { این.مانا = ۱؛ } }";
+        assert!(compile_check(source).is_err());
+    }
+
+    #[test]
+    fn accepts_builtin_print_calls() {
+        let source = "رده برنامه { تهی آغاز() { چاپ(۱)؛ Print(\"hello\"); } }";
         assert!(compile_check(source).is_ok());
     }
 

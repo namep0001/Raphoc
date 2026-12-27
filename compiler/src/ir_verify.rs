@@ -204,6 +204,61 @@ fn verify_known_operand_types(
     Ok(())
 }
 
+fn constant_matches_return_type(value: &crate::ir::Constant, return_type: &str) -> Option<bool> {
+    use crate::ir::Constant;
+
+    let normalized = return_type.trim();
+    match normalized {
+        "int" | "عدد" => match value {
+            Constant::Number(number) => {
+                let lower = number.to_ascii_lowercase();
+                Some(!lower.contains('.') && !lower.contains('e') && !lower.ends_with('f') && !lower.ends_with('d'))
+            }
+            _ => Some(false),
+        },
+        "float" | "اعشاری" => match value {
+            Constant::Number(_) => Some(true),
+            _ => Some(false),
+        },
+        "double" | "دوریز" => match value {
+            Constant::Number(_) => Some(true),
+            _ => Some(false),
+        },
+        "string" | "رشته" => Some(matches!(value, Constant::String(_) | Constant::Null)),
+        "char" | "نویسه" => Some(matches!(value, Constant::Character(_))),
+        "bool" | "درست‌نما" => Some(matches!(value, Constant::Boolean(_))),
+        "void" | "تهی" => Some(false),
+        _ => match value {
+            Constant::Null => Some(true),
+            _ => None,
+        },
+    }
+}
+
+fn verify_known_return_types(
+    function: &IrFunction,
+    constant_values: &HashMap<ValueId, &crate::ir::Constant>,
+) -> Result<(), IrVerificationError> {
+    let fail = |message: String| IrVerificationError {
+        function: function.name.clone(),
+        message,
+    };
+
+    for block in &function.blocks {
+        if let Some(Terminator::Return(Some(value))) = &block.terminator {
+            if let Some(constant) = constant_values.get(value) {
+                if constant_matches_return_type(constant, &function.return_type) == Some(false) {
+                    return Err(fail(format!(
+                        "return value %{value} has a constant type incompatible with return type '{}' in block {}",
+                        function.return_type, block.id
+                    )));
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 fn verify_instruction_shapes(function: &IrFunction) -> Result<(), IrVerificationError> {
     let fail = |message: String| IrVerificationError { function: function.name.clone(), message };
     for block in &function.blocks {
@@ -299,6 +354,14 @@ fn verify_function(function: &IrFunction) -> Result<(), IrVerificationError> {
     // Check types that are statically recoverable from literal constants.
     let constant_types = known_constant_types(function);
     verify_known_operand_types(function, &constant_types)?;
+    let constant_values: HashMap<ValueId, &crate::ir::Constant> = function.blocks.iter()
+        .flat_map(|block| block.instructions.iter())
+        .filter_map(|instruction| match instruction {
+            Instruction::Constant { result, value } => Some((*result, value)),
+            _ => None,
+        })
+        .collect();
+    verify_known_return_types(function, &constant_values)?;
 
     // Values are function-scoped. A definition must occur earlier in its block,
     // or in a block that dominates every reachable use.
@@ -396,6 +459,42 @@ mod tests {
         assert!(verify(&module).unwrap_err().message.contains("void function returns a value"));
         module.functions[0].return_type = "تهی".into();
         assert!(verify(&module).unwrap_err().message.contains("void function returns a value"));
+    }
+
+    #[test]
+    fn rejects_constant_return_with_incompatible_primitive_type() {
+        let mut module = function(vec![block(0, vec![
+            Instruction::Constant { result: 0, value: Constant::String("wrong".into()) },
+        ], Terminator::Return(Some(0)))]);
+        module.functions[0].return_type = "int".into();
+        assert!(verify(&module).unwrap_err().message.contains("incompatible with return type"));
+
+        let mut boolean = function(vec![block(0, vec![
+            Instruction::Constant { result: 0, value: Constant::Number("1".into()) },
+        ], Terminator::Return(Some(0)))]);
+        boolean.functions[0].return_type = "bool".into();
+        assert!(verify(&boolean).unwrap_err().message.contains("incompatible with return type"));
+    }
+
+    #[test]
+    fn accepts_compatible_constant_returns_and_numeric_widening() {
+        let mut integer = function(vec![block(0, vec![
+            Instruction::Constant { result: 0, value: Constant::Number("1".into()) },
+        ], Terminator::Return(Some(0)))]);
+        integer.functions[0].return_type = "int".into();
+        assert!(verify(&integer).is_ok());
+
+        let mut widened = function(vec![block(0, vec![
+            Instruction::Constant { result: 0, value: Constant::Number("1".into()) },
+        ], Terminator::Return(Some(0)))]);
+        widened.functions[0].return_type = "double".into();
+        assert!(verify(&widened).is_ok());
+
+        let mut text = function(vec![block(0, vec![
+            Instruction::Constant { result: 0, value: Constant::String("رافوک".into()) },
+        ], Terminator::Return(Some(0)))]);
+        text.functions[0].return_type = "رشته".into();
+        assert!(verify(&text).is_ok());
     }
 
     #[test]

@@ -1,6 +1,7 @@
 mod lexer;
 mod parser;
 mod ir;
+mod ir_verify;
 mod semantic;
 mod typecheck;
 
@@ -244,6 +245,10 @@ fn main() {
         }) {
             Ok(program) => {
                 let module = ir::lower(&program);
+                if let Err(error) = ir_verify::verify(&module) {
+                    eprintln!("IR verification failed in {}: {}", error.function, error.message);
+                    process::exit(1);
+                }
                 println!("{module:#?}");
             },
             Err(e) => { eprintln!("{}:{}:{}: {}", args[2], e.line, e.column, e.message); process::exit(1); }

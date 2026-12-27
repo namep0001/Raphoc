@@ -614,7 +614,9 @@ mod tests {
                 parameters: vec!["value".into()],
                 return_type: "int".into(),
                 entry: 0,
-                blocks: vec![block(0, vec![], Terminator::Return(None))],
+                blocks: vec![block(0, vec![
+                    Instruction::Constant { result: 0, value: Constant::Number("1".into()) },
+                ], Terminator::Return(Some(0)))],
             },
             IrFunction {
                 name: "caller".into(),
@@ -637,7 +639,9 @@ mod tests {
                 parameters: vec![],
                 return_type: "string".into(),
                 entry: 0,
-                blocks: vec![block(0, vec![], Terminator::Return(None))],
+                blocks: vec![block(0, vec![
+                    Instruction::Constant { result: 0, value: Constant::String("text".into()) },
+                ], Terminator::Return(Some(0)))],
             },
             IrFunction {
                 name: "caller".into(),

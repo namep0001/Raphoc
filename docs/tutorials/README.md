@@ -15,6 +15,8 @@ Raphoc tutorials are published alongside compiler milestones. Every executable e
 
 ## English
 
+- [Array types and indexing](arrays.md)
+
 1. Build the compiler from source.
 2. Write a first class-oriented program.
 3. Understand imports, fields, methods and control flow.

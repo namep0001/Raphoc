@@ -1,6 +1,6 @@
 use std::collections::{HashMap, HashSet};
 
-use crate::ir::{BasicBlock, Instruction, IrFunction, IrModule, Terminator};
+use crate::ir::{BasicBlock, BlockId, Instruction, IrFunction, IrModule, Terminator, ValueId};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct IrVerificationError {
@@ -8,7 +8,7 @@ pub struct IrVerificationError {
     pub message: String,
 }
 
-fn instruction_result(instruction: &Instruction) -> Option<usize> {
+fn instruction_result(instruction: &Instruction) -> Option<ValueId> {
     match instruction {
         Instruction::Constant { result, .. }
         | Instruction::Load { result, .. }
@@ -25,7 +25,7 @@ fn instruction_result(instruction: &Instruction) -> Option<usize> {
     }
 }
 
-fn instruction_uses(instruction: &Instruction) -> Vec<usize> {
+fn instruction_uses(instruction: &Instruction) -> Vec<ValueId> {
     match instruction {
         Instruction::Constant { .. } | Instruction::Load { .. } | Instruction::LoadThis { .. } => vec![],
         Instruction::Store { value, .. } => vec![*value],
@@ -34,23 +34,81 @@ fn instruction_uses(instruction: &Instruction) -> Vec<usize> {
         Instruction::NewObject { arguments, .. } | Instruction::MakeArray { elements: arguments, .. } => arguments.clone(),
         Instruction::GetField { object, .. } => vec![*object],
         Instruction::SetField { object, value, .. } => vec![*object, *value],
-        Instruction::Call { receiver, arguments, .. } => {
-            receiver.iter().copied().chain(arguments.iter().copied()).collect()
-        }
-        Instruction::CallIndirect { callee, arguments, .. } => {
-            std::iter::once(*callee).chain(arguments.iter().copied()).collect()
-        }
+        Instruction::Call { receiver, arguments, .. } => receiver.iter().copied().chain(arguments.iter().copied()).collect(),
+        Instruction::CallIndirect { callee, arguments, .. } => std::iter::once(*callee).chain(arguments.iter().copied()).collect(),
         Instruction::GetIndex { target, index, .. } => vec![*target, *index],
         Instruction::SetIndex { target, index, value } => vec![*target, *index, *value],
     }
 }
 
-fn terminator_uses(terminator: &Terminator) -> Vec<usize> {
+fn terminator_uses(terminator: &Terminator) -> Vec<ValueId> {
     match terminator {
         Terminator::Return(value) => value.iter().copied().collect(),
         Terminator::Branch { condition, .. } => vec![*condition],
         Terminator::Jump(_) | Terminator::Unreachable => vec![],
     }
+}
+
+fn successors(terminator: &Terminator) -> Vec<BlockId> {
+    match terminator {
+        Terminator::Jump(target) => vec![*target],
+        Terminator::Branch { then_block, else_block, .. } => vec![*then_block, *else_block],
+        Terminator::Return(_) | Terminator::Unreachable => vec![],
+    }
+}
+
+fn reachable_blocks(entry: BlockId, blocks: &HashMap<BlockId, &BasicBlock>) -> HashSet<BlockId> {
+    let mut reachable = HashSet::new();
+    let mut pending = vec![entry];
+    while let Some(id) = pending.pop() {
+        if !reachable.insert(id) { continue; }
+        if let Some(block) = blocks.get(&id) {
+            if let Some(terminator) = &block.terminator {
+                pending.extend(successors(terminator));
+            }
+        }
+    }
+    reachable
+}
+
+fn dominators(
+    entry: BlockId,
+    reachable: &HashSet<BlockId>,
+    predecessors: &HashMap<BlockId, Vec<BlockId>>,
+) -> HashMap<BlockId, HashSet<BlockId>> {
+    let mut result = HashMap::new();
+    for block in reachable {
+        result.insert(
+            *block,
+            if *block == entry { HashSet::from([entry]) } else { reachable.clone() },
+        );
+    }
+
+    loop {
+        let mut changed = false;
+        for block in reachable.iter().copied().filter(|block| *block != entry) {
+            let incoming = predecessors.get(&block).cloned().unwrap_or_default();
+            let mut next = if let Some(first) = incoming.first() {
+                result.get(first).cloned().unwrap_or_default()
+            } else {
+                HashSet::new()
+            };
+            for predecessor in incoming.iter().skip(1) {
+                if let Some(dom) = result.get(predecessor) {
+                    next.retain(|candidate| dom.contains(candidate));
+                } else {
+                    next.clear();
+                }
+            }
+            next.insert(block);
+            if result.get(&block) != Some(&next) {
+                result.insert(block, next);
+                changed = true;
+            }
+        }
+        if !changed { break; }
+    }
+    result
 }
 
 fn verify_function(function: &IrFunction) -> Result<(), IrVerificationError> {
@@ -59,7 +117,7 @@ fn verify_function(function: &IrFunction) -> Result<(), IrVerificationError> {
         message,
     };
 
-    let mut blocks = HashMap::<usize, &BasicBlock>::new();
+    let mut blocks = HashMap::<BlockId, &BasicBlock>::new();
     for block in &function.blocks {
         if blocks.insert(block.id, block).is_some() {
             return Err(fail(format!("duplicate basic-block id {}", block.id)));
@@ -68,47 +126,62 @@ fn verify_function(function: &IrFunction) -> Result<(), IrVerificationError> {
             return Err(fail(format!("basic block {} has no terminator", block.id)));
         }
     }
-
     if !blocks.contains_key(&function.entry) {
         return Err(fail(format!("entry block {} does not exist", function.entry)));
     }
 
-    let mut definitions = HashSet::new();
+    let mut predecessors = HashMap::<BlockId, Vec<BlockId>>::new();
     for block in &function.blocks {
-        for instruction in &block.instructions {
+        let terminator = block.terminator.as_ref().expect("terminators checked above");
+        for target in successors(terminator) {
+            if !blocks.contains_key(&target) {
+                return Err(fail(format!("block {} branches to missing block {target}", block.id)));
+            }
+            predecessors.entry(target).or_default().push(block.id);
+        }
+    }
+
+    // Values are function-scoped. A definition must occur earlier in its block,
+    // or in a block that dominates every reachable use.
+    let mut definitions = HashMap::<ValueId, (BlockId, usize)>::new();
+    for block in &function.blocks {
+        for (index, instruction) in block.instructions.iter().enumerate() {
             if let Some(result) = instruction_result(instruction) {
-                if !definitions.insert(result) {
+                if definitions.insert(result, (block.id, index)).is_some() {
                     return Err(fail(format!("value %{result} is defined more than once")));
                 }
             }
         }
     }
 
+    let reachable = reachable_blocks(function.entry, &blocks);
+    let dom = dominators(function.entry, &reachable, &predecessors);
+
+    let check_use = |value: ValueId, use_block: BlockId, use_index: usize| -> Result<(), IrVerificationError> {
+        let Some((definition_block, definition_index)) = definitions.get(&value).copied() else {
+            return Err(fail(format!("block {use_block} uses undefined value %{value}")));
+        };
+        if definition_block == use_block {
+            if definition_index >= use_index {
+                return Err(fail(format!("block {use_block} uses value %{value} before its definition")));
+            }
+        } else if !dom.get(&use_block).is_some_and(|set| set.contains(&definition_block)) {
+            return Err(fail(format!(
+                "definition of value %{value} in block {definition_block} does not dominate its use in block {use_block}"
+            )));
+        }
+        Ok(())
+    };
+
     for block in &function.blocks {
-        for instruction in &block.instructions {
+        for (index, instruction) in block.instructions.iter().enumerate() {
             for used in instruction_uses(instruction) {
-                if !definitions.contains(&used) {
-                    return Err(fail(format!("block {} uses undefined value %{used}", block.id)));
-                }
+                check_use(used, block.id, index)?;
             }
         }
-
         let terminator = block.terminator.as_ref().expect("terminators checked above");
         for used in terminator_uses(terminator) {
-            if !definitions.contains(&used) {
-                return Err(fail(format!("block {} terminator uses undefined value %{used}", block.id)));
-            }
-        }
-
-        let targets: Vec<usize> = match terminator {
-            Terminator::Jump(target) => vec![*target],
-            Terminator::Branch { then_block, else_block, .. } => vec![*then_block, *else_block],
-            Terminator::Return(_) | Terminator::Unreachable => vec![],
-        };
-        for target in targets {
-            if !blocks.contains_key(&target) {
-                return Err(fail(format!("block {} branches to missing block {target}", block.id)));
-            }
+            check_use(used, block.id, block.instructions.len())?;
         }
     }
 
@@ -124,7 +197,7 @@ pub fn verify(module: &IrModule) -> Result<(), IrVerificationError> {
 
 #[cfg(test)]
 mod tests {
-    use crate::{ir::{lower, BasicBlock, Instruction, IrFunction, IrModule, Terminator}, lexer::lex, parser::Parser};
+    use crate::{ir::{lower, BasicBlock, Constant, Instruction, IrFunction, IrModule, Terminator}, lexer::lex, parser::Parser};
     use super::verify;
 
     fn module_from_source(source: &str) -> IrModule {
@@ -144,6 +217,10 @@ mod tests {
         }
     }
 
+    fn block(id: usize, instructions: Vec<Instruction>, terminator: Terminator) -> BasicBlock {
+        BasicBlock { id, instructions, terminator: Some(terminator) }
+    }
+
     #[test]
     fn accepts_lowered_functions_and_control_flow() {
         let module = module_from_source(
@@ -154,54 +231,73 @@ mod tests {
 
     #[test]
     fn rejects_missing_entry_block() {
-        let module = function(vec![BasicBlock {
-            id: 1,
-            instructions: vec![],
-            terminator: Some(Terminator::Return(None)),
-        }]);
+        let module = function(vec![block(1, vec![], Terminator::Return(None))]);
         assert!(verify(&module).unwrap_err().message.contains("entry block"));
     }
 
     #[test]
     fn rejects_missing_branch_target() {
-        let module = function(vec![BasicBlock {
-            id: 0,
-            instructions: vec![],
-            terminator: Some(Terminator::Jump(9)),
-        }]);
+        let module = function(vec![block(0, vec![], Terminator::Jump(9))]);
         assert!(verify(&module).unwrap_err().message.contains("missing block"));
     }
 
     #[test]
     fn rejects_undefined_value_uses() {
-        let module = function(vec![BasicBlock {
-            id: 0,
-            instructions: vec![Instruction::Store { name: "x".into(), value: 42 }],
-            terminator: Some(Terminator::Return(None)),
-        }]);
+        let module = function(vec![block(0, vec![Instruction::Store { name: "x".into(), value: 42 }], Terminator::Return(None))]);
         assert!(verify(&module).unwrap_err().message.contains("undefined value"));
     }
 
     #[test]
     fn rejects_duplicate_value_definitions() {
-        let module = function(vec![BasicBlock {
-            id: 0,
-            instructions: vec![
-                Instruction::LoadThis { result: 3 },
-                Instruction::LoadThis { result: 3 },
-            ],
-            terminator: Some(Terminator::Return(None)),
-        }]);
+        let module = function(vec![block(0, vec![
+            Instruction::LoadThis { result: 3 },
+            Instruction::LoadThis { result: 3 },
+        ], Terminator::Return(None))]);
         assert!(verify(&module).unwrap_err().message.contains("defined more than once"));
     }
 
     #[test]
     fn rejects_unterminated_blocks() {
-        let module = function(vec![BasicBlock {
-            id: 0,
-            instructions: vec![],
-            terminator: None,
-        }]);
+        let module = function(vec![BasicBlock { id: 0, instructions: vec![], terminator: None }]);
         assert!(verify(&module).unwrap_err().message.contains("no terminator"));
+    }
+
+    #[test]
+    fn rejects_use_before_definition_in_same_block() {
+        let module = function(vec![block(0, vec![
+            Instruction::Store { name: "x".into(), value: 1 },
+            Instruction::Constant { result: 1, value: Constant::Number("1".into()) },
+        ], Terminator::Return(None))]);
+        assert!(verify(&module).unwrap_err().message.contains("before its definition"));
+    }
+
+    #[test]
+    fn rejects_value_from_non_dominating_branch() {
+        let module = function(vec![
+            block(0, vec![
+                Instruction::Constant { result: 0, value: Constant::Boolean(true) },
+            ], Terminator::Branch { condition: 0, then_block: 1, else_block: 2 }),
+            block(1, vec![
+                Instruction::Constant { result: 1, value: Constant::Number("7".into()) },
+            ], Terminator::Jump(3)),
+            block(2, vec![], Terminator::Jump(3)),
+            block(3, vec![
+                Instruction::Store { name: "result".into(), value: 1 },
+            ], Terminator::Return(None)),
+        ]);
+        assert!(verify(&module).unwrap_err().message.contains("does not dominate"));
+    }
+
+    #[test]
+    fn accepts_value_defined_in_dominating_block() {
+        let module = function(vec![
+            block(0, vec![
+                Instruction::Constant { result: 0, value: Constant::Number("7".into()) },
+            ], Terminator::Jump(1)),
+            block(1, vec![
+                Instruction::Store { name: "result".into(), value: 0 },
+            ], Terminator::Return(None)),
+        ]);
+        assert!(verify(&module).is_ok());
     }
 }

@@ -52,7 +52,13 @@ fn lookup_method(
     let info = classes.get(class_name)?;
     let mut methods = info.methods.get(name).cloned().unwrap_or_default();
     if let Some(base) = info.base.as_deref() {
-        if let Some(inherited) = lookup_method(classes, base, name, visited) { methods.extend(inherited); }
+        if let Some(inherited) = lookup_method(classes, base, name, visited) {
+            for candidate in inherited {
+                if !methods.iter().any(|local| local.parameters == candidate.parameters) {
+                    methods.push(candidate);
+                }
+            }
+        }
     }
     if methods.is_empty() { None } else { Some(methods) }
 }
@@ -819,6 +825,13 @@ mod tests {
     fn rejects_ambiguous_overload_calls() {
         let source = "رده شیء {} همگانی رشته گزینش(رشته مقدار) { بازگردان \"الف\"؛ } همگانی رشته گزینش(شیء مقدار) { بازگردان \"ب\"؛ } رده برنامه { تهی آغاز() { خودکار پاسخ = گزینش(تهی‌ارجاع)؛ } }";
         assert!(compile_check(source).is_err());
+    }
+
+
+    #[test]
+    fn derived_method_overrides_matching_inherited_signature() {
+        let source = "رده پایه { عدد تبدیل(عدد مقدار) { بازگردان مقدار؛ } } رده فرزند: پایه { دوریز تبدیل(عدد مقدار) { بازگردان مقدار؛ } تهی آغاز() { دوریز پاسخ = تبدیل(۱)؛ } }";
+        assert!(compile_check(source).is_ok());
     }
 
     #[test]

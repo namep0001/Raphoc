@@ -204,6 +204,38 @@ fn verify_known_operand_types(
     Ok(())
 }
 
+fn verify_instruction_shapes(function: &IrFunction) -> Result<(), IrVerificationError> {
+    let fail = |message: String| IrVerificationError { function: function.name.clone(), message };
+    for block in &function.blocks {
+        for instruction in &block.instructions {
+            match instruction {
+                Instruction::Load { name, .. } | Instruction::Store { name, .. } if name.is_empty() => {
+                    return Err(fail(format!("local load/store has an empty name in block {}", block.id)));
+                }
+                Instruction::Unary { operator, .. } if !matches!(operator.as_str(), "!" | "+" | "-") => {
+                    return Err(fail(format!("unsupported unary operator '{operator}' in block {}", block.id)));
+                }
+                Instruction::Binary { operator, .. }
+                    if !matches!(operator.as_str(), "+" | "-" | "*" | "/" | "%" | "<" | ">" | "<=" | ">=" | "==" | "!=" | "&&" | "||") =>
+                {
+                    return Err(fail(format!("unsupported binary operator '{operator}' in block {}", block.id)));
+                }
+                Instruction::NewObject { ty, .. } if ty.is_empty() => {
+                    return Err(fail(format!("object construction has an empty type name in block {}", block.id)));
+                }
+                Instruction::GetField { name, .. } | Instruction::SetField { name, .. } if name.is_empty() => {
+                    return Err(fail(format!("field access has an empty field name in block {}", block.id)));
+                }
+                Instruction::Call { callee, .. } if callee.is_empty() => {
+                    return Err(fail(format!("direct call has an empty callee name in block {}", block.id)));
+                }
+                _ => {}
+            }
+        }
+    }
+    Ok(())
+}
+
 fn verify_function(function: &IrFunction) -> Result<(), IrVerificationError> {
     let fail = |message: String| IrVerificationError {
         function: function.name.clone(),
@@ -251,6 +283,8 @@ fn verify_function(function: &IrFunction) -> Result<(), IrVerificationError> {
             }
         }
     }
+
+    verify_instruction_shapes(function)?;
 
     // Check types that are statically recoverable from literal constants.
     let constant_types = known_constant_types(function);
@@ -366,6 +400,33 @@ mod tests {
         let mut module = function(vec![block(0, vec![], Terminator::Return(None))]);
         module.functions[0].parameters = vec!["value".into(), "value".into()];
         assert!(verify(&module).unwrap_err().message.contains("duplicate parameter"));
+    }
+
+    #[test]
+    fn rejects_unknown_ir_unary_operator() {
+        let module = function(vec![block(0, vec![
+            Instruction::Constant { result: 0, value: Constant::Number("1".into()) },
+            Instruction::Unary { result: 1, operator: "~".into(), operand: 0 },
+        ], Terminator::Return(None))]);
+        assert!(verify(&module).unwrap_err().message.contains("unsupported unary operator"));
+    }
+
+    #[test]
+    fn rejects_unknown_ir_binary_operator() {
+        let module = function(vec![block(0, vec![
+            Instruction::Constant { result: 0, value: Constant::Number("1".into()) },
+            Instruction::Constant { result: 1, value: Constant::Number("2".into()) },
+            Instruction::Binary { result: 2, operator: "**".into(), left: 0, right: 1 },
+        ], Terminator::Return(None))]);
+        assert!(verify(&module).unwrap_err().message.contains("unsupported binary operator"));
+    }
+
+    #[test]
+    fn rejects_empty_ir_symbol_names() {
+        let module = function(vec![block(0, vec![
+            Instruction::Load { result: 0, name: String::new() },
+        ], Terminator::Return(None))]);
+        assert!(verify(&module).unwrap_err().message.contains("empty name"));
     }
 
     #[test]

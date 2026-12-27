@@ -560,15 +560,15 @@ fn check_statements(statements: &[Statement], context: &mut Context<'_>) -> Resu
                 if condition_type != Type::Boolean && condition_type != Type::Unknown {
                     return Err(type_error("شرط اگر باید از گونهٔ درست‌نما باشد"));
                 }
-                check_statement(then_branch, context)?;
-                if let Some(branch) = else_branch { check_statement(branch, context)?; }
+                check_scoped_statement(then_branch, context)?;
+                if let Some(branch) = else_branch { check_scoped_statement(branch, context)?; }
             }
             Statement::While { condition, body } => {
                 let condition_type = infer(condition, context)?;
                 if condition_type != Type::Boolean && condition_type != Type::Unknown {
                     return Err(type_error("شرط حلقه باید از گونهٔ درست‌نما باشد"));
                 }
-                check_statement(body, context)?;
+                check_scoped_statement(body, context)?;
             }
             Statement::For { initializer, condition, increment, body } => {
                 context.push_scope();
@@ -580,7 +580,7 @@ fn check_statements(statements: &[Statement], context: &mut Context<'_>) -> Resu
                     }
                 }
                 if let Some(increment) = increment { let _ = infer(increment, context)?; }
-                check_statement(body, context)?;
+                check_scoped_statement(body, context)?;
                 context.pop_scope();
             }
             Statement::Break | Statement::Continue => {}
@@ -592,6 +592,17 @@ fn check_statements(statements: &[Statement], context: &mut Context<'_>) -> Resu
 
 fn check_statement(statement: &Statement, context: &mut Context<'_>) -> Result<(), TypeError> {
     check_statements(std::slice::from_ref(statement), context)
+}
+
+fn check_scoped_statement(statement: &Statement, context: &mut Context<'_>) -> Result<(), TypeError> {
+    if matches!(statement, Statement::Block(_)) {
+        check_statement(statement, context)
+    } else {
+        context.push_scope();
+        let result = check_statement(statement, context);
+        context.pop_scope();
+        result
+    }
 }
 
 
@@ -1188,6 +1199,24 @@ mod tests {
     fn rejects_inheritance_cycles() {
         let source = "رده الف: ب {} رده ب: الف {}";
         assert!(compile_check(source).is_err());
+    }
+
+    #[test]
+    fn scopes_unbraced_if_branch_variables() {
+        let source = "رده برنامه { تهی آغاز() { اگر (درست) عدد محلی = ۱؛ چاپ(محلی)؛ } }";
+        assert!(compile_check(source).is_err());
+    }
+
+    #[test]
+    fn scopes_unbraced_loop_body_variables() {
+        let source = "رده برنامه { تهی آغاز() { تاوقتی (نادرست) عدد محلی = ۱؛ چاپ(محلی)؛ } }";
+        assert!(compile_check(source).is_err());
+    }
+
+    #[test]
+    fn permits_separate_unbraced_branch_local_variables() {
+        let source = "رده برنامه { تهی آغاز() { اگر (درست) عدد محلی = ۱؛ وگرنه عدد محلی = ۲؛ } }";
+        assert!(compile_check(source).is_ok());
     }
 
     #[test]

@@ -385,7 +385,7 @@ mod tests {
             Instruction::Constant { result: 1, value: Constant::Number("2".into()) },
             Instruction::Binary { result: 2, operator: "+".into(), left: 0, right: 1 },
         ], Terminator::Return(None))]);
-        assert!(verify(&module).unwrap_err().message.contains("incompatible known constant operands"));
+        assert!(verify(&module).unwrap_err().message.contains("numeric left operand"));
     }
 
     #[test]
@@ -430,6 +430,7 @@ mod tests {
         assert!(verify(&module).is_ok());
     }
 
+    #[test]
     fn rejects_missing_entry_block() {
         let module = function(vec![block(1, vec![], Terminator::Return(None))]);
         assert!(verify(&module).unwrap_err().message.contains("entry block"));

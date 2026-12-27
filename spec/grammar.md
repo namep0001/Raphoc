@@ -33,7 +33,7 @@ member         = { modifier }
 accessor       = ("get" | "set" | "دریافت" | "گماردن") [ block | ";" ] ;
 parameters     = parameter { "," parameter } ;
 parameter      = type identifier ;
-type           = identifier | "void" | "int" | "float" | "double" | "string" | "bool" | "var" ;
+type           = ( identifier | "void" | "int" | "float" | "double" | "string" | "bool" | "var" ) { "[" "]" } ;
 modifier       = "public" | "private" | "protected" | "static" ;
 block          = "{" { statement } "}" ;
 statement      = block | "return" [ expression ] ";"
@@ -54,7 +54,7 @@ postfix        = "." identifier | "(" [ arguments ] ")" | "[" expression "]" ;
 arguments      = expression { "," expression } ;
 ```
 
-The grammar above uses canonical English token names for readability. Persian source uses the equivalent Persian spellings listed in [the Persian language specification](persian-language.md). The parser also accepts constructors whose name matches the containing class and counted `for` loops with optional initializer, condition and increment clauses. It recognizes `break` and `continue` statements and rejects them outside a loop. Auto-properties with `get`/`set` or `دریافت`/`گماردن` accessors are supported; accessor bodies are currently skipped rather than semantically compiled. The parser supports array literals and indexed access, but not array type declarations or full collection semantics. It does not yet support generic types, exceptions or lambdas. Interface declarations currently support method signatures only; interface conformance and implementation checking are not yet available.
+The grammar above uses canonical English token names for readability. Persian source uses the equivalent Persian spellings listed in [the Persian language specification](persian-language.md). The parser also accepts constructors whose name matches the containing class and counted `for` loops with optional initializer, condition and increment clauses. It recognizes `break` and `continue` statements and rejects them outside a loop. Auto-properties with `get`/`set` or `دریافت`/`گماردن` accessors are supported; accessor bodies are currently skipped rather than semantically compiled. The parser supports array literals, indexed access and repeated array type suffixes such as `int[]` and `بازیکن[][]`. The type checker enforces invariant element types for mutable arrays; full collection semantics are not implemented. It does not yet support generic types, exceptions or lambdas. Interface declarations currently support method signatures only; interface conformance and implementation checking are not yet available.
 
 ## Expression precedence
 

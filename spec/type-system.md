@@ -34,7 +34,7 @@ Array literals infer an element type from their values. Incompatible element typ
 
 The current checker validates numeric arithmetic, numeric comparisons, boolean logical operations, string concatenation, equality, assignment operators, unary operators and boolean conditions for `if`, `while` and `for`.
 
-Known function and method calls are checked for argument count and argument types. Constructor calls are checked when constructor metadata is available. Unresolved calls and some member accesses still produce an unknown type; this permissive behavior is temporary and must be replaced by complete name resolution before a stable release.
+Known function and method calls are checked for argument count and argument types. Constructor calls are checked when constructor metadata is available. In source files without imports, unresolved local identifiers and calls are rejected, and missing fields on known local types are rejected. When a file contains imports, unresolved names and calls remain provisionally permissive because imported symbol metadata is not implemented yet; they produce an unknown type. This compatibility bridge must be replaced by real import and namespace resolution before a stable release.
 
 ## Declared type validation
 

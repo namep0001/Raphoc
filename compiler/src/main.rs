@@ -2,6 +2,7 @@ mod lexer;
 mod parser;
 mod ir;
 mod ir_verify;
+mod ir_opt;
 mod semantic;
 mod typecheck;
 
@@ -192,7 +193,7 @@ fn token_label(kind: lexer::TokenKind, persian: bool) -> &'static str {
 }
 
 fn usage() {
-    eprintln!("Raphoc compiler foundation / راهنمای مترجم رافوک\n\nEnglish commands:\n  raphoc normalize <source-file>\n  raphoc tokens <source-file>\n  raphoc parse <source-file>\n  raphoc check <source-file>\n  raphoc ir <source-file>\n\nفرمان‌های فارسی:\n  raphoc همسان‌سازی <پرونده>\n  raphoc واژه‌ها <پرونده>\n  raphoc درخت <پرونده>\n  raphoc بررسی <پرونده>\n  raphoc میانی <پرونده>");
+    eprintln!("Raphoc compiler foundation / راهنمای مترجم رافوک\n\nEnglish commands:\n  raphoc normalize <source-file>\n  raphoc tokens <source-file>\n  raphoc parse <source-file>\n  raphoc check <source-file>\n  raphoc ir <source-file>\n\nفرمان‌های فارسی:\n  raphoc همسان‌سازی <پرونده>\n  raphoc واژه‌ها <پرونده>\n  raphoc درخت <پرونده>\n  raphoc بررسی <پرونده>\n  raphoc میانی <پرونده>\n  raphoc بهینه <پرونده>");
 }
 
 fn main() {
@@ -247,6 +248,34 @@ fn main() {
                 let module = ir::lower(&program);
                 if let Err(error) = ir_verify::verify(&module) {
                     eprintln!("IR verification failed in {}: {}", error.function, error.message);
+                    process::exit(1);
+                }
+                println!("{module:#?}");
+            },
+            Err(e) => { eprintln!("{}:{}:{}: {}", args[2], e.line, e.column, e.message); process::exit(1); }
+        },
+        "opt" | "بهینه" => match lexer::lex(&source).and_then(|tokens| {
+            check_delimiters(&source).map_err(|message| lexer::LexError { message, line: 1, column: 1 })?;
+            let program = parser::Parser::new(tokens).parse_program().map_err(|error| lexer::LexError {
+                message: error.message, line: error.line, column: error.column
+            })?;
+            semantic::validate(&program).map_err(|error| lexer::LexError {
+                message: error.message, line: 1, column: 1
+            })?;
+            typecheck::check(&program).map_err(|error| lexer::LexError {
+                message: error.message, line: 1, column: 1
+            })?;
+            Ok(program)
+        }) {
+            Ok(program) => {
+                let mut module = ir::lower(&program);
+                if let Err(error) = ir_verify::verify(&module) {
+                    eprintln!("IR verification failed in {}: {}", error.function, error.message);
+                    process::exit(1);
+                }
+                ir_opt::optimize(&mut module);
+                if let Err(error) = ir_verify::verify(&module) {
+                    eprintln!("Optimized IR verification failed in {}: {}", error.function, error.message);
                     process::exit(1);
                 }
                 println!("{module:#?}");

@@ -245,12 +245,7 @@ fn type_error(message: impl Into<String>) -> TypeError {
 fn contains_empty_array_literal(expression: &Expr) -> bool {
     match expression {
         Expr::Array(values) => values.is_empty() || values.iter().any(contains_empty_array_literal),
-        Expr::Unary { operand, .. } | Expr::Group(operand) => contains_empty_array_literal(operand),
-        Expr::Binary { left, right, .. } => contains_empty_array_literal(left) || contains_empty_array_literal(right),
-        Expr::Member { object, .. } => contains_empty_array_literal(object),
-        Expr::Call { callee, arguments } => contains_empty_array_literal(callee) || arguments.iter().any(contains_empty_array_literal),
-        Expr::Index { target, index } => contains_empty_array_literal(target) || contains_empty_array_literal(index),
-        Expr::New { arguments, .. } => arguments.iter().any(contains_empty_array_literal),
+        Expr::Group(inner) => contains_empty_array_literal(inner),
         _ => false,
     }
 }

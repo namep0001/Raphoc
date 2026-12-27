@@ -135,18 +135,27 @@ impl Parser {
     }
 
     fn parse_type(&mut self) -> Result<String, ParseError> {
-        if let Some(token) = self.peek() {
+        let mut ty = if let Some(token) = self.peek() {
             if token.kind == TokenKind::Identifier {
-                return Ok(self.advance().unwrap().lexeme);
-            }
-            if let TokenKind::Keyword(name) = token.kind {
+                self.advance().unwrap().lexeme
+            } else if let TokenKind::Keyword(name) = token.kind {
                 if matches!(name, "void" | "int" | "float" | "double" | "string" | "char" | "bool" | "var") {
                     self.advance();
-                    return Ok(name.to_string());
+                    name.to_string()
+                } else {
+                    return Err(self.error("نام گونه در اینجا لازم است"));
                 }
+            } else {
+                return Err(self.error("نام گونه در اینجا لازم است"));
             }
+        } else {
+            return Err(self.error("نام گونه در اینجا لازم است"));
+        };
+        while self.take_symbol("[") {
+            self.expect_symbol("]")?;
+            ty.push_str("[]");
         }
-        Err(self.error("نام گونه در اینجا لازم است"))
+        Ok(ty)
     }
 
     fn skip_modifiers(&mut self) {
@@ -507,6 +516,13 @@ mod tests {
         let source = "رده برنامه { تهی آغاز() { عدد شمار = [۱, ۲, ۳][۰]; } }";
         let program = Parser::new(lex(source).unwrap()).parse_program().unwrap();
         assert!(matches!(&program.items[0], Item::Class { members, .. } if matches!(&members[0], Member::Method(function) if matches!(function.body[0], Statement::Variable { .. }))));
+    }
+
+    #[test]
+    fn parses_array_type_declarations() {
+        let source = "رده بازیکن {} رده برنامه { بازیکن[] هدف؛ تهی آغاز() { بازیکن[] گروه = [نو بازیکن()]؛ } }";
+        let program = Parser::new(lex(source).unwrap()).parse_program().unwrap();
+        assert!(matches!(&program.items[1], Item::Class { members, .. } if matches!(&members[0], Member::Field { ty, .. } if ty == "بازیکن[]")));
     }
 
     #[test]

@@ -42,6 +42,8 @@ The checker verifies that explicit local, field, property, parameter and return 
 
 Imported type resolution is not implemented yet. Consequently, external types must not be assumed available merely because an import statement exists.
 
+The left side of an assignment must be a variable, field/property access, or array element. Literal values, calls and other computed expressions cannot be assignment targets.
+
 ## Return analysis
 
 A non-void top-level function must guarantee a return value. The current control-flow analysis recognizes direct returns, blocks containing a guaranteed-return statement, and if/else statements whose two branches both guarantee a return. It does not yet prove loop termination or analyze every control-flow construct.

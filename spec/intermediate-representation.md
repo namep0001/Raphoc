@@ -12,71 +12,49 @@ Each function contains numbered basic blocks. Block zero is the entry block. A b
 
 ## Values and instructions
 
-Instructions produce monotonically numbered temporary values where a result is needed. The current instruction set covers:
-
-- Constants, local loads and stores, and the current instance.
-- Unary and binary operations.
-- Object construction, field reads and writes.
-- Direct and indirect calls.
-- Array construction, indexed reads and writes.
+Instructions produce monotonically numbered temporary values where a result is needed. The current instruction set covers constants, local loads and stores, the current instance, unary and binary operations, object construction, field reads and writes, direct and indirect calls, array construction, and indexed reads and writes.
 
 Assignment lowering evaluates the destination before the right-hand side and evaluates a compound-assignment destination only once.
 
 ## Control flow
 
-Terminators currently include:
-
-- `Return`
-- `Jump`
-- `Branch` with a condition and two destination blocks
-- `Unreachable`
+Terminators currently include `Return`, `Jump`, `Branch` with a condition and two destination blocks, and `Unreachable`.
 
 The lowering pass creates basic blocks for `if/else`, `while`, and counted `for` loops. A loop-target stack routes `break` to the loop exit and `continue` to the condition or increment block as appropriate. Branches whose two arms terminate produce an unreachable merge block.
 
-## Structural verification
+## Verification
 
-Before printing IR, the compiler verifies:
+Before printing IR, the compiler verifies unique block IDs, a valid entry block, existing branch targets, terminators, unique temporary definitions, valid value references, same-block definition order, and cross-block dominance. It also checks return-value presence and unique parameter names.
 
-- Unique basic-block IDs and a valid entry block.
-- Existing branch and jump targets and a terminator for every block.
-- Unique temporary-value definitions and valid value references.
-- Definition order within a block and dominance for values used across reachable blocks.
-- Function return contracts: void functions cannot return values, non-void functions must return one.
-- Unique parameter names within each function.
+A limited operand-type check is now applied when types are directly knowable from constant instructions:
+- Branch conditions must be Boolean constants.
+- Arithmetic and ordered comparisons require numeric constant operands.
+- Logical operators require Boolean constant operands.
+- Unary logical negation requires a Boolean constant; unary numeric signs require numeric constants.
+- Equality checks reject known incompatible constant categories, while allowing null comparisons.
 
-The verifier is structural and only checks the return-value presence contract.
+This is an early constant-derived validation layer, not a complete typed IR. Values produced by loads, calls, field access, array access, or object construction do not yet carry verified types. Return-value types, call signatures, field types, array element types, and general instruction constraints remain unchecked.
 
 ## Optimization
 
-The current conservative optimizer:
-
-- Folds supported constant unary and binary expressions.
-- Propagates constants across basic blocks for immutable temporary values.
-- Replaces branches with known Boolean conditions by direct jumps.
-- Removes blocks unreachable from the function entry and renumbers the remaining control-flow graph.
-
-Cross-block propagation relies on the IR verifier's dominance rule: a value definition must dominate every reachable use. The optimizer does not propagate mutable local-variable contents through `Load`/`Store`, perform general dead-code elimination, or schedule instructions. It also does not yet validate returned-value types, operand types, call signatures, or instruction-specific type constraints.
+The conservative optimizer folds supported constant unary and binary expressions, propagates immutable temporary constants across basic blocks, simplifies branches with known Boolean conditions, and removes blocks unreachable from the function entry. Cross-block propagation relies on the verifier's dominance rule. Mutable local contents through `Load`/`Store` are not propagated. General dead-code elimination and instruction scheduling are not implemented.
 
 ## Current limitations
 
-- The IR is not typed or in SSA form.
-- It does not yet model lexical scopes, destructors, ownership, exceptions, async suspension, or debug locations.
-- Class field declarations and property accessors are not emitted as data layout or accessor functions.
-- Overload resolution has been added to static checking, but call targets in this initial IR retain source-level names and are not yet bound to unique function symbols.
-- No interpreter, bytecode emitter, LLVM backend, C backend, or native executable generation exists.
+The IR is not typed or in SSA form. It does not yet model lexical scopes, destructors, ownership, exceptions, async suspension, or debug locations. Class field declarations and property accessors are not emitted as data layout or accessor functions. Overload resolution exists in static checking, but IR call targets retain source-level names rather than unique function symbols. No interpreter, bytecode emitter, LLVM backend, C backend, or native executable generation exists.
 
 ## CLI
 
-Print the validated IR for one source file:
+Print validated IR:
 
 ```sh
 cargo run -p raphoc-compiler -- ir examples/hello-fa.raphoc
 ```
 
-Run the optimizer and print the optimized IR:
+Optimize and print IR:
 
 ```sh
 cargo run -p raphoc-compiler -- opt examples/hello-fa.raphoc
 ```
 
-The Persian aliases are `میانی` and `بهینه`. The command runs lexical, parsing, semantic, and current type checks before lowering the syntax tree, then verifies the generated IR before optimization and printing.
+Persian aliases are `میانی` and `بهینه`.

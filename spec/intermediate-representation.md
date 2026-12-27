@@ -28,8 +28,8 @@ Before printing IR, the compiler verifies unique block IDs, a valid entry block,
 
 A limited operand-type check is now applied when types are directly knowable from constant instructions:
 - Branch conditions must be Boolean constants.
-- Arithmetic and ordered comparisons require numeric constant operands.
-- Logical operators require Boolean constant operands.
+- Each directly known operand of arithmetic and ordered comparisons is independently required to be numeric, even when the other operand is dynamic.
+- Each directly known operand of logical operators is independently required to be Boolean, even when the other operand is dynamic.
 - Unary logical negation requires a Boolean constant; unary numeric signs require numeric constants.
 - Equality checks reject known incompatible constant categories, while allowing null comparisons.
 

@@ -1083,6 +1083,18 @@ mod tests {
     }
 
     #[test]
+    fn contextually_types_array_literals_with_derived_elements() {
+        let source = "رده موجود {} رده بازیکن: موجود {} رده برنامه { تهی آغاز() { موجود[] موجودات = [نو بازیکن()]؛ } }";
+        assert!(compile_check(source).is_ok());
+    }
+
+    #[test]
+    fn rejects_array_variable_covariance_even_after_literal_initialization() {
+        let source = "رده موجود {} رده بازیکن: موجود {} رده برنامه { تهی آغاز() { بازیکن[] بازیکنان = [نو بازیکن()]؛ موجود[] موجودات = بازیکنان؛ } }";
+        assert!(compile_check(source).is_err());
+    }
+
+    #[test]
     fn checks_array_parameters_and_return_types() {
         let source = "همگانی عدد[] نخست(عدد[] مقدار) { بازگردان مقدار؛ } رده برنامه { تهی آغاز() { عدد[] داده‌ها = [۱، ۲]؛ عدد[] نتیجه = نخست(داده‌ها)؛ } }";
         assert!(compile_check(source).is_ok());

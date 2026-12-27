@@ -5,7 +5,7 @@ This document records the grammar currently accepted by the parser prototype. It
 ## Lexical forms
 
 - Identifiers: Unicode alphabetic start, followed by Unicode alphanumeric characters, underscore or zero-width non-joiner.
-- Integer and decimal literals: ASCII, Persian or Arabic-Indic digits, optional exponent and common numeric suffixes.
+- Integer and decimal literals: ASCII, Persian or Arabic-Indic digits, optional exponent and validated suffixes. Floating literals accept one `f`/`F` or `d`/`D` suffix; integer literals accept `u`/`U`, `l`/`L`, or one of each in either order. Repeated and incompatible suffixes are rejected.
 - Strings: double-quoted, with backslash escapes; interpolated strings begin with `$\"`.
 - Character literals: single-quoted, containing exactly one Unicode scalar value or one backslash-escaped unit.
 - Comments: `// line` and `/* block */`.

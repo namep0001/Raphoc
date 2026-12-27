@@ -180,6 +180,28 @@ fn compatible(target: &Type, value: &Type) -> bool {
     }
 }
 
+
+fn is_subtype(derived: &str, base: &str, classes: &HashMap<String, ClassInfo>) -> bool {
+    let mut current = Some(derived);
+    let mut visited = HashSet::new();
+    while let Some(name) = current {
+        if name == base { return true; }
+        if !visited.insert(name.to_string()) { return false; }
+        current = classes.get(name).and_then(|info| info.base.as_deref());
+    }
+    false
+}
+
+fn compatible_with_classes(target: &Type, value: &Type, classes: &HashMap<String, ClassInfo>) -> bool {
+    if compatible(target, value) { return true; }
+    match (target, value) {
+        (Type::Named(base), Type::Named(derived)) => is_subtype(derived, base, classes),
+        (Type::Array(target_element), Type::Array(value_element)) =>
+            compatible_with_classes(target_element, value_element, classes),
+        _ => false,
+    }
+}
+
 fn promoted(left: &Type, right: &Type) -> Type {
     if left == &Type::Double || right == &Type::Double { Type::Double }
     else if left == &Type::Float || right == &Type::Float { Type::Float }
@@ -254,7 +276,7 @@ fn infer(expression: &Expr, context: &mut Context<'_>) -> Result<Type, TypeError
                     if !is_assignable(left) {
                         return Err(type_error("سمت چپ انتساب باید یک متغیر، ویژگی یا خانهٔ آرایه باشد"));
                     }
-                    if !compatible(&left_type, &right_type) {
+                    if !compatible_with_classes(&left_type, &right_type, context.classes) {
                         return Err(type_error(format!("نمی‌توان مقدار {:?} را به {:?} نسبت داد", right_type, left_type)));
                     }
                     if operator != "=" && !numeric(&left_type) && !(operator == "+=" && left_type == Type::String) {
@@ -265,7 +287,7 @@ fn infer(expression: &Expr, context: &mut Context<'_>) -> Result<Type, TypeError
                 "+" if left_type == Type::String && right_type == Type::String => Ok(Type::String),
                 "+" | "-" | "*" | "/" | "%" if numeric(&left_type) && numeric(&right_type) => Ok(promoted(&left_type, &right_type)),
                 "<" | ">" | "<=" | ">=" if numeric(&left_type) && numeric(&right_type) => Ok(Type::Boolean),
-                "==" | "!=" if compatible(&left_type, &right_type) || compatible(&right_type, &left_type) => Ok(Type::Boolean),
+                "==" | "!=" if compatible_with_classes(&left_type, &right_type, context.classes) || compatible_with_classes(&right_type, &left_type, context.classes) => Ok(Type::Boolean),
                 "&&" | "||" if left_type == Type::Boolean && right_type == Type::Boolean => Ok(Type::Boolean),
                 "+" | "-" | "*" | "/" | "%" => Err(type_error("عمل ریاضی به مقدارهای عددی سازگار نیاز دارد")),
                 "&&" | "||" => Err(type_error("عملگر منطقی به دو مقدار درست‌نما نیاز دارد")),
@@ -319,9 +341,9 @@ fn infer(expression: &Expr, context: &mut Context<'_>) -> Result<Type, TypeError
                 let current = infer(value, context)?;
                 if element_type == Type::Unknown {
                     element_type = current;
-                } else if compatible(&element_type, &current) {
+                } else if compatible_with_classes(&element_type, &current, context.classes) {
                     // Keep the existing element type when the new value widens into it.
-                } else if compatible(&current, &element_type) {
+                } else if compatible_with_classes(&current, &element_type, context.classes) {
                     // Widen the inferred element type to accommodate the previous values.
                     element_type = current;
                 } else {
@@ -347,7 +369,7 @@ fn check_arguments(parameters: &[Type], arguments: &[Expr], context: &mut Contex
     }
     for (expected, argument) in parameters.iter().zip(arguments) {
         let actual = infer(argument, context)?;
-        if !compatible(expected, &actual) {
+        if !compatible_with_classes(expected, &actual, context.classes) {
             return Err(type_error(format!("گونهٔ ورودی {:?} با گونهٔ لازم {:?} سازگار نیست", actual, expected)));
         }
     }
@@ -391,7 +413,7 @@ fn check_statements(statements: &[Statement], context: &mut Context<'_>) -> Resu
             }
             Statement::Return(value) => {
                 let actual = if let Some(value) = value { infer(value, context)? } else { Type::Void };
-                if !compatible(&context.expected_return, &actual) {
+                if !compatible_with_classes(&context.expected_return, &actual, context.classes) {
                     return Err(type_error(format!("تابع باید {:?} بازگرداند، اما {:?} بازگردانده شد", context.expected_return, actual)));
                 }
             }
@@ -408,7 +430,7 @@ fn check_statements(statements: &[Statement], context: &mut Context<'_>) -> Resu
                 };
                 if let Some(value) = initializer {
                     let actual = infer(value, context)?;
-                    if !compatible(&declared, &actual) {
+                    if !compatible_with_classes(&declared, &actual, context.classes) {
                         return Err(type_error(format!("مقدار آغازین متغیر «{name}» با گونهٔ آن سازگار نیست")));
                     }
                 }
@@ -667,7 +689,7 @@ pub fn check(program: &Program) -> Result<(), TypeError> {
                             context.allow_unresolved_external = allow_unresolved_external;
                             let expected = type_from_name(ty);
                             let actual = infer(value, &mut context)?;
-                            if !compatible(&expected, &actual) {
+                            if !compatible_with_classes(&expected, &actual, &classes) {
                                 return Err(type_error(format!("مقدار آغازین ویژگی «{field_name}» با گونهٔ آن سازگار نیست")));
                             }
                         }
@@ -863,6 +885,19 @@ mod tests {
         assert!(compile_check(source).is_err());
     }
 
+
+
+    #[test]
+    fn accepts_derived_values_where_base_types_are_expected() {
+        let source = "رده موجود {} رده بازیکن: موجود {} همگانی تهی پذیرش(موجود مقدار) {} رده برنامه { تهی آغاز() { موجود هدف = نو بازیکن()؛ پذیرش(نو بازیکن())؛ } }";
+        assert!(compile_check(source).is_ok());
+    }
+
+    #[test]
+    fn rejects_base_values_where_derived_types_are_expected() {
+        let source = "رده موجود {} رده بازیکن: موجود {} رده برنامه { تهی آغاز() { بازیکن هدف = نو موجود()؛ } }";
+        assert!(compile_check(source).is_err());
+    }
 
     #[test]
     fn resolves_inherited_fields_and_methods() {

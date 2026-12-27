@@ -69,7 +69,7 @@ Array declarations, nested arrays, indexing, contextual empty literals and mutab
 
 ## Getting started
 
-The compiler is under active construction. See [the compiler guide](docs/compiler/building.md), the [CLI guide](docs/usage/cli.md), the [package design](docs/packages.md), the [visual editor prototype](visual/editor/index.html), the [Persian documentation hub](docs/fa/راهنما.md) and [Persian beginner tutorial](docs/fa/آموزش-نخست.md), and the [array tutorial](docs/tutorials/arrays.md), the [Persian language specification](docs/fa/زبان-فارسی.md), the [Persian standard library design](docs/fa/کتابخانه-پایه.md), and the [roadmap](ROADMAP.md).
+The compiler is under active construction. See [the compiler guide](docs/compiler/building.md), [CLI guide](docs/usage/cli.md), [package design](docs/packages.md), [visual editor prototype](visual/editor/index.html), [Persian documentation hub](docs/fa/راهنما.md), [Persian beginner tutorial](docs/fa/آموزش-نخست.md), [array tutorial](docs/tutorials/arrays.md), [Persian language specification](docs/fa/زبان-فارسی.md), [Persian standard-library design](docs/fa/کتابخانه-پایه.md), and [roadmap](ROADMAP.md).
 
 ## Design principles
 

@@ -50,7 +50,7 @@ fn fold_binary(operator: &str, left: &Constant, right: &Constant) -> Option<Cons
                 return Some(Constant::Number(value.to_string()));
             }
         }
-        let (a, b) = (a.parse::<f64>().ok()?, b.parse::<f64>().ok()?);
+        let (a, b) = (canonical_number(a).parse::<f64>().ok()?, canonical_number(b).parse::<f64>().ok()?);
         return match operator {
             "+" => Some(Constant::Number((a + b).to_string())),
             "-" => Some(Constant::Number((a - b).to_string())),

@@ -150,6 +150,24 @@ fn verify_function(function: &IrFunction) -> Result<(), IrVerificationError> {
         }
     }
 
+    let is_void = matches!(function.return_type.as_str(), "void" | "تهی");
+    let mut parameter_names = HashSet::new();
+    for parameter in &function.parameters {
+        if !parameter_names.insert(parameter) {
+            return Err(fail(format!("duplicate parameter name '{parameter}'")));
+        }
+    }
+    for block in &function.blocks {
+        if let Some(Terminator::Return(value)) = &block.terminator {
+            if is_void && value.is_some() {
+                return Err(fail(format!("void function returns a value in block {}", block.id)));
+            }
+            if !is_void && value.is_none() {
+                return Err(fail(format!("non-void function returns without a value in block {}", block.id)));
+            }
+        }
+    }
+
     // Values are function-scoped. A definition must occur earlier in its block,
     // or in a block that dominates every reachable use.
     let mut definitions = HashMap::<ValueId, (BlockId, usize)>::new();
@@ -236,6 +254,30 @@ mod tests {
             "عدد جمع(عدد الف، عدد ب) { اگر (درست) { بازگردان الف + ب؛ } وگرنه { بازگردان ۰؛ } }",
         );
         assert!(verify(&module).is_ok());
+    }
+
+    #[test]
+    fn rejects_value_return_from_void_function() {
+        let mut module = function(vec![block(0, vec![
+            Instruction::Constant { result: 0, value: Constant::Number("1".into()) },
+        ], Terminator::Return(Some(0)))]);
+        assert!(verify(&module).unwrap_err().message.contains("void function returns a value"));
+        module.functions[0].return_type = "تهی".into();
+        assert!(verify(&module).unwrap_err().message.contains("void function returns a value"));
+    }
+
+    #[test]
+    fn rejects_empty_return_from_non_void_function() {
+        let mut module = function(vec![block(0, vec![], Terminator::Return(None))]);
+        module.functions[0].return_type = "int".into();
+        assert!(verify(&module).unwrap_err().message.contains("non-void function returns without a value"));
+    }
+
+    #[test]
+    fn rejects_duplicate_ir_parameter_names() {
+        let mut module = function(vec![block(0, vec![], Terminator::Return(None))]);
+        module.functions[0].parameters = vec!["value".into(), "value".into()];
+        assert!(verify(&module).unwrap_err().message.contains("duplicate parameter"));
     }
 
     #[test]

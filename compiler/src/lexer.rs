@@ -134,23 +134,42 @@ pub fn lex(source: &str) -> Result<Vec<Token>, LexError> {
             i += 1;
             advance(quote, &mut line, &mut column);
             let mut closed = false;
+            let mut character_units = 0usize;
             while i < chars.len() {
                 let x = chars[i];
+                if x == quote {
+                    advance(x, &mut line, &mut column);
+                    i += 1;
+                    closed = true;
+                    break;
+                }
                 if x == '\n' && quote == '\'' {
                     return Err(LexError { message: "نویسهٔ متنی نباید از خط بگذرد".into(), line: start_line, column: start_column });
                 }
-                advance(x, &mut line, &mut column);
-                i += 1;
-                if x == '\\' && i < chars.len() {
+                if x == '\\' {
+                    if i + 1 >= chars.len() || (quote == '\'' && chars[i + 1] == '\n') {
+                        return Err(LexError { message: "دنبالهٔ گریز در نویسهٔ متنی کامل نیست".into(), line, column });
+                    }
+                    advance(x, &mut line, &mut column);
+                    i += 1;
                     advance(chars[i], &mut line, &mut column);
                     i += 1;
-                } else if x == quote {
-                    closed = true;
-                    break;
+                } else {
+                    advance(x, &mut line, &mut column);
+                    i += 1;
+                }
+                if quote == '\'' {
+                    character_units += 1;
+                    if character_units > 1 {
+                        return Err(LexError { message: "نویسهٔ متنی باید دقیقاً یک نویسه یا دنبالهٔ گریز داشته باشد".into(), line: start_line, column: start_column });
+                    }
                 }
             }
             if !closed {
                 return Err(LexError { message: "رشته یا نویسه بسته نشده است".into(), line: start_line, column: start_column });
+            }
+            if quote == '\'' && character_units != 1 {
+                return Err(LexError { message: "نویسهٔ متنی باید دقیقاً یک نویسه یا دنبالهٔ گریز داشته باشد".into(), line: start_line, column: start_column });
             }
             kind = if quote == '"' { TokenKind::StringLiteral } else { TokenKind::CharacterLiteral };
         } else if digit_value(c).is_some() {
@@ -300,6 +319,23 @@ mod tests {
     #[test]
     fn accepts_valid_exponents_and_digit_separators() {
         assert!(lex("1_000.25e-2 ۱۲٫۵e+۲").is_ok());
+    }
+
+    #[test]
+    fn accepts_single_scalar_and_escaped_character_literals() {
+        assert!(lex("'a' 'ش' '\\n' '\\\\'").is_ok());
+    }
+
+    #[test]
+    fn rejects_empty_and_multi_character_literals() {
+        for source in ["''", "'ab'", "'سلام'"] {
+            assert!(lex(source).is_err(), "accepted invalid character literal: {source}");
+        }
+    }
+
+    #[test]
+    fn rejects_escaped_newline_in_character_literals() {
+        assert!(lex("'\\\n'").is_err());
     }
 
     #[test]

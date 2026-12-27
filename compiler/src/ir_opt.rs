@@ -2,9 +2,23 @@ use std::collections::HashMap;
 
 use crate::ir::{Constant, Instruction, IrModule, Terminator, ValueId};
 
+fn canonical_number(text: &str) -> String {
+    text.chars()
+        .filter(|character| *character != '_')
+        .map(|character| match character {
+            '۰'..='۹' => char::from_u32('0' as u32 + (character as u32 - '۰' as u32)).unwrap(),
+            '٠'..='٩' => char::from_u32('0' as u32 + (character as u32 - '٠' as u32)).unwrap(),
+            '٫' => '.',
+            other => other,
+        })
+        .collect::<String>()
+        .trim_end_matches(['f', 'F', 'd', 'D', 'u', 'U', 'l', 'L'])
+        .to_string()
+}
+
 fn numeric(value: &Constant) -> Option<f64> {
     match value {
-        Constant::Number(text) => text.parse::<f64>().ok(),
+        Constant::Number(text) => canonical_number(text).parse::<f64>().ok(),
         _ => None,
     }
 }
@@ -23,7 +37,7 @@ fn fold_unary(operator: &str, operand: &Constant) -> Option<Constant> {
 
 fn fold_binary(operator: &str, left: &Constant, right: &Constant) -> Option<Constant> {
     if let (Constant::Number(a), Constant::Number(b)) = (left, right) {
-        if let (Ok(a_int), Ok(b_int)) = (a.parse::<i64>(), b.parse::<i64>()) {
+        if let (Ok(a_int), Ok(b_int)) = (canonical_number(a).parse::<i64>(), canonical_number(b).parse::<i64>()) {
             let integer = match operator {
                 "+" => a_int.checked_add(b_int),
                 "-" => a_int.checked_sub(b_int),

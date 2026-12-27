@@ -38,13 +38,13 @@ Persian alias:
 cargo run -p raphoc-compiler -- میانی examples/hello-fa.raphoc
 ```
 
-Run the conservative constant-folding pass and print the optimized IR:
+Run the optimizer and print the optimized IR:
 
 ```sh
 cargo run -p raphoc-compiler -- opt examples/hello-fa.raphoc
 ```
 
-Persian alias: `بهینه`. The optimizer folds supported constant expressions within a basic block, simplifies branches with known boolean conditions, and removes blocks made unreachable by those simplifications.
+Persian alias: `بهینه`. The optimizer folds supported constant expressions, propagates immutable temporary constants across basic blocks, simplifies branches with known Boolean conditions, and removes blocks made unreachable by those simplifications.
 
 Convert Persian keywords to their internal English spellings for compiler debugging:
 
@@ -76,7 +76,7 @@ The aliases run the same compiler stages as their English counterparts.
 | `parse` | Print the initial syntax tree |
 | `check` | Run lexer, parser, delimiter, semantic and initial type checks |
 | `ir` | Validate a source file and print its control-flow IR |
-| `opt` | Validate, conservatively fold constants, simplify constant branches, remove unreachable blocks, verify again, and print optimized IR |
+| `opt` | Validate, propagate and fold constants, simplify constant branches, remove unreachable blocks, verify again, and print optimized IR |
 
 ## Not available yet
 

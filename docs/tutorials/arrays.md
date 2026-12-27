@@ -27,7 +27,7 @@ The checker rejects indexing a value known not to be an array, floating-point in
 
 ## Empty literals and contextual typing
 
-An empty literal has no element from which to infer a type. Give it an explicit target type:
+An empty literal has no element from which to infer a type. Give it an explicit target type; `var unknown = [];` is rejected because its element type cannot be inferred:
 
 ```raphoc
 int[] empty = [];

@@ -242,6 +242,19 @@ fn type_error(message: impl Into<String>) -> TypeError {
     TypeError { message: message.into() }
 }
 
+fn contains_empty_array_literal(expression: &Expr) -> bool {
+    match expression {
+        Expr::Array(values) => values.is_empty() || values.iter().any(contains_empty_array_literal),
+        Expr::Unary { operand, .. } | Expr::Group(operand) => contains_empty_array_literal(operand),
+        Expr::Binary { left, right, .. } => contains_empty_array_literal(left) || contains_empty_array_literal(right),
+        Expr::Member { object, .. } => contains_empty_array_literal(object),
+        Expr::Call { callee, arguments } => contains_empty_array_literal(callee) || arguments.iter().any(contains_empty_array_literal),
+        Expr::Index { target, index } => contains_empty_array_literal(target) || contains_empty_array_literal(index),
+        Expr::New { arguments, .. } => arguments.iter().any(contains_empty_array_literal),
+        _ => false,
+    }
+}
+
 fn is_assignable(expression: &Expr) -> bool {
     match expression {
         Expr::Name(_) | Expr::Member { .. } | Expr::Index { .. } => true,
@@ -528,6 +541,9 @@ fn check_statements(statements: &[Statement], context: &mut Context<'_>) -> Resu
             Statement::Variable { name, ty, initializer } => {
                 let declared = if ty == "var" || ty == "خودکار" {
                     if let Some(value) = initializer {
+                        if contains_empty_array_literal(value) {
+                            return Err(type_error(format!("گونهٔ آرایهٔ متغیر خودکار «{name}» از آرایهٔ خالی قابل برداشت نیست؛ گونه را صریح بنویسید")));
+                        }
                         infer(value, context)?
                     } else {
                         return Err(type_error(format!("متغیر خودکار «{name}» باید مقدار آغازین داشته باشد")));
@@ -1068,6 +1084,12 @@ mod tests {
     fn contextually_types_empty_array_return_values() {
         let source = "همگانی عدد[] بساز() { بازگردان []؛ }";
         assert!(compile_check(source).is_ok());
+    }
+
+    #[test]
+    fn rejects_empty_array_without_an_explicit_inferred_type() {
+        let source = "رده برنامه { تهی آغاز() { خودکار داده‌ها = []؛ } }";
+        assert!(compile_check(source).is_err());
     }
 
     #[test]

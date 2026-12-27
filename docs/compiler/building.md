@@ -6,7 +6,7 @@ The Rust compiler crate contains an early Unicode-aware bilingual lexer and pars
 
 The compiler performs structural semantic checks, primitive and class-aware type checks, definite-assignment checks, inheritance-aware member lookup, and overload resolution for functions, methods and constructors.
 
-An initial control-flow intermediate representation (IR) lowers functions, methods and constructors into numbered basic blocks with explicit branches and jumps. The IR verifier checks block IDs and targets, required terminators, unique temporary-value definitions, use-before-definition, and dominance across basic blocks. The IR is not LLVM IR, is not typed SSA, and cannot execute code. There is no native backend or executable output yet.
+An initial control-flow intermediate representation (IR) lowers functions, methods and constructors into numbered basic blocks with explicit branches and jumps. The structural verifier checks block IDs and targets, required terminators, unique temporary-value definitions, use-before-definition, cross-block dominance, function return-value presence contracts, and unique parameter names. The IR is not typed SSA and cannot execute code. There is no native backend or executable output yet.
 
 ## Requirements
 
@@ -17,43 +17,43 @@ An initial control-flow intermediate representation (IR) lowers functions, metho
 
 From the repository root:
 
-\`\`\`sh
+```sh
 cargo build --workspace
-\`\`\`
+```
 
 ## Run
 
 Normalize Persian keywords into their internal English spellings:
 
-\`\`\`sh
+```sh
 cargo run -p raphoc-compiler -- normalize examples/hello-fa.raphoc
-\`\`\`
+```
 
 Print the token stream with source positions:
 
-\`\`\`sh
+```sh
 cargo run -p raphoc-compiler -- tokens examples/hello-fa.raphoc
-\`\`\`
+```
 
 Print the parsed syntax tree:
 
-\`\`\`sh
+```sh
 cargo run -p raphoc-compiler -- parse examples/hello-fa.raphoc
-\`\`\`
+```
 
 Validate lexical structure, delimiters, semantic rules and the implemented type-system subset:
 
-\`\`\`sh
+```sh
 cargo run -p raphoc-compiler -- check examples/hello-fa.raphoc
-\`\`\`
+```
 
 Print the validated control-flow IR:
 
-\`\`\`sh
+```sh
 cargo run -p raphoc-compiler -- ir examples/hello-fa.raphoc
-\`\`\`
+```
 
-The Persian alias is \`میانی\`.
+The Persian alias is `میانی`.
 
 ## Build limitations
 

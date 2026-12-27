@@ -870,6 +870,13 @@ mod tests {
         assert!(compile_check(source).is_ok());
     }
 
+
+    #[test]
+    fn permits_external_base_classes_when_imported() {
+        let source = "استفاده از engine؛ رده Player: Entity { تهی آغاز() { Move(); } }";
+        assert!(compile_check(source).is_ok());
+    }
+
     #[test]
     fn rejects_unknown_base_classes() {
         let source = "رده بازیکن: ناشناخته {}";

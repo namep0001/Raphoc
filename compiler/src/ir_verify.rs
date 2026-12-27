@@ -687,7 +687,7 @@ mod tests {
             Instruction::Constant { result: 2, value: Constant::Number("2".into()) },
             Instruction::Binary { result: 3, operator: "*".into(), left: 1, right: 2 },
         ], Terminator::Return(None))]);
-        assert!(verify(&module).unwrap_err().message.contains("incompatible known operands"));
+        assert!(verify(&module).unwrap_err().message.contains("numeric left operand"));
     }
 
     #[test]
@@ -850,7 +850,7 @@ mod tests {
             Instruction::Constant { result: 1, value: Constant::Number("2".into()) },
             Instruction::Binary { result: 2, operator: "+".into(), left: 0, right: 1 },
         ], Terminator::Return(None))]);
-        assert!(verify(&module).unwrap_err().message.contains("numeric left operand"));
+        assert!(verify(&module).unwrap_err().message.contains("incompatible known operands"));
     }
 
     #[test]

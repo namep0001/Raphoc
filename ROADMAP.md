@@ -30,7 +30,7 @@ This roadmap distinguishes implemented work from design goals. A feature is not 
 
 - [x] Initial control-flow IR, AST lowering, structural verification and conservative constant optimization (dominance, return contracts, cross-block constant propagation and unreachable-block pruning).
 - [ ] Fully typed IR with type information for every value and instruction.
-- [ ] Complete instruction, call-signature, return-type and control-flow type verification (current checks cover directly known constant operands only).
+- [ ] Complete instruction, call-signature, return-type and control-flow type verification (current checks cover known constants, conservatively inferred locals, unique direct-call arity and primitive call results, array indices, and known array element categories).
 - [ ] LLVM backend and optimization pipeline.
 - [ ] Native executable and library output.
 - [ ] Cross-platform targets, debug information and reproducible benchmarks.

@@ -133,33 +133,68 @@ fn remove_unreachable_blocks(function: &mut crate::ir::IrFunction) {
     function.entry = remap[&function.entry];
 }
 
-/// Performs conservative, block-local constant folding and constant branch
-/// simplification. It does not change control-flow edges beyond replacing a
-/// branch with a jump when its condition is a known boolean constant.
-pub fn optimize(module: &mut IrModule) {
-    for function in &mut module.functions {
-        for block in &mut function.blocks {
-            let mut constants = HashMap::<ValueId, Constant>::new();
-            for instruction in &mut block.instructions {
+/// Discovers constants across the whole function. IR values are immutable
+/// temporaries, so a value can be propagated across blocks when its definition
+/// dominates its uses (the verifier enforces that condition).
+fn discover_constants(function: &crate::ir::IrFunction) -> HashMap<ValueId, Constant> {
+    let mut constants = HashMap::<ValueId, Constant>::new();
+    let mut changed = true;
+
+    while changed {
+        changed = false;
+        for block in &function.blocks {
+            for instruction in &block.instructions {
                 let folded = match instruction {
-                    Instruction::Constant { result, value } => {
-                        constants.insert(*result, value.clone());
-                        None
-                    }
-                    Instruction::Unary { result, operator, operand } => {
-                        constants.get(operand).and_then(|value| fold_unary(operator, value))
-                            .map(|value| (*result, value))
-                    }
-                    Instruction::Binary { result, operator, left, right } => {
-                        constants.get(left).zip(constants.get(right))
-                            .and_then(|(left, right)| fold_binary(operator, left, right))
-                            .map(|value| (*result, value))
-                    }
+                    Instruction::Constant { result, value } => Some((*result, value.clone())),
+                    Instruction::Unary { result, operator, operand } => constants
+                        .get(operand)
+                        .and_then(|value| fold_unary(operator, value))
+                        .map(|value| (*result, value)),
+                    Instruction::Binary { result, operator, left, right } => constants
+                        .get(left)
+                        .zip(constants.get(right))
+                        .and_then(|(left, right)| fold_binary(operator, left, right))
+                        .map(|value| (*result, value)),
                     _ => None,
                 };
+
                 if let Some((result, value)) = folded {
-                    *instruction = Instruction::Constant { result, value: value.clone() };
-                    constants.insert(result, value);
+                    if constants.get(&result) != Some(&value) {
+                        constants.insert(result, value);
+                        changed = true;
+                    }
+                }
+            }
+        }
+    }
+
+    constants
+}
+
+/// Performs function-wide constant propagation, folds supported unary/binary
+/// expressions, simplifies branches with known boolean conditions, and removes
+/// blocks made unreachable by those branch simplifications.
+pub fn optimize(module: &mut IrModule) {
+    for function in &mut module.functions {
+        let constants = discover_constants(function);
+
+        for block in &mut function.blocks {
+            for instruction in &mut block.instructions {
+                let folded = match instruction {
+                    Instruction::Unary { result, operator, operand } => constants
+                        .get(operand)
+                        .and_then(|value| fold_unary(operator, value))
+                        .map(|value| (*result, value)),
+                    Instruction::Binary { result, operator, left, right } => constants
+                        .get(left)
+                        .zip(constants.get(right))
+                        .and_then(|(left, right)| fold_binary(operator, left, right))
+                        .map(|value| (*result, value)),
+                    _ => None,
+                };
+
+                if let Some((result, value)) = folded {
+                    *instruction = Instruction::Constant { result, value };
                 }
             }
 
@@ -169,6 +204,7 @@ pub fn optimize(module: &mut IrModule) {
                 }
             }
         }
+
         remove_unreachable_blocks(function);
     }
 }
@@ -212,6 +248,54 @@ mod tests {
                 _ => true,
             }
         }));
+    }
+
+    #[test]
+    fn propagates_constants_across_basic_blocks() {
+        let mut module = crate::ir::IrModule {
+            functions: vec![crate::ir::IrFunction {
+                name: "cross_block".into(),
+                parameters: vec![],
+                return_type: "void".into(),
+                entry: 0,
+                blocks: vec![
+                    crate::ir::BasicBlock {
+                        id: 0,
+                        instructions: vec![
+                            Instruction::Constant { result: 0, value: Constant::Number("6".into()) },
+                            Instruction::Constant { result: 1, value: Constant::Number("7".into()) },
+                        ],
+                        terminator: Some(Terminator::Jump(1)),
+                    },
+                    crate::ir::BasicBlock {
+                        id: 1,
+                        instructions: vec![
+                            Instruction::Binary { result: 2, operator: "*".into(), left: 0, right: 1 },
+                            Instruction::Constant { result: 3, value: Constant::Boolean(true) },
+                        ],
+                        terminator: Some(Terminator::Branch { condition: 3, then_block: 2, else_block: 3 }),
+                    },
+                    crate::ir::BasicBlock {
+                        id: 2,
+                        instructions: vec![],
+                        terminator: Some(Terminator::Return(None)),
+                    },
+                    crate::ir::BasicBlock {
+                        id: 3,
+                        instructions: vec![],
+                        terminator: Some(Terminator::Return(None)),
+                    },
+                ],
+            }],
+        };
+
+        optimize(&mut module);
+        let function = &module.functions[0];
+        assert!(function.blocks.iter().flat_map(|block| &block.instructions).any(
+            |instruction| matches!(instruction, Instruction::Constant { result: 2, value: Constant::Number(value) } if value == "42")
+        ));
+        assert_eq!(function.blocks.len(), 3);
+        assert!(function.blocks.iter().any(|block| matches!(block.terminator, Some(Terminator::Jump(1)))));
     }
 
     #[test]

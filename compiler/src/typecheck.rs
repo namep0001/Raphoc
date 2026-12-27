@@ -537,10 +537,10 @@ fn check_assignment_statement(statement: &Statement, state: &mut AssignmentState
     check_assignment_statements(std::slice::from_ref(statement), state)
 }
 
-fn check_definite_assignment(function: &Function) -> Result<(), TypeError> {
+fn check_definite_assignment(parameters: &[crate::parser::Parameter], body: &[Statement]) -> Result<(), TypeError> {
     let mut state = AssignmentState::new();
-    for parameter in &function.parameters { state.declare(&parameter.name, true); }
-    check_assignment_statements(&function.body, &mut state)
+    for parameter in parameters { state.declare(&parameter.name, true); }
+    check_assignment_statements(body, &mut state)
 }
 
 fn signature(function: &Function) -> MethodInfo {
@@ -628,7 +628,7 @@ pub fn check(program: &Program) -> Result<(), TypeError> {
                             context.allow_unresolved_external = allow_unresolved_external;
                             for parameter in &function.parameters { context.declare(&parameter.name, type_from_name(&parameter.ty)); }
                             check_statements(&function.body, &mut context)?;
-                            check_definite_assignment(function)?;
+                            check_definite_assignment(&function.parameters, &function.body)?;
                         }
                         Member::Constructor { parameters, body } => {
                             let mut context = Context::new(name, &classes, &functions, info, Type::Void);
@@ -638,6 +638,7 @@ pub fn check(program: &Program) -> Result<(), TypeError> {
                                 context.declare(&parameter.name, type_from_name(&parameter.ty));
                             }
                             check_statements(body, &mut context)?;
+                            check_definite_assignment(parameters, body)?;
                         }
                         _ => {}
                     }
@@ -799,6 +800,13 @@ mod tests {
         assert!(compile_check(source).is_ok());
     }
 
+
+
+    #[test]
+    fn checks_definite_assignment_inside_constructors() {
+        let source = "رده برنامه { برنامه() { عدد شمار؛ چاپ(شمار)؛ } }";
+        assert!(compile_check(source).is_err());
+    }
 
     #[test]
     fn rejects_reading_uninitialized_local_variables() {

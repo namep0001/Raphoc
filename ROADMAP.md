@@ -20,7 +20,7 @@ This roadmap distinguishes implemented work from design goals. A feature is not 
 
 ## Milestone 2 — Type system
 
-- [ ] Complete static type system and inference (initial primitive-expression and local inference checks exist).
+- [ ] Complete static type system and inference (initial primitive-expression and local inference checks, inheritance and overload resolution exist).
 - [ ] Classes, structs, interfaces and generics.
 - [ ] Pattern matching and exhaustive checks.
 - [ ] Ownership, borrowing and lifetime analysis.
@@ -28,7 +28,7 @@ This roadmap distinguishes implemented work from design goals. A feature is not 
 
 ## Milestone 3 — Native compiler
 
-- [ ] Intermediate representation.
+- [x] Initial control-flow intermediate representation and AST lowering (untyped prototype; no executable backend).
 - [ ] LLVM backend and optimization pipeline.
 - [ ] Native executable and library output.
 - [ ] Cross-platform target support.

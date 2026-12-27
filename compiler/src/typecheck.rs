@@ -1010,6 +1010,36 @@ mod tests {
     }
 
     #[test]
+    fn checks_array_parameters_and_return_types() {
+        let source = "همگانی عدد[] نخست(عدد[] مقدار) { بازگردان مقدار؛ } رده برنامه { تهی آغاز() { عدد[] داده‌ها = [۱، ۲]؛ عدد[] نتیجه = نخست(داده‌ها)؛ } }";
+        assert!(compile_check(source).is_ok());
+    }
+
+    #[test]
+    fn checks_multidimensional_array_types_and_indexing() {
+        let source = "رده برنامه { تهی آغاز() { عدد[][] جدول = [[۱، ۲]، [۳، ۴]]؛ عدد[] ردیف = جدول[۰]؛ عدد خانه = جدول[۱][۰]؛ } }";
+        assert!(compile_check(source).is_ok());
+    }
+
+    #[test]
+    fn rejects_incompatible_array_element_assignment() {
+        let source = "رده برنامه { تهی آغاز() { عدد[] داده‌ها = [۱، ۲]؛ داده‌ها[۰] = \"متن\"؛ } }";
+        assert!(compile_check(source).is_err());
+    }
+
+    #[test]
+    fn rejects_void_array_element_types() {
+        let source = "رده برنامه { تهی آغاز() { تهی[] مقادیر؛ } }";
+        assert!(compile_check(source).is_err());
+    }
+
+    #[test]
+    fn rejects_floating_point_array_indexes() {
+        let source = "رده برنامه { تهی آغاز() { عدد[] داده‌ها = [۱، ۲]؛ خودکار مقدار = داده‌ها[۱٫۵]؛ } }";
+        assert!(compile_check(source).is_err());
+    }
+
+    #[test]
     fn accepts_derived_values_where_base_types_are_expected() {
         let source = "رده موجود {} رده بازیکن: موجود {} همگانی تهی پذیرش(موجود مقدار) {} رده برنامه { تهی آغاز() { موجود هدف = نو بازیکن()؛ پذیرش(نو بازیکن())؛ } }";
         assert!(compile_check(source).is_ok());

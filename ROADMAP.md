@@ -15,8 +15,8 @@ This roadmap distinguishes implemented work from design goals. A feature is not 
 - [x] Initial Unicode-aware lexer with line and column spans (partial grammar coverage).
 - [x] Initial parser and syntax tree for imports, classes, fields, methods, parameters, blocks, variables, return, if, while and basic expressions (not complete).
 - [x] Initial English and Persian keywords mapped to the same syntax tree.
-- [ ] Complete diagnostic localization and source-span reporting (early Persian diagnostics exist).
-- [ ] Complete imports, namespaces, functions, variables and control flow (initial subset exists).
+- [ ] Complete diagnostic localization and source-span reporting.
+- [ ] Complete imports, namespaces, functions, variables and control flow.
 
 ## Milestone 2 — Type system
 
@@ -28,13 +28,12 @@ This roadmap distinguishes implemented work from design goals. A feature is not 
 
 ## Milestone 3 — Native compiler
 
-- [x] Initial control-flow intermediate representation, AST lowering, structural verification and conservative constant optimization (cross-block propagation for immutable temporaries, CFG dominance, return-value presence contracts, constant-branch simplification and unreachable-block pruning; untyped prototype with no executable backend).
-- [ ] Typed IR and instruction-level type verification.
+- [x] Initial control-flow IR, AST lowering, structural verification and conservative constant optimization (dominance, return contracts, cross-block constant propagation and unreachable-block pruning).
+- [ ] Fully typed IR with type information for every value and instruction.
+- [ ] Complete instruction, call-signature, return-type and control-flow type verification (current checks cover directly known constant operands only).
 - [ ] LLVM backend and optimization pipeline.
 - [ ] Native executable and library output.
-- [ ] Cross-platform target support.
-- [ ] Debug information and profiler integration.
-- [ ] Reproducible performance benchmarks.
+- [ ] Cross-platform targets, debug information and reproducible benchmarks.
 
 ## Milestone 4 — Standard library and packages
 
@@ -55,12 +54,10 @@ This roadmap distinguishes implemented work from design goals. A feature is not 
 ## Milestone 6 — Visual programming
 
 - [x] Initial versioned graph document format and JSON schema.
-- [ ] Complete typed data and execution pins (the editor prototype has basic pin-type matching).
+- [ ] Complete typed data and execution pins.
 - [x] Initial event, branch, loop, call, return, variable, literal and arithmetic nodes in the browser prototype.
-- [ ] Full graph validation and diagnostics (basic document checks exist in the editor).
-- [ ] Graph-to-AST lowering.
-- [ ] Text-to-graph support for representable constructs.
-- [x] First browser-based visual editor prototype with node creation, dragging, connections, inspection and JSON save/load.
+- [ ] Full graph validation, graph-to-AST lowering and text-to-graph support.
+- [x] Browser editor prototype with node creation, dragging, connections, inspection and JSON save/load.
 - [ ] Production editor, compiler integration and graph debugging.
 
 ## Milestone 7 — Production readiness
@@ -74,4 +71,4 @@ This roadmap distinguishes implemented work from design goals. A feature is not 
 
 ## Current truth
 
-The project is in early front-end, type-system, control-flow IR and visual-editor development. The IR has no execution backend. Native code generation, complete language semantics, ownership checking, Python interoperability and production tooling remain unfinished.
+Raphoc remains in early front-end, type-system, control-flow IR and visual-editor development. The IR has limited constant-derived operand validation but is not fully typed and has no execution backend. Native code generation, complete language semantics, ownership checking, Python interoperability and production tooling remain unfinished.

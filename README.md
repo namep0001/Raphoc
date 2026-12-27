@@ -59,7 +59,7 @@ Persian mode has its own vocabulary and standard-library surface. It does not re
 ## Repository map
 
 - `compiler/` — compiler implementation.
-- `spec/` — normative language design.
+- `spec/` — normative language design, including the initial [intermediate representation](spec/intermediate-representation.md).
 - `docs/` — guides, tutorials, compiler usage, package design and reference material.
 - `examples/` — example programs.
 - `visual/` — visual graph format, editor prototype and localized node labels.

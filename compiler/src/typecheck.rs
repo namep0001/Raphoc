@@ -90,7 +90,8 @@ fn validate_inheritance(classes: &HashMap<String, ClassInfo>) -> Result<(), Type
     Ok(())
 }
 
-struct TypeError {
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TypeError {
     pub message: String,
 }
 
@@ -276,7 +277,7 @@ fn infer(expression: &Expr, context: &mut Context<'_>) -> Result<Type, TypeError
         Expr::Member { object, name } => {
             let object_type = infer(object, context)?;
             if let Type::Named(class_name) = object_type {
-                if let Some(info) = context.classes.get(&class_name) {
+                if context.classes.contains_key(&class_name) {
                     return lookup_field(context.classes, &class_name, name, &mut HashSet::new())
                         .ok_or_else(|| type_error(format!("ویژگی «{name}» در ردهٔ «{class_name}» تعریف نشده است")));
                 }

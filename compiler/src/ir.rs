@@ -64,6 +64,12 @@ pub struct LowerError {
     pub message: String,
 }
 
+enum PreparedTarget {
+    Name(String),
+    Field { object: ValueId, name: String },
+    Index { target: ValueId, index: ValueId },
+}
+
 struct FunctionLowerer {
     blocks: Vec<BasicBlock>,
     current: Option<BlockId>,
@@ -198,39 +204,64 @@ impl FunctionLowerer {
         result
     }
 
+    fn prepare_target(&mut self, target: &Expr) -> PreparedTarget {
+        match target {
+            Expr::Name(name) => PreparedTarget::Name(name.clone()),
+            Expr::Member { object, name } => PreparedTarget::Field {
+                object: self.lower_expression(object),
+                name: name.clone(),
+            },
+            Expr::Index { target, index } => PreparedTarget::Index {
+                target: self.lower_expression(target),
+                index: self.lower_expression(index),
+            },
+            Expr::Group(inner) => self.prepare_target(inner),
+            _ => PreparedTarget::Name(String::new()),
+        }
+    }
+
+    fn load_prepared_target(&mut self, target: &PreparedTarget) -> ValueId {
+        let result = self.new_value();
+        match target {
+            PreparedTarget::Name(name) => self.emit(Instruction::Load { result, name: name.clone() }),
+            PreparedTarget::Field { object, name } => self.emit(Instruction::GetField {
+                result, object: *object, name: name.clone(),
+            }),
+            PreparedTarget::Index { target, index } => self.emit(Instruction::GetIndex {
+                result, target: *target, index: *index,
+            }),
+        }
+        result
+    }
+
+    fn store_prepared_target(&mut self, target: PreparedTarget, value: ValueId) {
+        match target {
+            PreparedTarget::Name(name) => self.emit(Instruction::Store { name, value }),
+            PreparedTarget::Field { object, name } => self.emit(Instruction::SetField { object, name, value }),
+            PreparedTarget::Index { target, index } => self.emit(Instruction::SetIndex { target, index, value }),
+        }
+    }
+
     fn lower_assignment(&mut self, left: &Expr, operator: &str, right: &Expr) -> ValueId {
-        let value = self.lower_expression(right);
-        if operator != "=" {
-            let previous = self.lower_expression(left);
+        // Evaluate the destination once, before the right-hand side, as required by
+        // the source language's left-to-right expression evaluation rule.
+        let target = self.prepare_target(left);
+        let previous = if operator == "=" { None } else { Some(self.load_prepared_target(&target)) };
+        let right = self.lower_expression(right);
+        let value = if let Some(previous) = previous {
             let result = self.new_value();
             self.emit(Instruction::Binary {
                 result,
                 operator: operator.trim_end_matches('=').to_string(),
                 left: previous,
-                right: value,
+                right,
             });
-            self.store_target(left, result);
-            return result;
-        }
-        self.store_target(left, value);
+            result
+        } else {
+            right
+        };
+        self.store_prepared_target(target, value);
         value
-    }
-
-    fn store_target(&mut self, target: &Expr, value: ValueId) {
-        match target {
-            Expr::Name(name) => self.emit(Instruction::Store { name: name.clone(), value }),
-            Expr::Member { object, name } => {
-                let object = self.lower_expression(object);
-                self.emit(Instruction::SetField { object, name: name.clone(), value });
-            }
-            Expr::Index { target, index } => {
-                let target = self.lower_expression(target);
-                let index = self.lower_expression(index);
-                self.emit(Instruction::SetIndex { target, index, value });
-            }
-            Expr::Group(inner) => self.store_target(inner, value),
-            _ => {}
-        }
     }
 
     fn lower_statement(&mut self, statement: &Statement) {

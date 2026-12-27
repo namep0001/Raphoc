@@ -73,4 +73,4 @@ This roadmap distinguishes implemented work from design goals. A feature is not 
 
 ## Current truth
 
-The project is in early front-end, type-system and visual-editor development. Native code generation, complete language semantics, ownership checking, Python interoperability and production tooling remain unfinished.
+The project is in early front-end, type-system, control-flow IR and visual-editor development. The IR has no execution backend. Native code generation, complete language semantics, ownership checking, Python interoperability and production tooling remain unfinished.

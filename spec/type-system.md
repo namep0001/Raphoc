@@ -2,7 +2,7 @@
 
 ## Status
 
-This document describes the current compiler foundation and the rules that future milestones must preserve. The implementation is an early static checker, not a complete sound type system. In particular, generic types, overload resolution, immutable bindings, nullable analysis, ownership and borrow checking are not implemented.
+This document describes the current compiler foundation and the rules that future milestones must preserve. The implementation is an early static checker, not a complete sound type system. In particular, generic types, immutable bindings, nullable analysis, ownership and borrow checking are not implemented. Overload resolution is implemented for functions, methods and constructors.
 
 ## Type categories
 
@@ -34,7 +34,7 @@ Array literals infer an element type from their values. Incompatible element typ
 
 The current checker validates numeric arithmetic, numeric comparisons, boolean logical operations, string concatenation, equality, assignment operators, unary operators and boolean conditions for `if`, `while` and `for`.
 
-Class inheritance resolves inherited fields and methods, including members accessed through `this`. Derived class values are assignable to base-class variables, parameters and return types; the reverse conversion is rejected. Unknown base classes and inheritance cycles are rejected when the base is expected to be local. An unresolved base in a file with imports is provisionally accepted because external symbol metadata is not available yet. Constructors are not inherited. Known function and method calls are checked for argument count and argument types. Constructor calls are checked when constructor metadata is available. In source files without imports, unresolved local identifiers and calls are rejected, and missing fields on known local types are rejected. When a file contains imports, unresolved names and calls remain provisionally permissive because imported symbol metadata is not implemented yet; they produce an unknown type. This compatibility bridge must be replaced by real import and namespace resolution before a stable release.
+Class inheritance resolves inherited fields and methods, including members accessed through `this`. Derived class values are assignable to base-class variables, parameters and return types; the reverse conversion is rejected. Unknown base classes and inheritance cycles are rejected when the base is expected to be local. An unresolved base in a file with imports is provisionally accepted because external symbol metadata is not available yet. Constructors are not inherited. Overloaded functions, methods and constructors are resolved using argument count and conversion cost. Exact type matches rank ahead of widening conversions; ambiguous best matches and calls with no compatible candidate are rejected. Inherited method candidates participate in lookup. Known function and method calls are checked for argument count and argument types. Constructor calls are checked when constructor metadata is available. In source files without imports, unresolved local identifiers and calls are rejected, and missing fields on known local types are rejected. When a file contains imports, unresolved names and calls remain provisionally permissive because imported symbol metadata is not implemented yet; they produce an unknown type. This compatibility bridge must be replaced by real import and namespace resolution before a stable release.
 
 ## Declared type validation
 
@@ -54,7 +54,7 @@ Void functions may omit a return statement. A return with a value must be compat
 
 1. Complete lexical name and type resolution, including imports and namespaces.
 2. Reject unresolved identifiers, calls and members instead of silently assigning unknown types.
-3. Add overload resolution, generic types and constraints.
+3. Add generic types and constraints; extend overload resolution with named and optional arguments.
 4. Add immutable bindings and strengthen flow-sensitive analysis.
 5. Define nullability and pattern matching rules.
 6. Implement ownership, borrowing and lifetime analysis as specified in the memory model.

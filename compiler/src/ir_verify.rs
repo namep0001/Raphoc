@@ -120,6 +120,76 @@ fn dominators(
     result
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum KnownType { Number, String, Character, Boolean, Null }
+
+fn known_constant_types(function: &IrFunction) -> HashMap<ValueId, KnownType> {
+    let mut types = HashMap::new();
+    for block in &function.blocks {
+        for instruction in &block.instructions {
+            if let Instruction::Constant { result, value } = instruction {
+                let ty = match value {
+                    crate::ir::Constant::Number(_) => KnownType::Number,
+                    crate::ir::Constant::String(_) => KnownType::String,
+                    crate::ir::Constant::Character(_) => KnownType::Character,
+                    crate::ir::Constant::Boolean(_) => KnownType::Boolean,
+                    crate::ir::Constant::Null => KnownType::Null,
+                };
+                types.insert(*result, ty);
+            }
+        }
+    }
+    types
+}
+
+fn verify_known_operand_types(
+    function: &IrFunction,
+    types: &HashMap<ValueId, KnownType>,
+) -> Result<(), IrVerificationError> {
+    let fail = |message: String| IrVerificationError { function: function.name.clone(), message };
+    for block in &function.blocks {
+        for instruction in &block.instructions {
+            match instruction {
+                Instruction::Unary { operator, operand, .. } => {
+                    if let Some(ty) = types.get(operand) {
+                        let valid = match operator.as_str() {
+                            "!" => *ty == KnownType::Boolean,
+                            "+" | "-" => *ty == KnownType::Number,
+                            _ => true,
+                        };
+                        if !valid {
+                            return Err(fail(format!("unary operator '{operator}' cannot be applied to {ty:?} constant in block {}", block.id)));
+                        }
+                    }
+                }
+                Instruction::Binary { operator, left, right, .. } => {
+                    if let (Some(left_type), Some(right_type)) = (types.get(left), types.get(right)) {
+                        let valid = match operator.as_str() {
+                            "+" | "-" | "*" | "/" | "%" | "<" | ">" | "<=" | ">=" =>
+                                *left_type == KnownType::Number && *right_type == KnownType::Number,
+                            "&&" | "||" => *left_type == KnownType::Boolean && *right_type == KnownType::Boolean,
+                            "==" | "!=" => left_type == right_type || *left_type == KnownType::Null || *right_type == KnownType::Null,
+                            _ => true,
+                        };
+                        if !valid {
+                            return Err(fail(format!("binary operator '{operator}' has incompatible known constant operands {left_type:?} and {right_type:?} in block {}", block.id)));
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+        if let Some(Terminator::Branch { condition, .. }) = &block.terminator {
+            if let Some(ty) = types.get(condition) {
+                if *ty != KnownType::Boolean {
+                    return Err(fail(format!("branch condition in block {} has known type {ty:?}; expected Boolean", block.id)));
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 fn verify_function(function: &IrFunction) -> Result<(), IrVerificationError> {
     let fail = |message: String| IrVerificationError {
         function: function.name.clone(),
@@ -168,7 +238,7 @@ fn verify_function(function: &IrFunction) -> Result<(), IrVerificationError> {
         }
     }
 
-    // Values are function-scoped. A definition must occur earlier in its block,
+    let constant_types = known_constant_types(function);\n    verify_known_operand_types(function, &constant_types)?;\n\n    // Values are function-scoped. A definition must occur earlier in its block,
     // or in a block that dominates every reachable use.
     let mut definitions = HashMap::<ValueId, (BlockId, usize)>::new();
     for block in &function.blocks {
@@ -281,6 +351,40 @@ mod tests {
     }
 
     #[test]
+    #[test]
+    fn rejects_non_boolean_constant_branch_condition() {
+        let module = function(vec![
+            block(0, vec![Instruction::Constant { result: 0, value: Constant::Number("1".into()) }],
+                Terminator::Branch { condition: 0, then_block: 1, else_block: 1 }),
+            block(1, vec![], Terminator::Return(None)),
+        ]);
+        assert!(verify(&module).unwrap_err().message.contains("expected Boolean"));
+    }
+
+    #[test]
+    fn rejects_known_non_numeric_arithmetic_operands() {
+        let module = function(vec![block(0, vec![
+            Instruction::Constant { result: 0, value: Constant::String("hello".into()) },
+            Instruction::Constant { result: 1, value: Constant::Number("2".into()) },
+            Instruction::Binary { result: 2, operator: "+".into(), left: 0, right: 1 },
+        ], Terminator::Return(None))]);
+        assert!(verify(&module).unwrap_err().message.contains("incompatible known constant operands"));
+    }
+
+    #[test]
+    fn accepts_boolean_branch_and_numeric_arithmetic() {
+        let module = function(vec![
+            block(0, vec![
+                Instruction::Constant { result: 0, value: Constant::Number("2".into()) },
+                Instruction::Constant { result: 1, value: Constant::Number("3".into()) },
+                Instruction::Binary { result: 2, operator: "+".into(), left: 0, right: 1 },
+                Instruction::Constant { result: 3, value: Constant::Boolean(true) },
+            ], Terminator::Branch { condition: 3, then_block: 1, else_block: 1 }),
+            block(1, vec![], Terminator::Return(None)),
+        ]);
+        assert!(verify(&module).is_ok());
+    }
+
     fn rejects_missing_entry_block() {
         let module = function(vec![block(1, vec![], Terminator::Return(None))]);
         assert!(verify(&module).unwrap_err().message.contains("entry block"));

@@ -80,6 +80,59 @@ fn fold_binary(operator: &str, left: &Constant, right: &Constant) -> Option<Cons
     }
 }
 
+fn successors(terminator: &Terminator) -> Vec<usize> {
+    match terminator {
+        Terminator::Jump(target) => vec![*target],
+        Terminator::Branch { then_block, else_block, .. } => vec![*then_block, *else_block],
+        Terminator::Return(_) | Terminator::Unreachable => vec![],
+    }
+}
+
+/// Removes blocks made unreachable by constant-branch simplification and
+/// renumbers the remaining CFG while preserving its original block order.
+fn remove_unreachable_blocks(function: &mut crate::ir::IrFunction) {
+    let blocks_by_id: HashMap<usize, &crate::ir::BasicBlock> =
+        function.blocks.iter().map(|block| (block.id, block)).collect();
+    let mut reachable = std::collections::HashSet::new();
+    let mut pending = vec![function.entry];
+
+    while let Some(block_id) = pending.pop() {
+        if !reachable.insert(block_id) {
+            continue;
+        }
+        if let Some(block) = blocks_by_id.get(&block_id) {
+            if let Some(terminator) = &block.terminator {
+                pending.extend(successors(terminator));
+            }
+        }
+    }
+
+    let mut remap = HashMap::new();
+    let mut next_id = 0usize;
+    for block in &function.blocks {
+        if reachable.contains(&block.id) {
+            remap.insert(block.id, next_id);
+            next_id += 1;
+        }
+    }
+
+    function.blocks.retain(|block| reachable.contains(&block.id));
+    for block in &mut function.blocks {
+        block.id = remap[&block.id];
+        if let Some(terminator) = &mut block.terminator {
+            match terminator {
+                Terminator::Jump(target) => *target = remap[target],
+                Terminator::Branch { then_block, else_block, .. } => {
+                    *then_block = remap[then_block];
+                    *else_block = remap[else_block];
+                }
+                Terminator::Return(_) | Terminator::Unreachable => {}
+            }
+        }
+    }
+    function.entry = remap[&function.entry];
+}
+
 /// Performs conservative, block-local constant folding and constant branch
 /// simplification. It does not change control-flow edges beyond replacing a
 /// branch with a jump when its condition is a known boolean constant.
@@ -116,6 +169,7 @@ pub fn optimize(module: &mut IrModule) {
                 }
             }
         }
+        remove_unreachable_blocks(function);
     }
 }
 
@@ -142,6 +196,30 @@ mod tests {
     fn folds_boolean_conditions_and_branches() {
         let module = optimized("عدد پاسخ() { اگر (۱ < ۲) { بازگردان ۷؛ } وگرنه { بازگردان ۹؛ } }");
         assert!(module.functions[0].blocks.iter().any(|b| matches!(b.terminator, Some(Terminator::Jump(1)))));
+    }
+
+    #[test]
+    fn removes_blocks_after_constant_branch_simplification() {
+        let module = optimized("عدد پاسخ() { اگر (درست) { بازگردان ۷؛ } وگرنه { بازگردان ۹؛ } }");
+        let function = &module.functions[0];
+        assert_eq!(function.blocks.len(), 2);
+        assert_eq!(function.entry, 0);
+        assert!(function.blocks.iter().all(|block| {
+            match block.terminator.as_ref().unwrap() {
+                Terminator::Jump(target) => *target < function.blocks.len(),
+                Terminator::Branch { then_block, else_block, .. } =>
+                    *then_block < function.blocks.len() && *else_block < function.blocks.len(),
+                _ => true,
+            }
+        }));
+    }
+
+    #[test]
+    fn preserves_all_reachable_loop_blocks() {
+        let module = optimized("عدد شمار() { عدد مقدار = ۰؛ تاوقتی (مقدار < ۳) { مقدار += ۱؛ } بازگردان مقدار؛ }");
+        let function = &module.functions[0];
+        assert!(function.blocks.len() >= 4);
+        assert!(function.blocks.iter().any(|block| matches!(block.terminator, Some(Terminator::Branch { .. }))));
     }
 
     #[test]

@@ -148,6 +148,14 @@ fn type_error(message: impl Into<String>) -> TypeError {
     TypeError { message: message.into() }
 }
 
+fn is_assignable(expression: &Expr) -> bool {
+    match expression {
+        Expr::Name(_) | Expr::Member { .. } | Expr::Index { .. } => true,
+        Expr::Group(inner) => is_assignable(inner),
+        _ => false,
+    }
+}
+
 fn infer(expression: &Expr, context: &mut Context<'_>) -> Result<Type, TypeError> {
     match expression {
         Expr::Name(name) => Ok(context.lookup(name)),
@@ -181,6 +189,9 @@ fn infer(expression: &Expr, context: &mut Context<'_>) -> Result<Type, TypeError
             let right_type = infer(right, context)?;
             match operator.as_str() {
                 "=" | "+=" | "-=" | "*=" | "/=" => {
+                    if !is_assignable(left) {
+                        return Err(type_error("سمت چپ انتساب باید یک متغیر، ویژگی یا خانهٔ آرایه باشد"));
+                    }
                     if !compatible(&left_type, &right_type) {
                         return Err(type_error(format!("نمی‌توان مقدار {:?} را به {:?} نسبت داد", right_type, left_type)));
                     }
@@ -576,6 +587,20 @@ mod tests {
     #[test]
     fn accepts_user_defined_types_in_declarations() {
         let source = "رده بازیکن {} رده برنامه { بازیکن هدف؛ تهی آغاز() { بازیکن مقدار = نو بازیکن()؛ } }";
+        assert!(compile_check(source).is_ok());
+    }
+
+    #[test]
+    fn rejects_assignment_to_non_storage_expressions() {
+        let literal = "رده برنامه { تهی آغاز() { ۱ = ۲؛ } }";
+        let call = "رده برنامه { تهی آغاز() { چاپ(۱) = ۲؛ } }";
+        assert!(compile_check(literal).is_err());
+        assert!(compile_check(call).is_err());
+    }
+
+    #[test]
+    fn accepts_assignment_to_variables_fields_and_array_elements() {
+        let source = "رده بازیکن { عدد جان؛ تهی آغاز() { جان = ۱۰۰؛ خودکار داده‌ها = [۱، ۲]؛ داده‌ها[۰] = ۳؛ این.جان = ۹۰؛ } }";
         assert!(compile_check(source).is_ok());
     }
 

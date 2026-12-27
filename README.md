@@ -18,7 +18,7 @@ Raphoc is an ambitious general-purpose language project designed around three eq
 
 The long-term compiler direction is native code generation, explicit and predictable memory management, and optional runtime services. Python interoperability is planned as an integration layer so existing Python packages can be used where practical.
 
-> **Project status: early development.** This repository currently contains the language direction, initial compiler foundation and design documentation. It is not yet a production compiler. Native code generation, complete type checking, memory safety and Python interoperability remain roadmap work. A first browser-based visual editor prototype exists, but it cannot execute graphs or generate Raphoc code yet.
+> **Project status: early development.** This repository currently contains the language direction, compiler front end, initial static checks, overload resolution, and a control-flow IR prototype. It is not yet a production compiler. The IR cannot execute programs; native code generation, complete type checking, memory safety and Python interoperability remain roadmap work. A first browser-based visual editor prototype exists, but it cannot execute graphs or generate Raphoc code yet.
 
 ## A first look
 

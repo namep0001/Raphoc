@@ -2,7 +2,11 @@
 
 ## Current status
 
-The Rust compiler crate now contains an early Unicode-aware bilingual lexer and a parser for a deliberately small language subset: imports, classes, structs, interfaces, top-level functions, fields, auto-properties, constructors, methods, parameters, blocks, return statements, conditionals, while/for loops, loop controls, local variables, array literals, indexing, object creation and basic expressions. It also runs early semantic checks for duplicate declarations, duplicate parameters, basic return rules and loop-control placement. It now performs an initial static type pass for primitive expressions, assignments, conditions, arrays and known class members. It includes overload resolution for functions, methods and constructors, plus an initial control-flow IR lowering pass. The IR is not LLVM IR and is not executable. The compiler does **not** yet provide complete type inference, generic checking, ownership analysis, a native backend or executable output.
+The Rust compiler crate contains an early Unicode-aware bilingual lexer and parser for a deliberately limited language subset. It supports imports, classes, structs, interfaces, top-level functions, fields, auto-properties, constructors, methods, parameters, blocks, local variables, return statements, conditionals, while/for loops, loop controls, arrays, indexing, object creation and basic expressions.
+
+The compiler performs structural semantic checks, primitive and class-aware type checks, definite-assignment checks, inheritance-aware member lookup, and overload resolution for functions, methods and constructors.
+
+An initial control-flow intermediate representation (IR) lowers functions, methods and constructors into numbered basic blocks with explicit branches and jumps. The IR is not LLVM IR, is not typed SSA, and cannot execute code. There is no native backend or executable output yet.
 
 ## Requirements
 
@@ -13,28 +17,44 @@ The Rust compiler crate now contains an early Unicode-aware bilingual lexer and 
 
 From the repository root:
 
-```sh
+\`\`\`sh
 cargo build --workspace
-```
+\`\`\`
 
 ## Run
 
 Normalize Persian keywords into their internal English spellings:
 
-```sh
+\`\`\`sh
 cargo run -p raphoc-compiler -- normalize examples/hello-fa.raphoc
-```
+\`\`\`
 
-Print the token stream with source positions:\n\n```sh\ncargo run -p raphoc-compiler -- tokens examples/hello-fa.raphoc\n```\n\nPrint the parsed syntax tree:\n\n```sh\ncargo run -p raphoc-compiler -- parse examples/hello-fa.raphoc\n```\n\nValidate lexical structure, delimiters and the implemented grammar subset:
+Print the token stream with source positions:
 
-```sh
+\`\`\`sh
+cargo run -p raphoc-compiler -- tokens examples/hello-fa.raphoc
+\`\`\`
+
+Print the parsed syntax tree:
+
+\`\`\`sh
+cargo run -p raphoc-compiler -- parse examples/hello-fa.raphoc
+\`\`\`
+
+Validate lexical structure, delimiters, semantic rules and the implemented type-system subset:
+
+\`\`\`sh
 cargo run -p raphoc-compiler -- check examples/hello-fa.raphoc
-```
+\`\`\`
 
-Print the validated intermediate representation:
+Print the validated control-flow IR:
 
-```sh
+\`\`\`sh
 cargo run -p raphoc-compiler -- ir examples/hello-fa.raphoc
-```
+\`\`\`
 
-The normalizer is a development aid, not a production compiler. The lexer recognizes English and Persian keywords as the same token kinds, preserves original source spellings, skips comments, handles quoted literals and accepts Persian, Arabic-Indic and ASCII digits. The parser builds an initial syntax tree and the semantic pass checks a limited set of structural and primitive type rules. Grammar coverage is incomplete; successful validation does not imply full type correctness or executable output.
+The Persian alias is \`میانی\`.
+
+## Build limitations
+
+Successful validation means that the source fits the implemented subset. It does not imply full language conformance, memory safety, native performance or executable output. See the [IR specification](../../spec/intermediate-representation.md) for the current lowering model and its limitations.

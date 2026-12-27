@@ -87,7 +87,16 @@ fn dominators(
     loop {
         let mut changed = false;
         for block in reachable.iter().copied().filter(|block| *block != entry) {
-            let incoming = predecessors.get(&block).cloned().unwrap_or_default();
+            // Unreachable predecessors cannot participate in the dominator
+            // relation of a reachable block. Ignore them before intersecting
+            // predecessor dominator sets.
+            let incoming: Vec<BlockId> = predecessors
+                .get(&block)
+                .into_iter()
+                .flatten()
+                .copied()
+                .filter(|predecessor| reachable.contains(predecessor))
+                .collect();
             let mut next = if let Some(first) = incoming.first() {
                 result.get(first).cloned().unwrap_or_default()
             } else {
@@ -286,6 +295,21 @@ mod tests {
             ], Terminator::Return(None)),
         ]);
         assert!(verify(&module).unwrap_err().message.contains("does not dominate"));
+    }
+
+    #[test]
+    fn ignores_unreachable_predecessors_when_computing_dominators() {
+        let module = function(vec![
+            block(0, vec![
+                Instruction::Constant { result: 0, value: Constant::Number("7".into()) },
+            ], Terminator::Jump(1)),
+            block(1, vec![
+                Instruction::Store { name: "result".into(), value: 0 },
+            ], Terminator::Return(None)),
+            // This block is structurally valid but cannot be reached from entry.
+            block(2, vec![], Terminator::Jump(1)),
+        ]);
+        assert!(verify(&module).is_ok());
     }
 
     #[test]

@@ -1,0 +1,17 @@
+public int[] Copy(int[] values)
+{
+    return values;
+}
+
+public class Program
+{
+    void Start()
+    {
+        int[] numbers = [1, 2, 3];
+        int first = numbers[0];
+        numbers[1] = 5;
+        int[][] matrix = [[1, 2], [3, 4]];
+        int[] empty = [];
+        int[] copied = Copy(numbers);
+    }
+}

@@ -79,7 +79,7 @@ fn validate_statement(statement: &Statement, is_void: bool, loop_depth: usize) -
 pub fn validate(program: &Program) -> Result<(), SemanticError> {
     let mut imports = HashSet::new();
     let mut classes = HashSet::new();
-    let mut functions = HashSet::new();
+    let mut functions: std::collections::HashMap<&str, HashSet<Vec<&str>>> = std::collections::HashMap::new();
     for item in &program.items {
         match item {
             Item::Import(path) => {
@@ -94,6 +94,9 @@ pub fn validate(program: &Program) -> Result<(), SemanticError> {
                     return Err(SemanticError { message: format!("ردهٔ «{name}» دوبار تعریف شده است") });
                 }
                 let mut member_names = HashSet::new();
+                let mut method_names = HashSet::new();
+                let mut method_signatures = HashSet::new();
+                let mut constructor_signatures = HashSet::new();
                 for member in members {
                     match member {
                         Member::Field { name, ty, .. } => {
@@ -106,8 +109,15 @@ pub fn validate(program: &Program) -> Result<(), SemanticError> {
                             if function.return_type == "var" || function.parameters.iter().any(|p| p.ty == "var") {
                                 return Err(SemanticError { message: "گونهٔ خودکار در ورودی یا نتیجهٔ روش مجاز نیست".into() });
                             }
-                            if !member_names.insert(function.name.as_str()) {
-                                return Err(SemanticError { message: format!("نام روش «{}» در رده تکرار شده است", function.name) });
+                            if !method_names.contains(function.name.as_str()) {
+                                if !member_names.insert(function.name.as_str()) {
+                                    return Err(SemanticError { message: format!("نام روش «{}» با عضو دیگری تداخل دارد", function.name) });
+                                }
+                                method_names.insert(function.name.as_str());
+                            }
+                            let signature = (function.name.as_str(), function.parameters.iter().map(|p| p.ty.as_str()).collect::<Vec<_>>());
+                            if !method_signatures.insert(signature) {
+                                return Err(SemanticError { message: format!("سربار روش «{}» با همین گونه‌های ورودی تکراری است", function.name) });
                             }
                             validate_function(function)?;
                         }
@@ -118,6 +128,10 @@ pub fn validate(program: &Program) -> Result<(), SemanticError> {
                             }
                         }
                         Member::Constructor { parameters, body } => {
+                            let signature = parameters.iter().map(|p| p.ty.as_str()).collect::<Vec<_>>();
+                            if !constructor_signatures.insert(signature) {
+                                return Err(SemanticError { message: "سازنده‌ای با همین گونه‌های ورودی تکراری است".into() });
+                            }
                             if parameters.iter().any(|p| p.ty == "var") {
                                 return Err(SemanticError { message: "گونهٔ خودکار در ورودی سازنده مجاز نیست".into() });
                             }
@@ -136,8 +150,9 @@ pub fn validate(program: &Program) -> Result<(), SemanticError> {
                 if function.return_type == "var" || function.parameters.iter().any(|p| p.ty == "var") {
                     return Err(SemanticError { message: "گونهٔ خودکار در تابع سراسری مجاز نیست".into() });
                 }
-                if !functions.insert(function.name.as_str()) {
-                    return Err(SemanticError { message: format!("تابع «{}» دوبار تعریف شده است", function.name) });
+                let signature = function.parameters.iter().map(|p| p.ty.as_str()).collect::<Vec<_>>();
+                if !functions.entry(function.name.as_str()).or_default().insert(signature) {
+                    return Err(SemanticError { message: format!("سربار تابع «{}» با همین گونه‌های ورودی تکراری است", function.name) });
                 }
                 validate_function(function)?;
             }
@@ -154,6 +169,21 @@ mod tests {
     #[test]
     fn rejects_duplicate_class_members() {
         let source = "رده بازیکن { عدد جان; عدد جان; }";
+        let program = Parser::new(lex(source).unwrap()).parse_program().unwrap();
+        assert!(validate(&program).is_err());
+    }
+
+
+    #[test]
+    fn accepts_overloaded_functions_and_methods() {
+        let source = "عدد گزینش(عدد مقدار) { بازگردان مقدار؛ } رشته گزینش(رشته مقدار) { بازگردان مقدار؛ } رده ابزار { عدد تبدیل(عدد مقدار) { بازگردان مقدار؛ } رشته تبدیل(رشته مقدار) { بازگردان مقدار؛ } ابزار(عدد مقدار) {} ابزار(رشته مقدار) {} }";
+        let program = Parser::new(lex(source).unwrap()).parse_program().unwrap();
+        assert!(validate(&program).is_ok());
+    }
+
+    #[test]
+    fn rejects_duplicate_overload_signatures() {
+        let source = "عدد گزینش(عدد مقدار) { بازگردان مقدار؛ } عدد گزینش(عدد دیگر) { بازگردان دیگر؛ }";
         let program = Parser::new(lex(source).unwrap()).parse_program().unwrap();
         assert!(validate(&program).is_err());
     }

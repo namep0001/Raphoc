@@ -1070,6 +1070,12 @@ mod tests {
     }
 
     #[test]
+    fn rejects_ambiguous_overloads_for_empty_array_literals() {
+        let source = "همگانی تهی پردازش(عدد[] داده‌ها) {} همگانی تهی پردازش(رشته[] داده‌ها) {} رده برنامه { تهی آغاز() { پردازش([])؛ } }";
+        assert!(compile_check(source).is_err());
+    }
+
+    #[test]
     fn accepts_empty_array_arguments_when_parameter_type_is_known() {
         let source = "همگانی تهی پردازش(عدد[] داده‌ها) {} رده برنامه { تهی آغاز() { پردازش([])؛ } }";
         assert!(compile_check(source).is_ok());

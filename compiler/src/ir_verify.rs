@@ -243,12 +243,23 @@ fn verify_known_operand_types(
                 Instruction::Binary { operator, left, right, .. } => {
                     let left_type = types.get(left);
                     let right_type = types.get(right);
-                    let numeric_operator = matches!(operator.as_str(), "+" | "-" | "*" | "/" | "%" | "<" | ">" | "<=" | ">=");
+                    let numeric_operator = matches!(operator.as_str(), "-" | "*" | "/" | "%" | "<" | ">" | "<=" | ">=");
                     let logical_operator = matches!(operator.as_str(), "&&" | "||");
 
                     // Validate each known operand independently. A dynamic operand
                     // must not hide an invalid literal on the other side.
-                    if numeric_operator {
+                    if operator == "+" {
+                        for (side, ty) in [("left", left_type), ("right", right_type)] {
+                            if ty.is_some_and(|ty| !is_numeric_type(*ty) && **ty != KnownType::String) {
+                                return Err(fail(format!("binary operator '+' requires numeric or String {side} operand, found {ty:?} in block {}", block.id)));
+                            }
+                        }
+                        if let (Some(left), Some(right)) = (left_type, right_type) {
+                            if (*left == KnownType::String) != (*right == KnownType::String) {
+                                return Err(fail(format!("binary operator '+' has incompatible known operands {left:?} and {right:?} in block {}", block.id)));
+                            }
+                        }
+                    } else if numeric_operator {
                         for (side, ty) in [("left", left_type), ("right", right_type)] {
                             if ty.is_some_and(|ty| !is_numeric_type(*ty)) {
                                 return Err(fail(format!("binary operator '{operator}' requires a numeric {side} operand, found {ty:?} in block {}", block.id)));
@@ -700,6 +711,26 @@ mod tests {
             Instruction::MakeArray { result: 2, elements: vec![0, 1] },
         ], Terminator::Return(None))]);
         assert!(verify(&module).is_ok());
+    }
+
+    #[test]
+    fn accepts_known_string_concatenation() {
+        let module = function(vec![block(0, vec![
+            Instruction::Constant { result: 0, value: Constant::String("hello".into()) },
+            Instruction::Constant { result: 1, value: Constant::String(" world".into()) },
+            Instruction::Binary { result: 2, operator: "+".into(), left: 0, right: 1 },
+        ], Terminator::Return(None))]);
+        assert!(verify(&module).is_ok());
+    }
+
+    #[test]
+    fn rejects_mixed_known_string_and_numeric_addition() {
+        let module = function(vec![block(0, vec![
+            Instruction::Constant { result: 0, value: Constant::String("hello".into()) },
+            Instruction::Constant { result: 1, value: Constant::Number("2".into()) },
+            Instruction::Binary { result: 2, operator: "+".into(), left: 0, right: 1 },
+        ], Terminator::Return(None))]);
+        assert!(verify(&module).unwrap_err().message.contains("incompatible known operands"));
     }
 
     #[test]

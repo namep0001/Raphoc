@@ -217,7 +217,7 @@ fn constant_matches_return_type(value: &crate::ir::Constant, return_type: &str) 
             _ => Some(false),
         },
         "float" | "اعشاری" => match value {
-            Constant::Number(_) => Some(true),
+            Constant::Number(number) => Some(!number.to_ascii_lowercase().ends_with('d')),
             _ => Some(false),
         },
         "double" | "دوریز" => match value {

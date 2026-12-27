@@ -242,6 +242,16 @@ fn verify_function(function: &IrFunction) -> Result<(), IrVerificationError> {
         message,
     };
 
+    if function.name.is_empty() {
+        return Err(fail("function has an empty name".into()));
+    }
+    if function.return_type.is_empty() {
+        return Err(fail("function has an empty return type".into()));
+    }
+    if function.parameters.iter().any(|parameter| parameter.is_empty()) {
+        return Err(fail("function has an empty parameter name".into()));
+    }
+
     let mut blocks = HashMap::<BlockId, &BasicBlock>::new();
     for block in &function.blocks {
         if blocks.insert(block.id, block).is_some() {
@@ -393,6 +403,21 @@ mod tests {
         let mut module = function(vec![block(0, vec![], Terminator::Return(None))]);
         module.functions[0].return_type = "int".into();
         assert!(verify(&module).unwrap_err().message.contains("non-void function returns without a value"));
+    }
+
+    #[test]
+    fn rejects_empty_ir_function_metadata() {
+        let mut module = function(vec![block(0, vec![], Terminator::Return(None))]);
+        module.functions[0].name.clear();
+        assert!(verify(&module).unwrap_err().message.contains("empty name"));
+
+        module.functions[0].name = "test".into();
+        module.functions[0].return_type.clear();
+        assert!(verify(&module).unwrap_err().message.contains("empty return type"));
+
+        module.functions[0].return_type = "void".into();
+        module.functions[0].parameters = vec![String::new()];
+        assert!(verify(&module).unwrap_err().message.contains("empty parameter name"));
     }
 
     #[test]

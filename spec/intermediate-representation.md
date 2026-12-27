@@ -55,4 +55,4 @@ The Persian alias is:
 cargo run -p raphoc-compiler -- میانی examples/hello-fa.raphoc
 \`\`\`
 
-The command runs lexical, parsing, semantic, and current type checks before lowering the syntax tree.
+The command runs lexical, parsing, semantic, and current type checks before lowering the syntax tree, then verifies the generated IR before printing it.

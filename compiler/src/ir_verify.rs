@@ -163,16 +163,30 @@ fn verify_known_operand_types(
                     }
                 }
                 Instruction::Binary { operator, left, right, .. } => {
-                    if let (Some(left_type), Some(right_type)) = (types.get(left), types.get(right)) {
-                        let valid = match operator.as_str() {
-                            "+" | "-" | "*" | "/" | "%" | "<" | ">" | "<=" | ">=" =>
-                                *left_type == KnownType::Number && *right_type == KnownType::Number,
-                            "&&" | "||" => *left_type == KnownType::Boolean && *right_type == KnownType::Boolean,
-                            "==" | "!=" => left_type == right_type || *left_type == KnownType::Null || *right_type == KnownType::Null,
-                            _ => true,
-                        };
-                        if !valid {
-                            return Err(fail(format!("binary operator '{operator}' has incompatible known constant operands {left_type:?} and {right_type:?} in block {}", block.id)));
+                    let left_type = types.get(left);
+                    let right_type = types.get(right);
+                    let numeric_operator = matches!(operator.as_str(), "+" | "-" | "*" | "/" | "%" | "<" | ">" | "<=" | ">=");
+                    let logical_operator = matches!(operator.as_str(), "&&" | "||");
+
+                    // Validate each known operand independently. A dynamic operand
+                    // must not hide an invalid literal on the other side.
+                    if numeric_operator {
+                        for (side, ty) in [("left", left_type), ("right", right_type)] {
+                            if ty.is_some_and(|ty| *ty != KnownType::Number) {
+                                return Err(fail(format!("binary operator '{operator}' requires a numeric {side} operand, found {ty:?} in block {}", block.id)));
+                            }
+                        }
+                    } else if logical_operator {
+                        for (side, ty) in [("left", left_type), ("right", right_type)] {
+                            if ty.is_some_and(|ty| *ty != KnownType::Boolean) {
+                                return Err(fail(format!("binary operator '{operator}' requires a Boolean {side} operand, found {ty:?} in block {}", block.id)));
+                            }
+                        }
+                    } else if matches!(operator.as_str(), "==" | "!=") {
+                        if let (Some(left_type), Some(right_type)) = (left_type, right_type) {
+                            if left_type != right_type && *left_type != KnownType::Null && *right_type != KnownType::Null {
+                                return Err(fail(format!("binary operator '{operator}' has incompatible known constant operands {left_type:?} and {right_type:?} in block {}", block.id)));
+                            }
                         }
                     }
                 }
@@ -372,6 +386,34 @@ mod tests {
             Instruction::Binary { result: 2, operator: "+".into(), left: 0, right: 1 },
         ], Terminator::Return(None))]);
         assert!(verify(&module).unwrap_err().message.contains("incompatible known constant operands"));
+    }
+
+    #[test]
+    fn rejects_known_invalid_operand_when_other_operand_is_dynamic() {
+        let module = function(vec![block(0, vec![
+            Instruction::Load { result: 0, name: "dynamic".into() },
+            Instruction::Constant { result: 1, value: Constant::String("wrong".into()) },
+            Instruction::Binary { result: 2, operator: "*".into(), left: 0, right: 1 },
+        ], Terminator::Return(None))]);
+        assert!(verify(&module).unwrap_err().message.contains("numeric right operand"));
+    }
+
+    #[test]
+    fn rejects_known_non_boolean_logical_operand_when_other_is_dynamic() {
+        let module = function(vec![block(0, vec![
+            Instruction::Constant { result: 0, value: Constant::Boolean(true) },
+            Instruction::Load { result: 1, name: "dynamic".into() },
+            Instruction::Binary { result: 2, operator: "&&".into(), left: 0, right: 1 },
+        ], Terminator::Return(None))]);
+        // The dynamic operand remains unknown here, but the known Boolean is valid.
+        assert!(verify(&module).is_ok());
+
+        let invalid = function(vec![block(0, vec![
+            Instruction::Constant { result: 0, value: Constant::Number("1".into()) },
+            Instruction::Load { result: 1, name: "dynamic".into() },
+            Instruction::Binary { result: 2, operator: "&&".into(), left: 0, right: 1 },
+        ], Terminator::Return(None))]);
+        assert!(verify(&invalid).unwrap_err().message.contains("Boolean left operand"));
     }
 
     #[test]

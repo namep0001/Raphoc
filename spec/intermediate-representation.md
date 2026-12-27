@@ -24,7 +24,7 @@ The lowering pass creates basic blocks for `if/else`, `while`, and counted `for`
 
 ## Verification
 
-Before printing IR, the compiler verifies unique block IDs, a valid entry block, existing branch targets, terminators, unique temporary definitions, valid value references, same-block definition order, and cross-block dominance. It also checks return-value presence and unique parameter names. Instruction-shape validation rejects unsupported unary/binary operators and empty local, field, object-type, or direct-callee names.
+Before printing IR, the compiler verifies unique block IDs, a valid entry block, existing branch targets, terminators, unique temporary definitions, valid value references, same-block definition order, and cross-block dominance. It also checks return-value presence and unique parameter names. Function metadata validation rejects empty function names, return types, and parameter names. Instruction-shape validation rejects unsupported unary/binary operators and empty local, field, object-type, or direct-callee names.
 
 A limited operand-type check is now applied when types are directly knowable from constant instructions:
 - Branch conditions must be Boolean constants.

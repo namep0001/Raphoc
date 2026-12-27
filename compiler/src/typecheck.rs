@@ -656,7 +656,7 @@ pub fn check(program: &Program) -> Result<(), TypeError> {
                 context.allow_unresolved_external = allow_unresolved_external;
                 for parameter in &function.parameters { context.declare(&parameter.name, type_from_name(&parameter.ty)); }
                 check_statements(&function.body, &mut context)?;
-                check_definite_assignment(function)?;
+                check_definite_assignment(&function.parameters, &function.body)?;
             }
             Item::Import(_) => {}
         }

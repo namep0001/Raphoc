@@ -28,7 +28,7 @@ Before printing IR, the compiler verifies unique block IDs, a valid entry block,
 
 A conservative operand-type check is now applied to constants and local loads whose every store has a known, compatible type:
 - Branch conditions must be Boolean constants.
-- Each directly known operand of arithmetic and ordered comparisons is independently required to be numeric, even when the other operand is dynamic.
+- Directly known operands of subtraction, multiplication, division, modulo, and ordered comparisons must be numeric. Addition accepts known numeric operands or two known strings, preserving the front-end's string-concatenation rule; a known string/numeric mismatch is rejected.
 - Each directly known operand of logical operators is independently required to be Boolean, even when the other operand is dynamic.
 - Unary logical negation requires a Boolean constant; unary numeric signs require numeric constants.
 - Equality checks reject known incompatible constant categories, while allowing null comparisons.

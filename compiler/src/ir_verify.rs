@@ -351,7 +351,6 @@ mod tests {
     }
 
     #[test]
-    #[test]
     fn rejects_non_boolean_constant_branch_condition() {
         let module = function(vec![
             block(0, vec![Instruction::Constant { result: 0, value: Constant::Number("1".into()) }],

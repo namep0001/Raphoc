@@ -7,7 +7,7 @@ This document records the grammar currently accepted by the parser prototype. It
 - Identifiers: Unicode alphabetic start, followed by Unicode alphanumeric characters, underscore or zero-width non-joiner.
 - Integer and decimal literals: ASCII, Persian or Arabic-Indic digits, optional exponent and common numeric suffixes.
 - Strings: double-quoted, with backslash escapes; interpolated strings begin with `$\"`.
-- Character literals: single-quoted, with backslash escapes.
+- Character literals: single-quoted, containing exactly one Unicode scalar value or one backslash-escaped unit.
 - Comments: `// line` and `/* block */`.
 - Operators: arithmetic, comparison, logical, assignment and member-access punctuation supported by the lexer. Persian source may use «؛» for statement termination and «،» for argument separation.
 

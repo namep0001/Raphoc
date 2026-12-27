@@ -145,6 +145,9 @@ impl<'a> Context<'a> {
 }
 
 fn type_from_name(name: &str) -> Type {
+    if let Some(element) = name.strip_suffix("[]") {
+        return Type::Array(Box::new(type_from_name(element)));
+    }
     match name {
         "int" | "عدد" => Type::Int,
         "float" | "اعشاری" => Type::Float,
@@ -159,6 +162,9 @@ fn type_from_name(name: &str) -> Type {
 }
 
 fn validate_declared_type(name: &str, classes: &HashMap<String, ClassInfo>, allow_void: bool) -> Result<(), TypeError> {
+    if let Some(element) = name.strip_suffix("[]") {
+        return validate_declared_type(element, classes, false);
+    }
     let builtin = matches!(name, "int" | "عدد" | "float" | "اعشاری" | "double" | "دوریز" |
         "string" | "رشته" | "char" | "نویسه" | "bool" | "درست‌نما");
     if name == "void" || name == "تهی" {

@@ -196,11 +196,16 @@ fn known_value_types(
                 Instruction::Store { name, value } => stores.entry(name.clone()).or_default().push(*value),
                 Instruction::Load { result, name } => loads.push((*result, name.clone())),
                 Instruction::Call { result, callee, receiver: None, .. } => {
-                    let return_type = if matches!(callee.as_str(), "Print" | "print" | "println" | "چاپ") {
+                    let return_type = if let Some(candidates) = signatures.get(callee) {
+                        if candidates.len() == 1 {
+                            known_type_from_name(&candidates[0].1)
+                        } else {
+                            None
+                        }
+                    } else if matches!(callee.as_str(), "Print" | "print" | "println" | "چاپ") {
                         Some(KnownType::Void)
                     } else {
-                        signatures.get(callee).filter(|candidates| candidates.len() == 1)
-                            .and_then(|candidates| known_type_from_name(&candidates[0].1))
+                        None
                     };
                     if let Some(ty) = return_type { types.insert(*result, ty); }
                 }
@@ -540,15 +545,18 @@ fn verify_direct_call_arities(
     for block in &function.blocks {
         for instruction in &block.instructions {
             if let Instruction::Call { callee, receiver: None, arguments, .. } = instruction {
-                if matches!(callee.as_str(), "Print" | "print" | "println" | "چاپ") { continue; }
-                if let Some(candidates) = signatures.get(callee).filter(|candidates| candidates.len() == 1) {
-                    let expected = candidates[0].0;
-                    if arguments.len() != expected {
-                        return Err(fail(format!(
-                            "direct call to '{callee}' has {} arguments; expected {expected} in block {}",
-                            arguments.len(), block.id
-                        )));
+                if let Some(candidates) = signatures.get(callee) {
+                    if candidates.len() == 1 {
+                        let expected = candidates[0].0;
+                        if arguments.len() != expected {
+                            return Err(fail(format!(
+                                "direct call to '{callee}' has {} arguments; expected {expected} in block {}",
+                                arguments.len(), block.id
+                            )));
+                        }
                     }
+                } else if matches!(callee.as_str(), "Print" | "print" | "println" | "چاپ") {
+                    continue;
                 }
             }
         }

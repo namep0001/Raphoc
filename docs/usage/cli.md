@@ -20,6 +20,20 @@ Print the syntax tree:
 cargo run -p raphoc-compiler -- parse examples/hello-fa.raphoc
 ```
 
+Print the validated control-flow intermediate representation:
+
+```sh
+cargo run -p raphoc-compiler -- ir examples/hello-fa.raphoc
+```
+
+Persian alias:
+
+```sh
+cargo run -p raphoc-compiler -- میانی examples/hello-fa.raphoc
+```
+
+The IR is an internal prototype; it is not executable code and has no backend yet.
+
 Validate lexical structure, delimiters, the implemented grammar subset, structural semantic rules and initial static type checks:
 
 ```sh
@@ -40,6 +54,7 @@ Persian source projects may use fully Persian command names:
 raphoc واژه‌ها examples/hello-fa.raphoc
 raphoc درخت examples/hello-fa.raphoc
 raphoc بررسی examples/hello-fa.raphoc
+raphoc میانی examples/hello-fa.raphoc
 raphoc همسان‌سازی examples/hello-fa.raphoc
 ```
 
@@ -52,7 +67,8 @@ The aliases run the same compiler stages as their English counterparts.
 | `normalize` | Development-only Persian keyword normalization |
 | `tokens` | Print tokens and source positions |
 | `parse` | Print the initial syntax tree |
-| `check` | Run lexer, parser, delimiter and limited semantic checks |
+| `check` | Run lexer, parser, delimiter, semantic and initial type checks |
+| `ir` | Validate a source file and print its control-flow IR |
 
 ## Not available yet
 

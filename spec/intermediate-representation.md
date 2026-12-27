@@ -35,7 +35,7 @@ The lowering pass creates basic blocks for \`if/else\`, \`while\`, and counted \
 
 ## Current limitations
 
-- The IR is not typed or in SSA form.
+- The IR is not typed or in SSA form. The verifier therefore cannot yet validate operand types, call signatures, or instruction-specific type constraints.
 - It does not yet model lexical scopes, destructors, ownership, exceptions, async suspension, or debug locations.
 - Class field declarations and property accessors are not emitted as data layout or accessor functions.
 - Overload resolution has been added to static checking, but call targets in this initial IR retain source-level names and are not yet bound to unique function symbols.

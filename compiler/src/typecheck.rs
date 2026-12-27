@@ -1226,6 +1226,12 @@ mod tests {
     }
 
     #[test]
+    fn scopes_unbraced_for_body_variables() {
+        let source = "رده برنامه { تهی آغاز() { برای (عدد شمار = ۰؛ شمار < ۱؛ شمار += ۱) عدد محلی = ۱؛ چاپ(محلی)؛ } }";
+        assert!(compile_check(source).is_err());
+    }
+
+    #[test]
     fn permits_separate_unbraced_branch_local_variables() {
         let source = "رده برنامه { تهی آغاز() { اگر (درست) عدد محلی = ۱؛ وگرنه عدد محلی = ۲؛ } }";
         assert!(compile_check(source).is_ok());

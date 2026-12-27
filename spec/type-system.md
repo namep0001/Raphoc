@@ -36,6 +36,12 @@ The current checker validates numeric arithmetic, numeric comparisons, boolean l
 
 Known function and method calls are checked for argument count and argument types. Constructor calls are checked when constructor metadata is available. Unresolved calls and some member accesses still produce an unknown type; this permissive behavior is temporary and must be replaced by complete name resolution before a stable release.
 
+## Declared type validation
+
+The checker verifies that explicit local, field, property, parameter and return types refer to a built-in type or a type declared in the same compilation unit. The `void` / `تهی` type is accepted only as a function or method return type. Unknown named types and `void` value declarations are rejected.
+
+Imported type resolution is not implemented yet. Consequently, external types must not be assumed available merely because an import statement exists.
+
 ## Return analysis
 
 A non-void top-level function must guarantee a return value. The current control-flow analysis recognizes direct returns, blocks containing a guaranteed-return statement, and if/else statements whose two branches both guarantee a return. It does not yet prove loop termination or analyze every control-flow construct.

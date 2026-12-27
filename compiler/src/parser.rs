@@ -140,7 +140,7 @@ impl Parser {
                 return Ok(self.advance().unwrap().lexeme);
             }
             if let TokenKind::Keyword(name) = token.kind {
-                if matches!(name, "void" | "int" | "float" | "double" | "string" | "char" | "bool" | "var") {
+                if matches!(name, "void" | "void" | "int" | "float" | "double" | "string" | "char" | "bool" | "var") {
                     self.advance();
                     return Ok(name.to_string());
                 }
@@ -337,7 +337,7 @@ impl Parser {
     fn parse_for_initializer(&mut self) -> Result<Statement, ParseError> {
         let type_ahead = self.peek().is_some_and(|t| {
             t.kind == TokenKind::Identifier ||
-            matches!(t.kind, TokenKind::Keyword("int" | "float" | "double" | "string" | "bool" | "var"))
+            matches!(t.kind, TokenKind::Keyword("void" | "int" | "float" | "double" | "string" | "char" | "bool" | "var"))
         }) && self.peek_n(1).is_some_and(|t| t.kind == TokenKind::Identifier);
         if type_ahead {
             let ty = self.parse_type()?;

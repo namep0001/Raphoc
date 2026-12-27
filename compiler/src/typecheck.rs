@@ -26,7 +26,7 @@ struct MethodInfo {
 struct ClassInfo {
     base: Option<String>,
     fields: HashMap<String, Type>,
-    methods: HashMap<String, MethodInfo>,
+    methods: HashMap<String, Vec<MethodInfo>>,
 }
 
 fn lookup_field(
@@ -47,12 +47,14 @@ fn lookup_method(
     class_name: &str,
     name: &str,
     visited: &mut HashSet<String>,
-) -> Option<MethodInfo> {
+) -> Option<Vec<MethodInfo>> {
     if !visited.insert(class_name.to_string()) { return None; }
     let info = classes.get(class_name)?;
-    info.methods.get(name).cloned().or_else(|| {
-        info.base.as_deref().and_then(|base| lookup_method(classes, base, name, visited))
-    })
+    let mut methods = info.methods.get(name).cloned().unwrap_or_default();
+    if let Some(base) = info.base.as_deref() {
+        if let Some(inherited) = lookup_method(classes, base, name, visited) { methods.extend(inherited); }
+    }
+    if methods.is_empty() { None } else { Some(methods) }
 }
 
 fn validate_inheritance(classes: &HashMap<String, ClassInfo>, allow_external: bool) -> Result<(), TypeError> {
@@ -96,7 +98,7 @@ pub struct TypeError {
 struct Context<'a> {
     class_name: &'a str,
     classes: &'a HashMap<String, ClassInfo>,
-    functions: &'a HashMap<String, MethodInfo>,
+    functions: &'a HashMap<String, Vec<MethodInfo>>,
     scopes: Vec<HashMap<String, Type>>,
     expected_return: Type,
     allow_unresolved_external: bool,
@@ -252,8 +254,8 @@ fn infer(expression: &Expr, context: &mut Context<'_>) -> Result<Type, TypeError
         Expr::New { ty, arguments } => {
             let info = context.classes.get(ty)
                 .ok_or_else(|| type_error(format!("رده یا ساختار «{ty}» شناخته‌شده نیست")))?;
-            if let Some(constructor) = info.methods.get(ty).cloned() {
-                check_arguments(&constructor.parameters, arguments, context)?;
+            if let Some(constructors) = info.methods.get(ty).cloned() {
+                resolve_overload(&constructors, arguments, context)?;
             } else if !arguments.is_empty() {
                 return Err(type_error(format!("سازندهٔ «{ty}» ورودی نمی‌پذیرد")));
             }
@@ -316,9 +318,8 @@ fn infer(expression: &Expr, context: &mut Context<'_>) -> Result<Type, TypeError
                 }
                 _ => None,
             };
-            if let Some(method) = method {
-                check_arguments(&method.parameters, arguments, context)?;
-                Ok(method.return_type)
+            if let Some(methods) = method {
+                Ok(resolve_overload(&methods, arguments, context)?.return_type)
             } else if matches!(callee.as_ref(), Expr::Name(name) if matches!(name.as_str(), "Print" | "print" | "println" | "چاپ")) {
                 for argument in arguments { let _ = infer(argument, context)?; }
                 Ok(Type::Void)
@@ -363,17 +364,34 @@ fn infer(expression: &Expr, context: &mut Context<'_>) -> Result<Type, TypeError
     }
 }
 
-fn check_arguments(parameters: &[Type], arguments: &[Expr], context: &mut Context<'_>) -> Result<(), TypeError> {
-    if parameters.len() != arguments.len() {
-        return Err(type_error(format!("شمار ورودی‌ها درست نیست؛ {} ورودی لازم است", parameters.len())));
-    }
-    for (expected, argument) in parameters.iter().zip(arguments) {
-        let actual = infer(argument, context)?;
-        if !compatible_with_classes(expected, &actual, context.classes) {
-            return Err(type_error(format!("گونهٔ ورودی {:?} با گونهٔ لازم {:?} سازگار نیست", actual, expected)));
+fn resolve_overload(candidates: &[MethodInfo], arguments: &[Expr], context: &mut Context<'_>) -> Result<MethodInfo, TypeError> {
+    let mut actual_types = Vec::with_capacity(arguments.len());
+    for argument in arguments { actual_types.push(infer(argument, context)?); }
+    let mut matches: Vec<(u32, MethodInfo)> = Vec::new();
+    for candidate in candidates {
+        if candidate.parameters.len() != actual_types.len() { continue; }
+        let mut score = 0u32;
+        let mut valid = true;
+        for (expected, actual) in candidate.parameters.iter().zip(&actual_types) {
+            if expected == actual { continue; }
+            if *actual == Type::Unknown || *expected == Type::Unknown { score += 4; }
+            else if compatible(expected, actual) { score += 1; }
+            else if compatible_with_classes(expected, actual, context.classes) { score += 2; }
+            else { valid = false; break; }
         }
+        if valid { matches.push((score, candidate.clone())); }
     }
-    Ok(())
+    if matches.is_empty() {
+        if !candidates.iter().any(|candidate| candidate.parameters.len() == arguments.len()) {
+            return Err(type_error(format!("هیچ سرباری با {} ورودی پیدا نشد", arguments.len())));
+        }
+        return Err(type_error("گونهٔ ورودی‌ها با هیچ سربار تابع یا روش سازگار نیست"));
+    }
+    matches.sort_by_key(|(score, _)| *score);
+    if matches.len() > 1 && matches[0].0 == matches[1].0 {
+        return Err(type_error("فراخوانی مبهم است؛ بیش از یک سربار با امتیاز یکسان سازگار است"));
+    }
+    Ok(matches.remove(0).1)
 }
 
 fn guarantees_return(statement: &Statement) -> bool {
@@ -626,11 +644,12 @@ fn signature(function: &Function) -> MethodInfo {
 }
 
 pub fn check(program: &Program) -> Result<(), TypeError> {
-    let functions: HashMap<String, MethodInfo> = program.items.iter().filter_map(|item| {
+    let mut functions: HashMap<String, Vec<MethodInfo>> = HashMap::new();
+    for item in &program.items {
         if let Item::Function(function) = item {
-            Some((function.name.clone(), signature(function)))
-        } else { None }
-    }).collect();
+            functions.entry(function.name.clone()).or_default().push(signature(function));
+        }
+    }
     let allow_unresolved_external = program.items.iter().any(|item| matches!(item, Item::Import(_)));
     let mut classes = HashMap::new();
     for item in &program.items {
@@ -644,9 +663,9 @@ pub fn check(program: &Program) -> Result<(), TypeError> {
                         Member::Field { name, ty, .. } | Member::Property { name, ty, .. } => {
                             info.fields.insert(name.clone(), type_from_name(ty));
                         }
-                        Member::Method(function) => { info.methods.insert(function.name.clone(), signature(function)); }
+                        Member::Method(function) => { info.methods.entry(function.name.clone()).or_default().push(signature(function)); }
                         Member::Constructor { parameters, .. } => {
-                            info.methods.insert(name.clone(), MethodInfo {
+                            info.methods.entry(name.clone()).or_default().push(MethodInfo {
                                 return_type: Type::Void,
                                 parameters: parameters.iter().map(|p| type_from_name(&p.ty)).collect(),
                             });

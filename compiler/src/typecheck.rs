@@ -1111,6 +1111,12 @@ mod tests {
     }
 
     #[test]
+    fn resolves_array_overloads_from_typed_arguments() {
+        let source = "همگانی عدد گزینش(عدد[] مقدار) { بازگردان ۱؛ } همگانی عدد گزینش(رشته[] مقدار) { بازگردان ۲؛ } رده برنامه { تهی آغاز() { عدد[] داده‌ها = [۱، ۲]؛ عدد پاسخ = گزینش(داده‌ها)؛ } }";
+        assert!(compile_check(source).is_ok());
+    }
+
+    #[test]
     fn rejects_ambiguous_overloads_for_empty_array_literals() {
         let source = "همگانی تهی پردازش(عدد[] داده‌ها) {} همگانی تهی پردازش(رشته[] داده‌ها) {} رده برنامه { تهی آغاز() { پردازش([])؛ } }";
         assert!(compile_check(source).is_err());

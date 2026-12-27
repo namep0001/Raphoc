@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101827">
+  <title>رافوک دیداری</title>
+  <link rel="icon" href="../../assets/brand/raphoc-mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <img src="../../assets/brand/raphoc-mark.svg" alt="" width="34" height="34">
+      <div><strong>Raphoc</strong><small id="editor-subtitle">برنامه‌نویسی دیداری</small></div>
+    </div>
+    <div class="document-name"><span id="document-label">پرونده</span><input id="graph-name" value="برنامه تازه" aria-label="نام برنامه"></div>
+    <div class="toolbar">
+      <button id="new-graph" class="tool-button">تازه</button>
+      <button id="open-graph" class="tool-button">گشودن</button>
+      <button id="save-graph" class="tool-button primary">ذخیره</button>
+      <select id="locale-select" aria-label="زبان ویرایشگر">
+        <option value="fa" selected>فارسی</option>
+        <option value="en">English</option>
+      </select>
+    </div>
+    <input id="file-input" type="file" accept=".raphocgraph,.json,application/json" hidden>
+  </header>
+
+  <div class="workspace">
+    <aside class="sidebar palette">
+      <div class="panel-heading"><span id="palette-title">افزودن گره</span><span class="muted" id="node-count">۰ گره</span></div>
+      <div class="palette-group">
+        <div class="group-label" id="group-flow">جریان برنامه</div>
+        <button class="palette-button" data-kind="event"><span class="kind-icon event-icon">↳</span><span id="add-event">رویداد آغاز</span><span>＋</span></button>
+        <button class="palette-button" data-kind="branch"><span class="kind-icon branch-icon">◇</span><span id="add-branch">شرط</span><span>＋</span></button>
+        <button class="palette-button" data-kind="loop"><span class="kind-icon loop-icon">↻</span><span id="add-loop">حلقه</span><span>＋</span></button>
+      </div>
+      <div class="palette-group">
+        <div class="group-label" id="group-data">داده و محاسبه</div>
+        <button class="palette-button" data-kind="variable.get"><span class="kind-icon variable-icon">x</span><span id="add-variable">خواندن متغیر</span><span>＋</span></button>
+        <button class="palette-button" data-kind="operator"><span class="kind-icon operator-icon">×</span><span id="add-operator">عملگر ریاضی</span><span>＋</span></button>
+        <button class="palette-button" data-kind="literal"><span class="kind-icon literal-icon">#</span><span id="add-literal">مقدار ثابت</span><span>＋</span></button>
+      </div>
+      <div class="palette-group">
+        <div class="group-label" id="group-actions">کنش‌ها</div>
+        <button class="palette-button" data-kind="call"><span class="kind-icon call-icon">ƒ</span><span id="add-call">فراخوانی تابع</span><span>＋</span></button>
+        <button class="palette-button" data-kind="return"><span class="kind-icon return-icon">↗</span><span id="add-return">بازگرداندن</span><span>＋</span></button>
+      </div>
+      <div class="palette-help" id="palette-help">برای پیوند دادن گره‌ها، خروجی را برگزینید و سپس ورودی سازگار را بزنید.</div>
+    </aside>
+
+    <main class="canvas-wrap">
+      <div class="canvas-toolbar">
+        <span id="canvas-hint">گره‌ها را بکشید و به هم پیوند دهید</span>
+        <div class="canvas-actions">
+          <button id="zoom-out" title="کوچک‌نمایی">−</button>
+          <button id="zoom-reset" title="اندازهٔ اصلی">۱۰۰٪</button>
+          <button id="zoom-in" title="بزرگ‌نمایی">＋</button>
+          <button id="delete-node" title="پاک‌کردن گره برگزیده">⌫</button>
+        </div>
+      </div>
+      <div id="canvas" class="canvas" aria-label="بوم برنامه‌نویسی دیداری">
+        <svg id="connections" class="connections"></svg>
+        <div id="nodes-layer" class="nodes-layer"></div>
+        <div id="empty-state" class="empty-state">
+          <div class="empty-symbol">⌘</div>
+          <strong id="empty-title">برنامه‌ات را بساز</strong>
+          <p id="empty-description">برای افزودن نخستین گره، یکی از گزینه‌های سمت راست را برگزین.</p>
+        </div>
+      </div>
+      <footer class="statusbar"><span id="status-message">آماده</span><span id="connection-status">بدون پیوند</span></footer>
+    </main>
+
+    <aside class="sidebar inspector">
+      <div class="panel-heading"><span id="inspector-title">ویژگی‌های گره</span><span class="muted" id="selected-kind">—</span></div>
+      <div id="inspector-empty" class="inspector-empty">
+        <div class="inspector-symbol">◇</div>
+        <strong id="inspector-empty-title">گرهی برگزیده نشده</strong>
+        <p id="inspector-empty-description">برای دیدن و ویرایش ویژگی‌ها، یک گره را برگزین.</p>
+      </div>
+      <div id="inspector-content" hidden>
+        <label class="field-label" for="node-symbol" id="symbol-label">نام یا نماد</label>
+        <input id="node-symbol" class="field-input">
+        <label class="field-label" for="node-label" id="label-label">برچسب نمایشی</label>
+        <input id="node-label" class="field-input">
+        <div id="node-extra"></div>
+        <button id="apply-inspector" class="apply-button">اعمال تغییرات</button>
+      </div>
+      <div class="inspector-note" id="inspector-note">گره‌ها و پیوندها در قالب پروندهٔ گراف ذخیره می‌شوند. اجرای برنامه هنوز به مترجم کامل نیاز دارد.</div>
+    </aside>
+  </div>
+  <script src="./app.js" defer></script>
+</body>
+</html>

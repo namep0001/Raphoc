@@ -1,0 +1,364 @@
+mod lexer;
+mod parser;
+mod ir;
+mod ir_verify;
+mod ir_opt;
+mod semantic;
+mod typecheck;
+
+use std::{env, fs, process};
+
+fn keyword(word: &str) -> Option<&'static str> {
+    Some(match word {
+        "استفاده" => "using",
+        "خودکار" => "var",
+        "همگانی" => "public",
+        "نهان" => "private",
+        "وابسته" => "protected",
+        "رده" => "class",
+        "ساختار" => "struct",
+        "پیمان" => "interface",
+        "تهی" => "void",
+        "عدد" => "int",
+        "اعشاری" => "float",
+        "دوریز" => "double",
+        "رشته" => "string",
+        "نویسه" => "char",
+        "درست‌نما" => "bool",
+        "اگر" => "if",
+        "وگرنه" => "else",
+        "تاوقتی" => "while",
+        "برای" => "for",
+        "بازگردان" => "return",
+        "نو" => "new",
+        "این" => "this",
+        "ایستا" => "static",
+        "درست" => "true",
+        "نادرست" => "false",
+        "تهی‌ارجاع" => "null",
+        "بشکن" => "break",
+        "ادامه" => "continue",
+        _ => return None,
+    })
+}
+
+fn is_ident_start(c: char) -> bool {
+    c == '_' || c.is_alphabetic()
+}
+
+fn is_ident_continue(c: char) -> bool {
+    c == '_' || c.is_alphanumeric() || c == '\u{200c}'
+}
+
+// Normalize code identifiers while leaving strings, character literals and comments untouched.
+fn normalize(source: &str) -> String {
+    let chars: Vec<char> = source.chars().collect();
+    let mut out = String::with_capacity(source.len());
+    let mut i = 0;
+    while i < chars.len() {
+        let c = chars[i];
+        if c == '"' || c == '\'' {
+            let quote = c;
+            out.push(c);
+            i += 1;
+            while i < chars.len() {
+                let x = chars[i];
+                out.push(x);
+                i += 1;
+                if x == '\\' && i < chars.len() {
+                    out.push(chars[i]);
+                    i += 1;
+                } else if x == quote {
+                    break;
+                }
+            }
+            continue;
+        }
+        if c == '/' && i + 1 < chars.len() && (chars[i + 1] == '/' || chars[i + 1] == '*') {
+            let block = chars[i + 1] == '*';
+            out.push(c);
+            out.push(chars[i + 1]);
+            i += 2;
+            if block {
+                while i < chars.len() {
+                    let x = chars[i];
+                    out.push(x);
+                    i += 1;
+                    if x == '*' && i < chars.len() && chars[i] == '/' {
+                        out.push('/');
+                        i += 1;
+                        break;
+                    }
+                }
+            } else {
+                while i < chars.len() && chars[i] != '\n' {
+                    out.push(chars[i]);
+                    i += 1;
+                }
+            }
+            continue;
+        }
+        if is_ident_start(c) {
+            let start = i;
+            i += 1;
+            while i < chars.len() && is_ident_continue(chars[i]) {
+                i += 1;
+            }
+            let word: String = chars[start..i].iter().collect();
+            out.push_str(keyword(&word).unwrap_or(&word));
+            continue;
+        }
+        out.push(c);
+        i += 1;
+    }
+    out
+}
+
+fn check_delimiters(source: &str) -> Result<(), String> {
+    let mut stack: Vec<(char, usize)> = Vec::new();
+    let mut chars = source.char_indices().peekable();
+    let mut quote: Option<char> = None;
+    let mut escaped = false;
+    let mut line_comment = false;
+    let mut block_comment = false;
+
+    while let Some((byte, c)) = chars.next() {
+        let next = chars.peek().map(|(_, c)| *c);
+        if line_comment {
+            if c == '\n' { line_comment = false; }
+            continue;
+        }
+        if block_comment {
+            if c == '*' && next == Some('/') {
+                chars.next();
+                block_comment = false;
+            }
+            continue;
+        }
+        if let Some(q) = quote {
+            if escaped { escaped = false; }
+            else if c == '\\' { escaped = true; }
+            else if c == q { quote = None; }
+            continue;
+        }
+        if c == '/' && next == Some('/') {
+            chars.next();
+            line_comment = true;
+            continue;
+        }
+        if c == '/' && next == Some('*') {
+            chars.next();
+            block_comment = true;
+            continue;
+        }
+        if c == '"' || c == '\'' { quote = Some(c); continue; }
+        if c == '(' || c == '{' || c == '[' {
+            stack.push((c, byte));
+        } else if c == ')' || c == '}' || c == ']' {
+            let expected = match c { ')' => '(', '}' => '{', ']' => '[', _ => unreachable!() };
+            match stack.pop() {
+                Some((open, _)) if open == expected => {},
+                Some((open, pos)) => return Err(format!("نشان پایانی در جایگاه {byte} با نشان آغازین «{open}» در جایگاه {pos} سازگار نیست")),
+                None => return Err(format!("نشان پایانی «{c}» در جایگاه {byte} بی‌آغازگر است")),
+            }
+        }
+    }
+    if let Some((open, pos)) = stack.pop() {
+        return Err(format!("نشان آغازین «{open}» در جایگاه {pos} بسته نشده است"));
+    }
+    if quote.is_some() { return Err("رشته یا نویسهٔ متنی بسته نشده است".into()); }
+    if block_comment { return Err("دیدگاه چندخطی بسته نشده است".into()); }
+    Ok(())
+}
+
+fn is_persian_source(source: &str) -> bool {
+    source.chars().any(|c| ('\u{0600}'..='\u{06FF}').contains(&c))
+}
+
+fn token_label(kind: lexer::TokenKind, persian: bool) -> &'static str {
+    match (kind, persian) {
+        (lexer::TokenKind::Identifier, true) => "نام",
+        (lexer::TokenKind::Keyword(_), true) => "واژه‌کلیدی",
+        (lexer::TokenKind::Number, true) => "عدد",
+        (lexer::TokenKind::StringLiteral, true) => "رشته",
+        (lexer::TokenKind::CharacterLiteral, true) => "نویسه",
+        (lexer::TokenKind::Symbol, true) => "نشانه",
+        (lexer::TokenKind::Identifier, false) => "identifier",
+        (lexer::TokenKind::Keyword(_), false) => "keyword",
+        (lexer::TokenKind::Number, false) => "number",
+        (lexer::TokenKind::StringLiteral, false) => "string",
+        (lexer::TokenKind::CharacterLiteral, false) => "character",
+        (lexer::TokenKind::Symbol, false) => "symbol",
+    }
+}
+
+fn usage() {
+    eprintln!("Raphoc compiler foundation / راهنمای مترجم رافوک\n\nEnglish commands:\n  raphoc normalize <source-file>\n  raphoc tokens <source-file>\n  raphoc parse <source-file>\n  raphoc check <source-file>\n  raphoc ir <source-file>\n  raphoc opt <source-file>\n\nفرمان‌های فارسی:\n  raphoc همسان‌سازی <پرونده>\n  raphoc واژه‌ها <پرونده>\n  raphoc درخت <پرونده>\n  raphoc بررسی <پرونده>\n  raphoc میانی <پرونده>\n  raphoc بهینه <پرونده>");
+}
+
+fn main() {
+    let args: Vec<String> = env::args().collect();
+    if args.len() != 3 { usage(); process::exit(2); }
+    let command = &args[1];
+    let source = match fs::read_to_string(&args[2]) {
+        Ok(s) => s,
+        Err(e) => { eprintln!("raphoc: cannot read {}: {e}", args[2]); process::exit(1); }
+    };
+    match command.as_str() {
+        "normalize" | "همسان‌سازی" => print!("{}", normalize(&source)),
+        "tokens" | "واژه‌ها" => match lexer::lex(&source) {
+            Ok(tokens) => {
+                let persian = is_persian_source(&source);
+                for token in tokens {
+                    println!("{}:{}\t{}\t{}", token.line, token.column, token_label(token.kind, persian), token.lexeme);
+                }
+            }
+            Err(error) => {
+                eprintln!("{}:{}:{}: {}", args[2], error.line, error.column, error.message);
+                process::exit(1);
+            }
+        },
+        "parse" | "درخت" => match lexer::lex(&source) {
+            Ok(tokens) => match parser::Parser::new(tokens).parse_program() {
+                Ok(program) => println!("{program:#?}"),
+                Err(error) => {
+                    eprintln!("{}:{}:{}: {}", args[2], error.line, error.column, error.message);
+                    process::exit(1);
+                }
+            },
+            Err(error) => {
+                eprintln!("{}:{}:{}: {}", args[2], error.line, error.column, error.message);
+                process::exit(1);
+            }
+        },
+        "ir" | "میانی" => match lexer::lex(&source).and_then(|tokens| {
+            check_delimiters(&source).map_err(|message| lexer::LexError { message, line: 1, column: 1 })?;
+            let program = parser::Parser::new(tokens).parse_program().map_err(|error| lexer::LexError {
+                message: error.message, line: error.line, column: error.column
+            })?;
+            semantic::validate(&program).map_err(|error| lexer::LexError {
+                message: error.message, line: 1, column: 1
+            })?;
+            typecheck::check(&program).map_err(|error| lexer::LexError {
+                message: error.message, line: 1, column: 1
+            })?;
+            Ok(program)
+        }) {
+            Ok(program) => {
+                let module = ir::lower(&program);
+                if let Err(error) = ir_verify::verify(&module) {
+                    eprintln!("IR verification failed in {}: {}", error.function, error.message);
+                    process::exit(1);
+                }
+                println!("{module:#?}");
+            },
+            Err(e) => { eprintln!("{}:{}:{}: {}", args[2], e.line, e.column, e.message); process::exit(1); }
+        },
+        "opt" | "بهینه" => match lexer::lex(&source).and_then(|tokens| {
+            check_delimiters(&source).map_err(|message| lexer::LexError { message, line: 1, column: 1 })?;
+            let program = parser::Parser::new(tokens).parse_program().map_err(|error| lexer::LexError {
+                message: error.message, line: error.line, column: error.column
+            })?;
+            semantic::validate(&program).map_err(|error| lexer::LexError {
+                message: error.message, line: 1, column: 1
+            })?;
+            typecheck::check(&program).map_err(|error| lexer::LexError {
+                message: error.message, line: 1, column: 1
+            })?;
+            Ok(program)
+        }) {
+            Ok(program) => {
+                let mut module = ir::lower(&program);
+                if let Err(error) = ir_verify::verify(&module) {
+                    eprintln!("IR verification failed in {}: {}", error.function, error.message);
+                    process::exit(1);
+                }
+                ir_opt::optimize(&mut module);
+                if let Err(error) = ir_verify::verify(&module) {
+                    eprintln!("Optimized IR verification failed in {}: {}", error.function, error.message);
+                    process::exit(1);
+                }
+                println!("{module:#?}");
+            },
+            Err(e) => { eprintln!("{}:{}:{}: {}", args[2], e.line, e.column, e.message); process::exit(1); }
+        },
+        "check" | "بررسی" => match lexer::lex(&source).and_then(|tokens| {
+            check_delimiters(&source).map_err(|message| lexer::LexError { message, line: 1, column: 1 })?;
+            let program = parser::Parser::new(tokens).parse_program().map_err(|error| lexer::LexError {
+                message: error.message, line: error.line, column: error.column
+            })?;
+            semantic::validate(&program).map_err(|error| lexer::LexError {
+                message: error.message, line: 1, column: 1
+            })?;
+            typecheck::check(&program).map_err(|error| lexer::LexError {
+                message: error.message, line: 1, column: 1
+            })?;
+            Ok(program)
+        }) {
+            Ok(_) => {
+                if is_persian_source(&source) {
+                    println!("بررسی انجام شد: ساختار برنامه در بخش پیاده‌سازی‌شده درست است.");
+                } else {
+                    println!("{}: syntax is valid for the implemented language subset", args[2]);
+                }
+            },
+            Err(e) => { eprintln!("{}:{}:{}: {}", args[2], e.line, e.column, e.message); process::exit(1); }
+        },
+        _ => { usage(); process::exit(2); }
+    }
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::{check_delimiters, is_persian_source, normalize, token_label};
+
+    #[test]
+    fn detects_persian_source_and_localizes_token_labels() {
+        assert!(is_persian_source("همگانی رده برنامه"));
+        assert!(!is_persian_source("public class Program"));
+        assert_eq!(token_label(crate::lexer::TokenKind::Keyword("class"), true), "واژه‌کلیدی");
+    }
+
+    #[test]
+    fn normalizes_persian_keywords() {
+        let source = "همگانی رده بازیکن { تهی آغاز() { اگر (درست) { بازگردان; } } }";
+        let result = normalize(source);
+        assert!(result.contains("public class بازیکن"));
+        assert!(result.contains("void آغاز()"));
+        assert!(result.contains("if (true)"));
+        assert!(result.contains("return;"));
+    }
+
+    #[test]
+    fn leaves_strings_and_comments_untouched() {
+        let source = r#"چاپ("همگانی رده"); // اگر بازگردان
+/* تهی کلاس */"#;
+        let result = normalize(source);
+        assert!(result.contains(r#"چاپ("همگانی رده")"#));
+        assert!(result.contains("// اگر بازگردان"));
+        assert!(result.contains("/* تهی کلاس */"));
+    }
+
+    #[test]
+    fn recognizes_zero_width_non_joiner_in_identifiers() {
+        let source = "درست‌نما مقدار = درست;";
+        let result = normalize(source);
+        assert_eq!(result, "bool مقدار = true;");
+    }
+
+    #[test]
+    fn accepts_balanced_delimiters_and_ignores_literals() {
+        assert!(check_delimiters(r#"تابع() { چاپ("}"); /* ] */ }"#).is_ok());
+    }
+
+    #[test]
+    fn rejects_mismatched_delimiters() {
+        assert!(check_delimiters("تابع(]").is_err());
+    }
+
+    #[test]
+    fn rejects_unterminated_string() {
+        assert!(check_delimiters(r#"چاپ("درود)"#).is_err());
+    }
+}

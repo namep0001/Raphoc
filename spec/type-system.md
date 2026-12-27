@@ -1,0 +1,62 @@
+# Type system and static analysis
+
+## Status
+
+This document describes the current compiler foundation and the rules that future milestones must preserve. The implementation is an early static checker, not a complete sound type system. In particular, generic types, immutable bindings, nullable analysis, ownership and borrow checking are not implemented. Overload resolution is implemented for functions, methods and constructors.
+
+## Type categories
+
+The current checker recognizes:
+
+- `int` / `عدد`
+- `float` / `اعشاری`
+- `double` / `دوریز`
+- `string` / `رشته`
+- `char` / `نویسه`
+- `bool` / `درست‌نما`
+- `void` / `تهی`
+- named class, struct and interface types
+- arrays of a single element type
+- `null` / `تهی‌ارجاع`
+- the internal unknown type used while resolving incomplete information
+
+The Persian and English spellings resolve to the same internal type representation.
+
+## Inference and conversions
+
+Local variables declared with `var` / `خودکار` infer their type from an initializer. An inferred local without an initializer is rejected.
+
+The initial conversion rules permit widening from integer to floating-point types, and from float to double. Assignment and argument checking use these compatibility rules. Implicit narrowing is rejected.
+
+Array literals infer an element type from their values, recursively for nested arrays. In a context with an explicit array type, empty literals (including nested empty literals) adopt the expected element type, and non-empty literals are checked element by element against that context. An empty array literal cannot initialize an inferred `var` / `خودکار` local because no element type can be inferred; declare the array type explicitly. An empty literal passed to overloaded array parameters remains ambiguous when multiple element types match. Incompatible element types are rejected. Array types can be declared with repeated suffixes such as `int[]` and `بازیکن[][]`; parameters, fields, locals and return types use the same syntax. Indexes must be integers, indexing a known non-array value is rejected, and an indexed assignment must match the array's element type. `void[]` is invalid. Mutable arrays are invariant in their element type: an array of a derived class cannot be used as an array of its base class, because writes through the base-typed reference could violate the original array's element type. Assignments between arrays therefore require identical element types; element-wise widening would require an explicit copying conversion.
+
+## Expressions
+
+The current checker validates numeric arithmetic, numeric comparisons, boolean logical operations, string concatenation, equality, assignment operators, unary operators and boolean conditions for `if`, `while` and `for`.
+
+Class inheritance resolves inherited fields and methods, including members accessed through `this`. Derived class values are assignable to base-class variables, parameters and return types; the reverse conversion is rejected. Unknown base classes and inheritance cycles are rejected when the base is expected to be local. An unresolved base in a file with imports is provisionally accepted because external symbol metadata is not available yet. Constructors are not inherited. Overloaded functions, methods and constructors are resolved using argument count and conversion cost. Exact type matches rank ahead of widening conversions; ambiguous best matches and calls with no compatible candidate are rejected. Inherited method candidates participate in lookup. Known function and method calls are checked for argument count and argument types. Constructor calls are checked when constructor metadata is available. In source files without imports, unresolved local identifiers and calls are rejected, and missing fields on known local types are rejected. When a file contains imports, unresolved names and calls remain provisionally permissive because imported symbol metadata is not implemented yet; they produce an unknown type. This compatibility bridge must be replaced by real import and namespace resolution before a stable release.
+
+## Declared type validation
+
+The checker verifies that explicit local, field, property, parameter and return types refer to a built-in type or a type declared in the same compilation unit. The `void` / `تهی` type is accepted only as a function or method return type. Unknown named types and `void` value declarations are rejected.
+
+Imported type resolution is not implemented yet. Consequently, external types must not be assumed available merely because an import statement exists.
+
+The left side of an assignment must be a variable, field/property access, or array element. Literal values, calls and other computed expressions cannot be assignment targets. Local variables declared without an initializer are tracked by definite-assignment analysis: reading one before assignment is rejected. Declarations inside an unbraced `if`, `while` or `for` body are scoped to that body and do not leak into the surrounding block. Assignment in both branches of an `if` is recognized; assignment inside a loop is not assumed to occur because the loop may execute zero times. Compound assignment reads the previous value and therefore requires prior initialization.
+
+## Return analysis
+
+A non-void top-level function must guarantee a return value. The current control-flow analysis recognizes direct returns, blocks containing a guaranteed-return statement, and if/else statements whose two branches both guarantee a return. It does not yet prove loop termination or analyze every control-flow construct.
+
+Void functions may omit a return statement. A return with a value must be compatible with the declared return type; a return without a value is valid only for void functions.
+
+## Planned soundness milestones
+
+1. Complete lexical name and type resolution, including imports and namespaces.
+2. Reject unresolved identifiers, calls and members instead of silently assigning unknown types.
+3. Add generic types and constraints; extend overload resolution with named and optional arguments.
+4. Add immutable bindings and strengthen flow-sensitive analysis.
+5. Define nullability and pattern matching rules.
+6. Implement ownership, borrowing and lifetime analysis as specified in the memory model.
+7. Add flow-sensitive narrowing and complete control-flow analysis.
+8. Keep English and Persian diagnostics semantically identical while localizing their presentation.

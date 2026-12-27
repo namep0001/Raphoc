@@ -1,0 +1,1329 @@
+use std::collections::{HashMap, HashSet};
+use crate::parser::{Expr, Function, Item, Member, Program, Statement};
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Type {
+    Int,
+    Float,
+    Double,
+    String,
+    Character,
+    Boolean,
+    Void,
+    Null,
+    Named(String),
+    Array(Box<Type>),
+    Unknown,
+}
+
+#[derive(Debug, Clone)]
+struct MethodInfo {
+    return_type: Type,
+    parameters: Vec<Type>,
+}
+
+#[derive(Debug, Clone, Default)]
+struct ClassInfo {
+    base: Option<String>,
+    fields: HashMap<String, Type>,
+    methods: HashMap<String, Vec<MethodInfo>>,
+}
+
+fn lookup_field(
+    classes: &HashMap<String, ClassInfo>,
+    class_name: &str,
+    name: &str,
+    visited: &mut HashSet<String>,
+) -> Option<Type> {
+    if !visited.insert(class_name.to_string()) { return None; }
+    let info = classes.get(class_name)?;
+    info.fields.get(name).cloned().or_else(|| {
+        info.base.as_deref().and_then(|base| lookup_field(classes, base, name, visited))
+    })
+}
+
+fn lookup_method(
+    classes: &HashMap<String, ClassInfo>,
+    class_name: &str,
+    name: &str,
+    visited: &mut HashSet<String>,
+) -> Option<Vec<MethodInfo>> {
+    if !visited.insert(class_name.to_string()) { return None; }
+    let info = classes.get(class_name)?;
+    let mut methods = info.methods.get(name).cloned().unwrap_or_default();
+    if let Some(base) = info.base.as_deref() {
+        if let Some(inherited) = lookup_method(classes, base, name, visited) {
+            for candidate in inherited {
+                if !methods.iter().any(|local| local.parameters == candidate.parameters) {
+                    methods.push(candidate);
+                }
+            }
+        }
+    }
+    if methods.is_empty() { None } else { Some(methods) }
+}
+
+fn validate_inheritance(classes: &HashMap<String, ClassInfo>, allow_external: bool) -> Result<(), TypeError> {
+    for (name, info) in classes {
+        if let Some(base) = &info.base {
+            if !classes.contains_key(base) && !allow_external {
+                return Err(type_error(format!("ردهٔ پایهٔ «{base}» برای «{name}» تعریف نشده است")));
+            }
+        }
+    }
+    fn visit(
+        name: &str,
+        classes: &HashMap<String, ClassInfo>,
+        visiting: &mut HashSet<String>,
+        visited: &mut HashSet<String>,
+    ) -> Result<(), TypeError> {
+        if visited.contains(name) { return Ok(()); }
+        if !visiting.insert(name.to_string()) {
+            return Err(type_error(format!("چرخهٔ ارث‌بری در ردهٔ «{name}» پیدا شد")));
+        }
+        if let Some(base) = classes.get(name).and_then(|info| info.base.as_deref()) {
+            visit(base, classes, visiting, visited)?;
+        }
+        visiting.remove(name);
+        visited.insert(name.to_string());
+        Ok(())
+    }
+    let mut visiting = HashSet::new();
+    let mut visited = HashSet::new();
+    for name in classes.keys() {
+        visit(name, classes, &mut visiting, &mut visited)?;
+    }
+    Ok(())
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TypeError {
+    pub message: String,
+}
+
+struct Context<'a> {
+    class_name: &'a str,
+    classes: &'a HashMap<String, ClassInfo>,
+    functions: &'a HashMap<String, Vec<MethodInfo>>,
+    scopes: Vec<HashMap<String, Type>>,
+    expected_return: Type,
+    allow_unresolved_external: bool,
+}
+
+impl<'a> Context<'a> {
+    fn new(
+        class_name: &'a str,
+        classes: &'a HashMap<String, ClassInfo>,
+        functions: &'a HashMap<String, Vec<MethodInfo>>,
+        expected_return: Type,
+    ) -> Self {
+        Self {
+            class_name,
+            classes,
+            functions,
+            scopes: vec![HashMap::new()],
+            expected_return,
+            allow_unresolved_external: true,
+        }
+    }
+
+    fn push_scope(&mut self) { self.scopes.push(HashMap::new()); }
+    fn pop_scope(&mut self) { self.scopes.pop(); }
+
+    fn declare(&mut self, name: &str, ty: Type) {
+        if let Some(scope) = self.scopes.last_mut() {
+            scope.insert(name.to_string(), ty);
+        }
+    }
+
+    fn lookup(&self, name: &str) -> Type {
+        for scope in self.scopes.iter().rev() {
+            if let Some(ty) = scope.get(name) { return ty.clone(); }
+        }
+        lookup_field(self.classes, self.class_name, name, &mut HashSet::new()).unwrap_or(Type::Unknown)
+    }
+}
+
+fn type_from_name(name: &str) -> Type {
+    if let Some(element) = name.strip_suffix("[]") {
+        return Type::Array(Box::new(type_from_name(element)));
+    }
+    match name {
+        "int" | "عدد" => Type::Int,
+        "float" | "اعشاری" => Type::Float,
+        "double" | "دوریز" => Type::Double,
+        "string" | "رشته" => Type::String,
+        "char" | "نویسه" => Type::Character,
+        "bool" | "درست‌نما" => Type::Boolean,
+        "void" | "تهی" => Type::Void,
+        "var" | "خودکار" => Type::Unknown,
+        other => Type::Named(other.to_string()),
+    }
+}
+
+fn validate_declared_type(name: &str, classes: &HashMap<String, ClassInfo>, allow_void: bool) -> Result<(), TypeError> {
+    if let Some(element) = name.strip_suffix("[]") {
+        return validate_declared_type(element, classes, false);
+    }
+    let builtin = matches!(name, "int" | "عدد" | "float" | "اعشاری" | "double" | "دوریز" |
+        "string" | "رشته" | "char" | "نویسه" | "bool" | "درست‌نما");
+    if name == "void" || name == "تهی" {
+        return if allow_void { Ok(()) } else {
+            Err(type_error("گونهٔ تهی در این جایگاه مجاز نیست"))
+        };
+    }
+    if builtin || classes.contains_key(name) {
+        Ok(())
+    } else {
+        Err(type_error(format!("گونهٔ «{name}» تعریف نشده است")))
+    }
+}
+
+fn numeric(ty: &Type) -> bool {
+    matches!(ty, Type::Int | Type::Float | Type::Double | Type::Unknown)
+}
+
+fn compatible(target: &Type, value: &Type) -> bool {
+    if *target == Type::Unknown || *value == Type::Unknown || target == value { return true; }
+    match (target, value) {
+        (Type::Double, Type::Int | Type::Float) => true,
+        (Type::Float, Type::Int) => true,
+        (Type::Named(_), Type::Null) | (Type::Array(_), Type::Null) | (Type::String, Type::Null) => true,
+        // Arrays are mutable reference-like values. Covariant element conversion
+        // would allow writing a base value through a derived-array reference.
+        (Type::Array(a), Type::Array(b)) => a == b,
+        _ => false,
+    }
+}
+
+
+fn is_subtype(derived: &str, base: &str, classes: &HashMap<String, ClassInfo>) -> bool {
+    let mut current = Some(derived);
+    let mut visited = HashSet::new();
+    while let Some(name) = current {
+        if name == base { return true; }
+        if !visited.insert(name.to_string()) { return false; }
+        current = classes.get(name).and_then(|info| info.base.as_deref());
+    }
+    false
+}
+
+fn compatible_with_classes(target: &Type, value: &Type, classes: &HashMap<String, ClassInfo>) -> bool {
+    if compatible(target, value) { return true; }
+    match (target, value) {
+        (Type::Named(base), Type::Named(derived)) => is_subtype(derived, base, classes),
+        (Type::Array(target_element), Type::Array(value_element)) => target_element == value_element,
+        _ => false,
+    }
+}
+
+fn promoted(left: &Type, right: &Type) -> Type {
+    if left == &Type::Double || right == &Type::Double { Type::Double }
+    else if left == &Type::Float || right == &Type::Float { Type::Float }
+    else if left == &Type::Int && right == &Type::Int { Type::Int }
+    else { Type::Unknown }
+}
+
+fn number_type(value: &str) -> Type {
+    let normalized: String = value.chars().map(|c| match c {
+        '۰'..='۹' => char::from_u32('0' as u32 + (c as u32 - '۰' as u32)).unwrap_or(c),
+        '٠'..='٩' => char::from_u32('0' as u32 + (c as u32 - '٠' as u32)).unwrap_or(c),
+        '٫' => '.',
+        other => other,
+    }).collect();
+    let lower = normalized.to_ascii_lowercase();
+    if lower.ends_with('d') { Type::Double }
+    else if lower.ends_with('f') { Type::Float }
+    else if lower.contains('.') || lower.contains('e') { Type::Float }
+    else { Type::Int }
+}
+
+fn type_error(message: impl Into<String>) -> TypeError {
+    TypeError { message: message.into() }
+}
+
+fn contains_empty_array_literal(expression: &Expr) -> bool {
+    match expression {
+        Expr::Array(values) => values.is_empty() || values.iter().any(contains_empty_array_literal),
+        Expr::Group(inner) => contains_empty_array_literal(inner),
+        _ => false,
+    }
+}
+
+fn is_assignable(expression: &Expr) -> bool {
+    match expression {
+        Expr::Name(_) | Expr::Member { .. } | Expr::Index { .. } => true,
+        Expr::Group(inner) => is_assignable(inner),
+        _ => false,
+    }
+}
+
+fn infer(expression: &Expr, context: &mut Context<'_>) -> Result<Type, TypeError> {
+    match expression {
+        Expr::Name(name) => {
+            let ty = context.lookup(name);
+            if ty == Type::Unknown && !context.allow_unresolved_external {
+                Err(type_error(format!("شناسهٔ «{name}» تعریف نشده است")))
+            } else { Ok(ty) }
+        },
+        Expr::Number(value) => Ok(number_type(value)),
+        Expr::String(_) => Ok(Type::String),
+        Expr::Character(_) => Ok(Type::Character),
+        Expr::Boolean(_) => Ok(Type::Boolean),
+        Expr::Null => Ok(Type::Null),
+        Expr::This => Ok(Type::Named(context.class_name.to_string())),
+        Expr::New { ty, arguments } => {
+            let info = context.classes.get(ty)
+                .ok_or_else(|| type_error(format!("رده یا ساختار «{ty}» شناخته‌شده نیست")))?;
+            if let Some(constructors) = info.methods.get(ty).cloned() {
+                resolve_overload(&constructors, arguments, context)?;
+            } else if !arguments.is_empty() {
+                return Err(type_error(format!("سازندهٔ «{ty}» ورودی نمی‌پذیرد")));
+            }
+            Ok(Type::Named(ty.clone()))
+        }
+        Expr::Unary { operator, operand } => {
+            let operand_type = infer(operand, context)?;
+            match operator.as_str() {
+                "!" if operand_type == Type::Boolean || operand_type == Type::Unknown => Ok(Type::Boolean),
+                "+" | "-" if numeric(&operand_type) => Ok(operand_type),
+                "!" => Err(type_error("عملگر نقیض به مقدار درست‌نما نیاز دارد")),
+                _ => Err(type_error("عملگر یکانی با این گونه سازگار نیست")),
+            }
+        }
+        Expr::Binary { left, operator, right } => {
+            let left_type = infer(left, context)?;
+            let right_type = infer(right, context)?;
+            match operator.as_str() {
+                "=" | "+=" | "-=" | "*=" | "/=" => {
+                    if !is_assignable(left) {
+                        return Err(type_error("سمت چپ انتساب باید یک متغیر، ویژگی یا خانهٔ آرایه باشد"));
+                    }
+                    if !expression_compatible(&left_type, right, &right_type, context)? {
+                        return Err(type_error(format!("نمی‌توان مقدار {:?} را به {:?} نسبت داد", right_type, left_type)));
+                    }
+                    if operator != "=" && !numeric(&left_type) && !(operator == "+=" && left_type == Type::String) {
+                        return Err(type_error("این عملگر انتساب برای این گونه‌ها معتبر نیست"));
+                    }
+                    Ok(left_type)
+                }
+                "+" if left_type == Type::String && right_type == Type::String => Ok(Type::String),
+                "+" | "-" | "*" | "/" | "%" if numeric(&left_type) && numeric(&right_type) => Ok(promoted(&left_type, &right_type)),
+                "<" | ">" | "<=" | ">=" if numeric(&left_type) && numeric(&right_type) => Ok(Type::Boolean),
+                "==" | "!=" if compatible_with_classes(&left_type, &right_type, context.classes) || compatible_with_classes(&right_type, &left_type, context.classes) => Ok(Type::Boolean),
+                "&&" | "||" if left_type == Type::Boolean && right_type == Type::Boolean => Ok(Type::Boolean),
+                "+" | "-" | "*" | "/" | "%" => Err(type_error("عمل ریاضی به مقدارهای عددی سازگار نیاز دارد")),
+                "&&" | "||" => Err(type_error("عملگر منطقی به دو مقدار درست‌نما نیاز دارد")),
+                _ => Ok(Type::Unknown),
+            }
+        }
+        Expr::Member { object, name } => {
+            let object_type = infer(object, context)?;
+            if let Type::Named(class_name) = object_type {
+                if context.classes.contains_key(&class_name) {
+                    return lookup_field(context.classes, &class_name, name, &mut HashSet::new())
+                        .ok_or_else(|| type_error(format!("ویژگی «{name}» در ردهٔ «{class_name}» تعریف نشده است")));
+                }
+            }
+            Ok(Type::Unknown)
+        }
+        Expr::Call { callee, arguments } => {
+            let method = match callee.as_ref() {
+                Expr::Name(name) => lookup_method(context.classes, context.class_name, name, &mut HashSet::new())
+                    .or_else(|| context.functions.get(name).cloned()),
+                Expr::Member { object, name } => {
+                    match infer(object, context)? {
+                        Type::Named(class_name) => lookup_method(context.classes, &class_name, name, &mut HashSet::new()),
+                        _ => None,
+                    }
+                }
+                _ => None,
+            };
+            if let Some(methods) = method {
+                Ok(resolve_overload(&methods, arguments, context)?.return_type)
+            } else if matches!(callee.as_ref(), Expr::Name(name) if matches!(name.as_str(), "Print" | "print" | "println" | "چاپ")) {
+                for argument in arguments { let _ = infer(argument, context)?; }
+                Ok(Type::Void)
+            } else if !context.allow_unresolved_external {
+                let name = match callee.as_ref() {
+                    Expr::Name(name) => name.clone(),
+                    Expr::Member { name, .. } => name.clone(),
+                    _ => "فراخوانی".into(),
+                };
+                Err(type_error(format!("تابع یا روش «{name}» تعریف نشده است")))
+            } else {
+                for argument in arguments { let _ = infer(argument, context)?; }
+                Ok(Type::Unknown)
+            }
+        }
+        Expr::Group(inner) => infer(inner, context),
+        Expr::Array(values) => {
+            let mut element_type = Type::Unknown;
+            for value in values {
+                let current = infer(value, context)?;
+                if element_type == Type::Unknown {
+                    element_type = current;
+                } else if compatible_with_classes(&element_type, &current, context.classes) {
+                    // Keep the existing element type when the new value widens into it.
+                } else if compatible_with_classes(&current, &element_type, context.classes) {
+                    // Widen the inferred element type to accommodate the previous values.
+                    element_type = current;
+                } else {
+                    return Err(type_error("همهٔ خانه‌های آرایه باید گونه‌های سازگار داشته باشند"));
+                }
+            }
+            Ok(Type::Array(Box::new(element_type)))
+        }
+        Expr::Index { target, index } => {
+            let target_type = infer(target, context)?;
+            let index_type = infer(index, context)?;
+            if index_type != Type::Int && index_type != Type::Unknown {
+                return Err(type_error("نمایهٔ آرایه باید عدد صحیح باشد"));
+            }
+            match target_type {
+                Type::Array(element) => Ok(*element),
+                Type::Unknown => Ok(Type::Unknown),
+                _ => Err(type_error("فقط آرایه را می‌توان با نمایه خواند")),
+            }
+        }
+    }
+}
+
+fn expression_compatible(
+    expected: &Type,
+    expression: &Expr,
+    actual: &Type,
+    context: &mut Context<'_>,
+) -> Result<bool, TypeError> {
+    if let (Type::Array(expected_element), Expr::Array(values), Type::Array(_)) =
+        (expected, expression, actual)
+    {
+        if values.is_empty() { return Ok(true); }
+        for value in values {
+            let actual_element = infer(value, context)?;
+            if !expression_compatible(expected_element, value, &actual_element, context)? {
+                return Ok(false);
+            }
+        }
+        return Ok(true);
+    }
+    Ok(compatible_with_classes(expected, actual, context.classes))
+}
+
+fn expression_conversion_cost(
+    expected: &Type,
+    actual: &Type,
+    expression: &Expr,
+    context: &mut Context<'_>,
+) -> Result<Option<u32>, TypeError> {
+    if let (Type::Array(expected_element), Expr::Array(values), Type::Array(_)) =
+        (expected, expression, actual)
+    {
+        if values.is_empty() { return Ok(Some(1)); }
+        let mut total = 0;
+        for value in values {
+            let actual_element = infer(value, context)?;
+            let Some(cost) = expression_conversion_cost(expected_element, &actual_element, value, context)? else {
+                return Ok(None);
+            };
+            total += cost;
+        }
+        return Ok(Some(total));
+    }
+    Ok(conversion_cost(expected, actual, context.classes))
+}
+
+fn conversion_cost(expected: &Type, actual: &Type, classes: &HashMap<String, ClassInfo>) -> Option<u32> {
+    if expected == actual { return Some(0); }
+    if *expected == Type::Unknown || *actual == Type::Unknown { return Some(4); }
+    match (expected, actual) {
+        (Type::Float, Type::Int) | (Type::Double, Type::Float) => Some(1),
+        (Type::Double, Type::Int) => Some(2),
+        (Type::Named(base), Type::Named(derived)) if is_subtype(derived, base, classes) => {
+            let mut distance = 1;
+            let mut current = derived.as_str();
+            let mut visited = HashSet::new();
+            while current != base {
+                if !visited.insert(current.to_string()) { return None; }
+                current = classes.get(current)?.base.as_deref()?;
+                distance += 1;
+            }
+            Some(2 + distance)
+        }
+        (Type::Named(_) | Type::Array(_) | Type::String, Type::Null) => Some(3),
+        (Type::Array(target), Type::Array(value)) if target == value => Some(0),
+        _ => None,
+    }
+}
+
+fn resolve_overload(candidates: &[MethodInfo], arguments: &[Expr], context: &mut Context<'_>) -> Result<MethodInfo, TypeError> {
+    let mut actual_types = Vec::with_capacity(arguments.len());
+    for argument in arguments { actual_types.push(infer(argument, context)?); }
+    let mut matches: Vec<(u32, MethodInfo)> = Vec::new();
+    for candidate in candidates {
+        if candidate.parameters.len() != actual_types.len() { continue; }
+        let mut score = 0u32;
+        let mut valid = true;
+        for ((expected, actual), argument) in candidate.parameters.iter().zip(&actual_types).zip(arguments) {
+            if let Some(cost) = expression_conversion_cost(expected, actual, argument, context)? {
+                score += cost;
+            } else {
+                valid = false;
+                break;
+            }
+        }
+        if valid { matches.push((score, candidate.clone())); }
+    }
+    if matches.is_empty() {
+        if !candidates.iter().any(|candidate| candidate.parameters.len() == arguments.len()) {
+            return Err(type_error(format!("هیچ سرباری با {} ورودی پیدا نشد", arguments.len())));
+        }
+        return Err(type_error("گونهٔ ورودی‌ها با هیچ سربار تابع یا روش سازگار نیست"));
+    }
+    matches.sort_by_key(|(score, _)| *score);
+    if matches.len() > 1 && matches[0].0 == matches[1].0 {
+        return Err(type_error("فراخوانی مبهم است؛ بیش از یک سربار با امتیاز یکسان سازگار است"));
+    }
+    Ok(matches.remove(0).1)
+}
+
+fn guarantees_return(statement: &Statement) -> bool {
+    match statement {
+        Statement::Return(_) => true,
+        Statement::Block(statements) => statements.iter().any(guarantees_return),
+        Statement::If { then_branch, else_branch: Some(else_branch), .. } => {
+            guarantees_return(then_branch) && guarantees_return(else_branch)
+        }
+        _ => false,
+    }
+}
+
+fn check_return_coverage(
+    name: &str,
+    return_type: &Type,
+    statements: &[Statement],
+) -> Result<(), TypeError> {
+    if *return_type != Type::Void
+        && !statements.iter().any(guarantees_return)
+    {
+        return Err(type_error(format!(
+            "تابع «{name}» از گونهٔ {:?} باید در همهٔ مسیرها مقداری بازگرداند",
+            return_type
+        )));
+    }
+    Ok(())
+}
+
+fn check_statements(statements: &[Statement], context: &mut Context<'_>) -> Result<(), TypeError> {
+    for statement in statements {
+        match statement {
+            Statement::Block(inner) => {
+                context.push_scope();
+                check_statements(inner, context)?;
+                context.pop_scope();
+            }
+            Statement::Return(value) => {
+                let expected_return = context.expected_return.clone();
+                let actual = if let Some(value) = value { infer(value, context)? } else { Type::Void };
+                if let Some(value) = value {
+                    if !expression_compatible(&expected_return, value, &actual, context)? {
+                        return Err(type_error(format!("تابع باید {:?} بازگرداند، اما {:?} بازگردانده شد", expected_return, actual)));
+                    }
+                } else if !compatible_with_classes(&expected_return, &actual, context.classes) {
+                    return Err(type_error(format!("تابع باید {:?} بازگرداند، اما {:?} بازگردانده شد", expected_return, actual)));
+                }
+            }
+            Statement::Variable { name, ty, initializer } => {
+                let declared = if ty == "var" || ty == "خودکار" {
+                    if let Some(value) = initializer {
+                        if contains_empty_array_literal(value) {
+                            return Err(type_error(format!("گونهٔ آرایهٔ متغیر خودکار «{name}» از آرایهٔ خالی قابل برداشت نیست؛ گونه را صریح بنویسید")));
+                        }
+                        infer(value, context)?
+                    } else {
+                        return Err(type_error(format!("متغیر خودکار «{name}» باید مقدار آغازین داشته باشد")));
+                    }
+                } else {
+                    validate_declared_type(ty, context.classes, false)?;
+                    type_from_name(ty)
+                };
+                if let Some(value) = initializer {
+                    let actual = infer(value, context)?;
+                    if !expression_compatible(&declared, value, &actual, context)? {
+                        return Err(type_error(format!("مقدار آغازین متغیر «{name}» با گونهٔ آن سازگار نیست")));
+                    }
+                }
+                context.declare(name, declared);
+            }
+            Statement::If { condition, then_branch, else_branch } => {
+                let condition_type = infer(condition, context)?;
+                if condition_type != Type::Boolean && condition_type != Type::Unknown {
+                    return Err(type_error("شرط اگر باید از گونهٔ درست‌نما باشد"));
+                }
+                check_scoped_statement(then_branch, context)?;
+                if let Some(branch) = else_branch { check_scoped_statement(branch, context)?; }
+            }
+            Statement::While { condition, body } => {
+                let condition_type = infer(condition, context)?;
+                if condition_type != Type::Boolean && condition_type != Type::Unknown {
+                    return Err(type_error("شرط حلقه باید از گونهٔ درست‌نما باشد"));
+                }
+                check_scoped_statement(body, context)?;
+            }
+            Statement::For { initializer, condition, increment, body } => {
+                context.push_scope();
+                if let Some(initializer) = initializer { check_statement(initializer, context)?; }
+                if let Some(condition) = condition {
+                    let condition_type = infer(condition, context)?;
+                    if condition_type != Type::Boolean && condition_type != Type::Unknown {
+                        return Err(type_error("شرط حلقه باید از گونهٔ درست‌نما باشد"));
+                    }
+                }
+                if let Some(increment) = increment { let _ = infer(increment, context)?; }
+                check_scoped_statement(body, context)?;
+                context.pop_scope();
+            }
+            Statement::Break | Statement::Continue => {}
+            Statement::Expression(expression) => { let _ = infer(expression, context)?; }
+        }
+    }
+    Ok(())
+}
+
+fn check_statement(statement: &Statement, context: &mut Context<'_>) -> Result<(), TypeError> {
+    check_statements(std::slice::from_ref(statement), context)
+}
+
+fn check_scoped_statement(statement: &Statement, context: &mut Context<'_>) -> Result<(), TypeError> {
+    if matches!(statement, Statement::Block(_)) {
+        check_statement(statement, context)
+    } else {
+        context.push_scope();
+        let result = check_statement(statement, context);
+        context.pop_scope();
+        result
+    }
+}
+
+
+#[derive(Clone, Default)]
+struct AssignmentState {
+    scopes: Vec<HashMap<String, bool>>,
+}
+
+impl AssignmentState {
+    fn new() -> Self { Self { scopes: vec![HashMap::new()] } }
+    fn push(&mut self) { self.scopes.push(HashMap::new()); }
+    fn pop(&mut self) { if self.scopes.len() > 1 { self.scopes.pop(); } }
+    fn declare(&mut self, name: &str, initialized: bool) {
+        if let Some(scope) = self.scopes.last_mut() {
+            scope.insert(name.to_string(), initialized);
+        }
+    }
+    fn initialized(&self, name: &str) -> Option<bool> {
+        self.scopes.iter().rev().find_map(|scope| scope.get(name).copied())
+    }
+    fn assign(&mut self, name: &str) {
+        for scope in self.scopes.iter_mut().rev() {
+            if let Some(value) = scope.get_mut(name) { *value = true; return; }
+        }
+    }
+    fn merge_branches(&mut self, left: &Self, right: &Self) {
+        for (index, scope) in self.scopes.iter_mut().enumerate() {
+            for (name, value) in scope.iter_mut() {
+                let a = left.scopes.get(index).and_then(|s| s.get(name)).copied().unwrap_or(*value);
+                let b = right.scopes.get(index).and_then(|s| s.get(name)).copied().unwrap_or(*value);
+                *value = a && b;
+            }
+        }
+    }
+}
+
+fn check_expression_assignment(expression: &Expr, state: &mut AssignmentState) -> Result<(), TypeError> {
+    match expression {
+        Expr::Name(name) => {
+            if state.initialized(name) == Some(false) {
+                return Err(type_error(format!("متغیر «{name}» پیش از مقداردهی خوانده شده است")));
+            }
+        }
+        Expr::Binary { left, operator, right } if matches!(operator.as_str(), "=" | "+=" | "-=" | "*=" | "/=") => {
+            if operator != "=" {
+                check_expression_assignment(left, state)?;
+            } else {
+                match left.as_ref() {
+                    Expr::Name(_) => {}
+                    Expr::Member { object, .. } => check_expression_assignment(object, state)?,
+                    Expr::Index { target, index } => {
+                        check_expression_assignment(target, state)?;
+                        check_expression_assignment(index, state)?;
+                    }
+                    Expr::Group(inner) => check_expression_assignment(inner, state)?,
+                    _ => {}
+                }
+            }
+            check_expression_assignment(right, state)?;
+            if operator == "=" {
+                if let Expr::Name(name) = left.as_ref() { state.assign(name); }
+                if let Expr::Group(inner) = left.as_ref() {
+                    if let Expr::Name(name) = inner.as_ref() { state.assign(name); }
+                }
+            }
+        }
+        Expr::Binary { left, right, .. } => {
+            check_expression_assignment(left, state)?;
+            check_expression_assignment(right, state)?;
+        }
+        Expr::Unary { operand, .. } | Expr::Group(operand) => check_expression_assignment(operand, state)?,
+        Expr::New { arguments, .. } | Expr::Array(arguments) => {
+            for argument in arguments { check_expression_assignment(argument, state)?; }
+        }
+        Expr::Member { object, .. } => check_expression_assignment(object, state)?,
+        Expr::Call { callee, arguments } => {
+            check_expression_assignment(callee, state)?;
+            for argument in arguments { check_expression_assignment(argument, state)?; }
+        }
+        Expr::Index { target, index } => {
+            check_expression_assignment(target, state)?;
+            check_expression_assignment(index, state)?;
+        }
+        Expr::Number(_) | Expr::String(_) | Expr::Character(_) | Expr::Boolean(_) | Expr::Null | Expr::This => {}
+    }
+    Ok(())
+}
+
+fn check_assignment_statements(statements: &[Statement], state: &mut AssignmentState) -> Result<(), TypeError> {
+    for statement in statements {
+        match statement {
+            Statement::Block(inner) => {
+                state.push();
+                check_assignment_statements(inner, state)?;
+                state.pop();
+            }
+            Statement::Return(value) => {
+                if let Some(value) = value { check_expression_assignment(value, state)?; }
+            }
+            Statement::Variable { name, initializer, .. } => {
+                if let Some(value) = initializer { check_expression_assignment(value, state)?; }
+                state.declare(name, initializer.is_some());
+            }
+            Statement::If { condition, then_branch, else_branch } => {
+                check_expression_assignment(condition, state)?;
+                let before = state.clone();
+                let mut then_state = before.clone();
+                check_assignment_statement(then_branch, &mut then_state)?;
+                let mut else_state = before.clone();
+                if let Some(branch) = else_branch {
+                    check_assignment_statement(branch, &mut else_state)?;
+                }
+                state.merge_branches(&then_state, &else_state);
+            }
+            Statement::While { condition, body } => {
+                check_expression_assignment(condition, state)?;
+                let mut loop_state = state.clone();
+                check_assignment_statement(body, &mut loop_state)?;
+            }
+            Statement::For { initializer, condition, increment, body } => {
+                state.push();
+                if let Some(initializer) = initializer { check_assignment_statement(initializer, state)?; }
+                if let Some(condition) = condition { check_expression_assignment(condition, state)?; }
+                let mut loop_state = state.clone();
+                check_assignment_statement(body, &mut loop_state)?;
+                if let Some(increment) = increment { check_expression_assignment(increment, &mut loop_state)?; }
+                state.pop();
+            }
+            Statement::Expression(expression) => check_expression_assignment(expression, state)?,
+            Statement::Break | Statement::Continue => {}
+        }
+    }
+    Ok(())
+}
+
+fn check_assignment_statement(statement: &Statement, state: &mut AssignmentState) -> Result<(), TypeError> {
+    check_assignment_statements(std::slice::from_ref(statement), state)
+}
+
+fn check_definite_assignment(parameters: &[crate::parser::Parameter], body: &[Statement]) -> Result<(), TypeError> {
+    let mut state = AssignmentState::new();
+    for parameter in parameters { state.declare(&parameter.name, true); }
+    check_assignment_statements(body, &mut state)
+}
+
+fn signature(function: &Function) -> MethodInfo {
+    MethodInfo {
+        return_type: type_from_name(&function.return_type),
+        parameters: function.parameters.iter().map(|p| type_from_name(&p.ty)).collect(),
+    }
+}
+
+pub fn check(program: &Program) -> Result<(), TypeError> {
+    let mut functions: HashMap<String, Vec<MethodInfo>> = HashMap::new();
+    for item in &program.items {
+        if let Item::Function(function) = item {
+            functions.entry(function.name.clone()).or_default().push(signature(function));
+        }
+    }
+    let allow_unresolved_external = program.items.iter().any(|item| matches!(item, Item::Import(_)));
+    let mut classes = HashMap::new();
+    for item in &program.items {
+        let base = match item { Item::Class { base, .. } => base.clone(), _ => None };
+        match item {
+            Item::Class { name, members, .. } | Item::Struct { name, members } | Item::Interface { name, members } => {
+                let mut info = ClassInfo::default();
+                info.base = base;
+                for member in members {
+                    match member {
+                        Member::Field { name, ty, .. } | Member::Property { name, ty, .. } => {
+                            info.fields.insert(name.clone(), type_from_name(ty));
+                        }
+                        Member::Method(function) => { info.methods.entry(function.name.clone()).or_default().push(signature(function)); }
+                        Member::Constructor { parameters, .. } => {
+                            info.methods.entry(name.clone()).or_default().push(MethodInfo {
+                                return_type: Type::Void,
+                                parameters: parameters.iter().map(|p| type_from_name(&p.ty)).collect(),
+                            });
+                        }
+                    }
+                }
+                classes.insert(name.clone(), info);
+            }
+            _ => {}
+        }
+    }
+
+    validate_inheritance(&classes, allow_unresolved_external)?;
+
+    for item in &program.items {
+        match item {
+            Item::Class { name, members, .. } | Item::Struct { name, members } | Item::Interface { name, members } => {
+                                for member in members {
+                    match member {
+                        Member::Field { ty, .. } | Member::Property { ty, .. } => {
+                            validate_declared_type(ty, &classes, false)?;
+                        }
+                        Member::Method(function) => {
+                            validate_declared_type(&function.return_type, &classes, true)?;
+                            for parameter in &function.parameters {
+                                validate_declared_type(&parameter.ty, &classes, false)?;
+                            }
+                        }
+                        Member::Constructor { parameters, .. } => {
+                            for parameter in parameters {
+                                validate_declared_type(&parameter.ty, &classes, false)?;
+                            }
+                        }
+                    }
+                }
+                for member in members {
+                    match member {
+                        Member::Field { name: field_name, ty, initializer: Some(value) } => {
+                            let mut context = Context::new(name, &classes, &functions, Type::Void);
+                            context.allow_unresolved_external = allow_unresolved_external;
+                            let expected = type_from_name(ty);
+                            let actual = infer(value, &mut context)?;
+                            if !expression_compatible(&expected, value, &actual, &mut context)? {
+                                return Err(type_error(format!("مقدار آغازین ویژگی «{field_name}» با گونهٔ آن سازگار نیست")));
+                            }
+                        }
+                        Member::Method(function) => {
+                            validate_declared_type(&function.return_type, &classes, true)?;
+                            for parameter in &function.parameters {
+                                validate_declared_type(&parameter.ty, &classes, false)?;
+                            }
+                            let return_type = type_from_name(&function.return_type);
+                            if !function.body.is_empty() {
+                                check_return_coverage(&function.name, &return_type, &function.body)?;
+                            }
+                            let mut context = Context::new(name, &classes, &functions, return_type);
+                            context.allow_unresolved_external = allow_unresolved_external;
+                            for parameter in &function.parameters { context.declare(&parameter.name, type_from_name(&parameter.ty)); }
+                            check_statements(&function.body, &mut context)?;
+                            check_definite_assignment(&function.parameters, &function.body)?;
+                        }
+                        Member::Constructor { parameters, body } => {
+                            let mut context = Context::new(name, &classes, &functions, Type::Void);
+                            context.allow_unresolved_external = allow_unresolved_external;
+                            for parameter in parameters {
+                                validate_declared_type(&parameter.ty, &classes, false)?;
+                                context.declare(&parameter.name, type_from_name(&parameter.ty));
+                            }
+                            check_statements(body, &mut context)?;
+                            check_definite_assignment(parameters, body)?;
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            Item::Function(function) => {
+                validate_declared_type(&function.return_type, &classes, true)?;
+                for parameter in &function.parameters {
+                    validate_declared_type(&parameter.ty, &classes, false)?;
+                }
+                let return_type = type_from_name(&function.return_type);
+                check_return_coverage(&function.name, &return_type, &function.body)?;
+                let mut context = Context::new("", &classes, &functions, return_type);
+                context.allow_unresolved_external = allow_unresolved_external;
+                for parameter in &function.parameters { context.declare(&parameter.name, type_from_name(&parameter.ty)); }
+                check_statements(&function.body, &mut context)?;
+                check_definite_assignment(&function.parameters, &function.body)?;
+            }
+            Item::Import(_) => {}
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::{lexer::lex, parser::Parser};
+    use super::check;
+
+    fn compile_check(source: &str) -> Result<(), super::TypeError> {
+        let program = Parser::new(lex(source).unwrap()).parse_program().unwrap();
+        check(&program)
+    }
+
+    #[test]
+    fn checks_top_level_function_parameter_and_return_types() {
+        let valid = "همگانی عدد جمع(عدد راست، عدد چپ) { بازگردان راست + چپ؛ }";
+        let invalid = "همگانی رشته جمع(عدد راست، عدد چپ) { بازگردان راست + چپ؛ }";
+        assert!(compile_check(valid).is_ok());
+        assert!(compile_check(invalid).is_err());
+    }
+
+
+    #[test]
+    fn resolves_overloaded_top_level_functions_by_exact_type() {
+        let source = "همگانی عدد گزینش(عدد مقدار) { بازگردان مقدار؛ } همگانی رشته گزینش(رشته مقدار) { بازگردان مقدار؛ } رده برنامه { تهی آغاز() { عدد عددی = گزینش(۱)؛ رشته متنی = گزینش(\"رافوک\")؛ } }";
+        assert!(compile_check(source).is_ok());
+    }
+
+    #[test]
+    fn prefers_the_least_costly_numeric_overload() {
+        let source = "همگانی اعشاری گزینش(اعشاری مقدار) { بازگردان مقدار؛ } همگانی دوریز گزینش(دوریز مقدار) { بازگردان مقدار؛ } رده برنامه { تهی آغاز() { اعشاری پاسخ = گزینش(۱)؛ } }";
+        assert!(compile_check(source).is_ok());
+    }
+
+    #[test]
+    fn rejects_ambiguous_overload_calls() {
+        let source = "رده شیء {} همگانی رشته گزینش(رشته مقدار) { بازگردان \"الف\"؛ } همگانی رشته گزینش(شیء مقدار) { بازگردان \"ب\"؛ } رده برنامه { تهی آغاز() { خودکار پاسخ = گزینش(تهی‌ارجاع)؛ } }";
+        assert!(compile_check(source).is_err());
+    }
+
+
+    #[test]
+    fn derived_method_overrides_matching_inherited_signature() {
+        let source = "رده پایه { عدد تبدیل(عدد مقدار) { بازگردان مقدار؛ } } رده فرزند: پایه { دوریز تبدیل(عدد مقدار) { بازگردان مقدار؛ } تهی آغاز() { دوریز پاسخ = تبدیل(۱)؛ } }";
+        assert!(compile_check(source).is_ok());
+    }
+
+    #[test]
+    fn resolves_overloaded_methods_and_constructors() {
+        let source = "رده بازیکن { بازیکن(عدد مقدار) {} بازیکن(رشته مقدار) {} عدد تبدیل(عدد مقدار) { بازگردان مقدار؛ } رشته تبدیل(رشته مقدار) { بازگردان مقدار؛ } تهی آغاز() { خودکار الف = نو بازیکن(۱)؛ خودکار ب = نو بازیکن(\"نام\")؛ عدد عددی = تبدیل(۲)؛ رشته متنی = تبدیل(\"نام\")؛ } }";
+        assert!(compile_check(source).is_ok());
+    }
+
+    #[test]
+    fn resolves_calls_to_top_level_functions() {
+        let source = "همگانی عدد جمع(عدد راست، عدد چپ) { بازگردان راست + چپ؛ } رده برنامه { تهی آغاز() { خودکار پاسخ = جمع(۱، ۲)؛ چاپ(پاسخ)؛ } }";
+        assert!(compile_check(source).is_ok());
+    }
+
+    #[test]
+    fn checks_array_inference_and_indexing() {
+        let source = "رده برنامه { تهی آغاز() { خودکار داده‌ها = [۱، ۲، ۳]؛ خودکار نخست = داده‌ها[۰]؛ چاپ(نخست)؛ } }";
+        assert!(compile_check(source).is_ok());
+    }
+
+    #[test]
+    fn rejects_indexing_a_known_non_array_value() {
+        let source = "رده برنامه { تهی آغاز() { عدد شمار = ۱؛ خودکار مقدار = شمار[۰]؛ } }";
+        assert!(compile_check(source).is_err());
+    }
+
+    #[test]
+    fn widens_mixed_numeric_array_element_type() {
+        let source = "رده برنامه { تهی آغاز() { خودکار داده‌ها = [۱، ۲٫۵]؛ اعشاری مقدار = داده‌ها[۰]؛ } }";
+        assert!(compile_check(source).is_ok());
+    }
+
+    #[test]
+    fn resolves_instance_fields_and_method_calls() {
+        let source = "رده حسابگر { عدد جمع(عدد راست، عدد چپ) { بازگردان راست + چپ؛ } تهی آغاز() { خودکار پاسخ = جمع(۲، ۳)؛ } }";
+        assert!(compile_check(source).is_ok());
+    }
+
+    #[test]
+    fn checks_constructor_arguments_and_object_creation() {
+        let source = "رده بازیکن { عدد جان؛ بازیکن(عدد آغازین) { این.جان = آغازین؛ } تهی آغاز() { خودکار بازیکن_تازه = نو بازیکن(۱۰۰)؛ } }";
+        assert!(compile_check(source).is_ok());
+    }
+
+    #[test]
+    fn rejects_arguments_when_class_has_no_explicit_constructor() {
+        let source = "رده بازیکن { تهی آغاز() { خودکار تازه = نو بازیکن(۱)؛ } }";
+        assert!(compile_check(source).is_err());
+    }
+
+    #[test]
+    fn rejects_creation_of_unknown_type() {
+        let source = "رده برنامه { تهی آغاز() { خودکار تازه = نو ناشناخته()؛ } }";
+        assert!(compile_check(source).is_err());
+    }
+
+    #[test]
+    fn checks_current_instance_field_assignment() {
+        let source = "رده بازیکن { عدد جان = ۱۰۰؛ تهی آسیب(عدد مقدار) { این.جان -= مقدار؛ } }";
+        assert!(compile_check(source).is_ok());
+    }
+
+    #[test]
+    fn supports_persian_character_type_and_literal() {
+        let source = "رده برنامه { تهی آغاز() { نویسه حرف = 'الف'؛ } }";
+        assert!(compile_check(source).is_ok());
+    }
+
+    #[test]
+    fn rejects_unknown_local_types() {
+        let source = "رده برنامه { تهی آغاز() { ناشناخته مقدار؛ } }";
+        assert!(compile_check(source).is_err());
+    }
+
+    #[test]
+    fn rejects_unknown_field_and_parameter_types() {
+        let field = "رده برنامه { ناشناخته مقدار؛ }";
+        let parameter = "همگانی تهی اجرا(ناشناخته مقدار) {}";
+        assert!(compile_check(field).is_err());
+        assert!(compile_check(parameter).is_err());
+    }
+
+    #[test]
+    fn rejects_void_as_a_value_type() {
+        let source = "رده برنامه { تهی آغاز() { تهی مقدار؛ } }";
+        assert!(compile_check(source).is_err());
+    }
+
+    #[test]
+    fn accepts_user_defined_types_in_declarations() {
+        let source = "رده بازیکن {} رده برنامه { بازیکن هدف؛ تهی آغاز() { بازیکن مقدار = نو بازیکن()؛ } }";
+        assert!(compile_check(source).is_ok());
+    }
+
+    #[test]
+    fn rejects_assignment_to_non_storage_expressions() {
+        let literal = "رده برنامه { تهی آغاز() { ۱ = ۲؛ } }";
+        let call = "رده برنامه { تهی آغاز() { چاپ(۱) = ۲؛ } }";
+        assert!(compile_check(literal).is_err());
+        assert!(compile_check(call).is_err());
+    }
+
+    #[test]
+    fn accepts_assignment_to_variables_fields_and_array_elements() {
+        let source = "رده بازیکن { عدد جان؛ تهی آغاز() { جان = ۱۰۰؛ خودکار داده‌ها = [۱، ۲]؛ داده‌ها[۰] = ۳؛ این.جان = ۹۰؛ } }";
+        assert!(compile_check(source).is_ok());
+    }
+
+    #[test]
+    fn rejects_unresolved_identifiers_without_imports() {
+        let source = "رده برنامه { تهی آغاز() { چاپ(مقدار_گمشده)؛ } }";
+        assert!(compile_check(source).is_err());
+    }
+
+    #[test]
+    fn rejects_unresolved_calls_without_imports() {
+        let source = "رده برنامه { تهی آغاز() { اجرا_نشده()؛ } }";
+        assert!(compile_check(source).is_err());
+    }
+
+    #[test]
+    fn rejects_unknown_members_on_known_types() {
+        let source = "رده برنامه { عدد جان؛ تهی آغاز() { این.مانا = ۱؛ } }";
+        assert!(compile_check(source).is_err());
+    }
+
+    #[test]
+    fn accepts_builtin_print_calls() {
+        let source = "رده برنامه { تهی آغاز() { چاپ(۱)؛ Print(\"hello\"); } }";
+        assert!(compile_check(source).is_ok());
+    }
+
+
+
+    #[test]
+    fn checks_definite_assignment_inside_constructors() {
+        let source = "رده برنامه { برنامه() { عدد شمار؛ چاپ(شمار)؛ } }";
+        assert!(compile_check(source).is_err());
+    }
+
+
+
+    #[test]
+    fn rejects_covariant_assignments_between_mutable_arrays() {
+        let source = "رده موجود {} رده بازیکن: موجود {} رده برنامه { تهی آغاز() { بازیکن[] بازیکنان = [نو بازیکن()]؛ موجود[] موجودات = بازیکنان؛ } }";
+        assert!(compile_check(source).is_err());
+    }
+
+    #[test]
+    fn accepts_mutable_array_assignments_with_identical_element_types() {
+        let source = "رده بازیکن {} رده برنامه { تهی آغاز() { بازیکن[] نخست = [نو بازیکن()]؛ بازیکن[] دوم = نخست؛ } }";
+        assert!(compile_check(source).is_ok());
+    }
+
+    #[test]
+    fn rejects_numeric_widening_between_mutable_array_types() {
+        let source = "رده برنامه { تهی آغاز() { عدد[] صحیح‌ها = [۱، ۲]؛ دوریز[] اعشاری‌ها = صحیح‌ها؛ } }";
+        assert!(compile_check(source).is_err());
+    }
+
+    #[test]
+    fn rejects_covariant_array_arguments_during_overload_resolution() {
+        let source = "رده موجود {} رده بازیکن: موجود {} همگانی تهی پذیرش(موجود[] مقدار) {} رده برنامه { تهی آغاز() { بازیکن[] بازیکنان = [نو بازیکن()]؛ پذیرش(بازیکنان)؛ } }";
+        assert!(compile_check(source).is_err());
+    }
+
+    #[test]
+    fn contextually_types_empty_array_field_initializers() {
+        let source = "رده برنامه { عدد[] داده‌ها = []؛ }";
+        assert!(compile_check(source).is_ok());
+    }
+
+    #[test]
+    fn contextually_types_empty_array_return_values() {
+        let source = "همگانی عدد[] بساز() { بازگردان []؛ }";
+        assert!(compile_check(source).is_ok());
+    }
+
+    #[test]
+    fn rejects_empty_array_without_an_explicit_inferred_type() {
+        let source = "رده برنامه { تهی آغاز() { خودکار داده‌ها = []؛ } }";
+        assert!(compile_check(source).is_err());
+    }
+
+    #[test]
+    fn accepts_empty_array_with_explicit_element_type() {
+        let source = "رده برنامه { تهی آغاز() { عدد[] داده‌ها = []؛ } }";
+        assert!(compile_check(source).is_ok());
+    }
+
+    #[test]
+    fn accepts_nested_empty_arrays_with_explicit_element_types() {
+        let source = "رده برنامه { تهی آغاز() { عدد[][] جدول = [[], []]؛ } }";
+        assert!(compile_check(source).is_ok());
+    }
+
+    #[test]
+    fn resolves_array_overloads_from_typed_arguments() {
+        let source = "همگانی عدد گزینش(عدد[] مقدار) { بازگردان ۱؛ } همگانی عدد گزینش(رشته[] مقدار) { بازگردان ۲؛ } رده برنامه { تهی آغاز() { عدد[] داده‌ها = [۱، ۲]؛ عدد پاسخ = گزینش(داده‌ها)؛ } }";
+        assert!(compile_check(source).is_ok());
+    }
+
+    #[test]
+    fn rejects_ambiguous_overloads_for_empty_array_literals() {
+        let source = "همگانی تهی پردازش(عدد[] داده‌ها) {} همگانی تهی پردازش(رشته[] داده‌ها) {} رده برنامه { تهی آغاز() { پردازش([])؛ } }";
+        assert!(compile_check(source).is_err());
+    }
+
+    #[test]
+    fn accepts_empty_array_arguments_when_parameter_type_is_known() {
+        let source = "همگانی تهی پردازش(عدد[] داده‌ها) {} رده برنامه { تهی آغاز() { پردازش([])؛ } }";
+        assert!(compile_check(source).is_ok());
+    }
+
+    #[test]
+    fn contextually_types_array_literals_with_derived_elements() {
+        let source = "رده موجود {} رده بازیکن: موجود {} رده برنامه { تهی آغاز() { موجود[] موجودات = [نو بازیکن()]؛ } }";
+        assert!(compile_check(source).is_ok());
+    }
+
+    #[test]
+    fn rejects_array_variable_covariance_even_after_literal_initialization() {
+        let source = "رده موجود {} رده بازیکن: موجود {} رده برنامه { تهی آغاز() { بازیکن[] بازیکنان = [نو بازیکن()]؛ موجود[] موجودات = بازیکنان؛ } }";
+        assert!(compile_check(source).is_err());
+    }
+
+    #[test]
+    fn propagates_array_types_through_fields_and_methods() {
+        let source = "رده انبار { عدد[] داده‌ها؛ عدد[] دریافت() { بازگردان این.داده‌ها؛ } } رده برنامه { تهی آغاز() { انبار انبار_اصلی = نو انبار()؛ عدد[] مقادیر = انبار_اصلی.دریافت()؛ عدد[] داده‌ها = انبار_اصلی.داده‌ها؛ } }";
+        assert!(compile_check(source).is_ok());
+    }
+
+    #[test]
+    fn checks_array_parameters_and_return_types() {
+        let source = "همگانی عدد[] نخست(عدد[] مقدار) { بازگردان مقدار؛ } رده برنامه { تهی آغاز() { عدد[] داده‌ها = [۱، ۲]؛ عدد[] نتیجه = نخست(داده‌ها)؛ } }";
+        assert!(compile_check(source).is_ok());
+    }
+
+    #[test]
+    fn checks_multidimensional_array_types_and_indexing() {
+        let source = "رده برنامه { تهی آغاز() { عدد[][] جدول = [[۱، ۲]، [۳، ۴]]؛ عدد[] ردیف = جدول[۰]؛ عدد خانه = جدول[۱][۰]؛ } }";
+        assert!(compile_check(source).is_ok());
+    }
+
+    #[test]
+    fn rejects_incompatible_array_element_assignment() {
+        let source = "رده برنامه { تهی آغاز() { عدد[] داده‌ها = [۱، ۲]؛ داده‌ها[۰] = \"متن\"؛ } }";
+        assert!(compile_check(source).is_err());
+    }
+
+    #[test]
+    fn rejects_void_array_element_types() {
+        let source = "رده برنامه { تهی آغاز() { تهی[] مقادیر؛ } }";
+        assert!(compile_check(source).is_err());
+    }
+
+    #[test]
+    fn rejects_floating_point_array_indexes() {
+        let source = "رده برنامه { تهی آغاز() { عدد[] داده‌ها = [۱، ۲]؛ خودکار مقدار = داده‌ها[۱٫۵]؛ } }";
+        assert!(compile_check(source).is_err());
+    }
+
+    #[test]
+    fn accepts_derived_values_where_base_types_are_expected() {
+        let source = "رده موجود {} رده بازیکن: موجود {} همگانی تهی پذیرش(موجود مقدار) {} رده برنامه { تهی آغاز() { موجود هدف = نو بازیکن()؛ پذیرش(نو بازیکن())؛ } }";
+        assert!(compile_check(source).is_ok());
+    }
+
+    #[test]
+    fn rejects_base_values_where_derived_types_are_expected() {
+        let source = "رده موجود {} رده بازیکن: موجود {} رده برنامه { تهی آغاز() { بازیکن هدف = نو موجود()؛ } }";
+        assert!(compile_check(source).is_err());
+    }
+
+    #[test]
+    fn resolves_inherited_fields_and_methods() {
+        let source = "رده موجود { عدد جان؛ عدد درمان(عدد مقدار) { بازگردان مقدار + ۱؛ } } رده بازیکن: موجود { تهی آغاز() { این.جان = درمان(۹۹)؛ چاپ(جان)؛ } }";
+        assert!(compile_check(source).is_ok());
+    }
+
+
+    #[test]
+    fn permits_external_base_classes_when_imported() {
+        let source = "استفاده از engine؛ رده Player: Entity { تهی آغاز() { Move(); } }";
+        assert!(compile_check(source).is_ok());
+    }
+
+    #[test]
+    fn rejects_unknown_base_classes() {
+        let source = "رده بازیکن: ناشناخته {}";
+        assert!(compile_check(source).is_err());
+    }
+
+    #[test]
+    fn rejects_inheritance_cycles() {
+        let source = "رده الف: ب {} رده ب: الف {}";
+        assert!(compile_check(source).is_err());
+    }
+
+    #[test]
+    fn supports_nested_block_variable_shadowing() {
+        let source = "رده برنامه { تهی آغاز() { عدد شمار = ۱؛ { عدد شمار = ۲؛ چاپ(شمار)؛ } چاپ(شمار)؛ } }";
+        assert!(compile_check(source).is_ok());
+    }
+
+    #[test]
+    fn scopes_unbraced_if_branch_variables() {
+        let source = "رده برنامه { تهی آغاز() { اگر (درست) عدد محلی = ۱؛ چاپ(محلی)؛ } }";
+        assert!(compile_check(source).is_err());
+    }
+
+    #[test]
+    fn scopes_unbraced_loop_body_variables() {
+        let source = "رده برنامه { تهی آغاز() { تاوقتی (نادرست) عدد محلی = ۱؛ چاپ(محلی)؛ } }";
+        assert!(compile_check(source).is_err());
+    }
+
+    #[test]
+    fn scopes_unbraced_for_body_variables() {
+        let source = "رده برنامه { تهی آغاز() { برای (عدد شمار = ۰؛ شمار < ۱؛ شمار += ۱) عدد محلی = ۱؛ چاپ(محلی)؛ } }";
+        assert!(compile_check(source).is_err());
+    }
+
+    #[test]
+    fn permits_separate_unbraced_branch_local_variables() {
+        let source = "رده برنامه { تهی آغاز() { اگر (درست) عدد محلی = ۱؛ وگرنه عدد محلی = ۲؛ } }";
+        assert!(compile_check(source).is_ok());
+    }
+
+    #[test]
+    fn rejects_reading_uninitialized_local_variables() {
+        let source = "رده برنامه { تهی آغاز() { عدد شمار؛ چاپ(شمار)؛ } }";
+        assert!(compile_check(source).is_err());
+    }
+
+    #[test]
+    fn accepts_local_variable_initialized_before_read() {
+        let source = "رده برنامه { تهی آغاز() { عدد شمار؛ شمار = ۵؛ چاپ(شمار)؛ } }";
+        assert!(compile_check(source).is_ok());
+    }
+
+    #[test]
+    fn rejects_variable_initialized_on_only_one_if_branch() {
+        let source = "رده برنامه { تهی آغاز() { عدد شمار؛ اگر (درست) { شمار = ۱؛ } چاپ(شمار)؛ } }";
+        assert!(compile_check(source).is_err());
+    }
+
+    #[test]
+    fn accepts_variable_initialized_on_both_if_branches() {
+        let source = "رده برنامه { تهی آغاز() { عدد شمار؛ اگر (درست) { شمار = ۱؛ } وگرنه { شمار = ۲؛ } چاپ(شمار)؛ } }";
+        assert!(compile_check(source).is_ok());
+    }
+
+    #[test]
+    fn does_not_assume_while_loop_executes() {
+        let source = "رده برنامه { تهی آغاز() { عدد شمار؛ تاوقتی (درست) { شمار = ۱؛ } چاپ(شمار)؛ } }";
+        assert!(compile_check(source).is_err());
+    }
+
+    #[test]
+    fn compound_assignment_reads_existing_value() {
+        let source = "رده برنامه { تهی آغاز() { عدد شمار؛ شمار += ۱؛ } }";
+        assert!(compile_check(source).is_err());
+    }
+
+    #[test]
+    fn rejects_incompatible_persian_assignment() {
+        let source = "رده برنامه { تهی آغاز() { رشته نام = ۱۲؛ } }";
+        assert!(compile_check(source).is_err());
+    }
+
+    #[test]
+    fn accepts_persian_numeric_and_boolean_expressions() {
+        let source = "رده برنامه { تهی آغاز() { عدد شمار = ۱؛ اگر (شمار < ۳) { شمار += ۱؛ } } }";
+        assert!(compile_check(source).is_ok());
+    }
+
+    #[test]
+    fn infers_local_variable_types_in_persian() {
+        let source = "رده برنامه { تهی آغاز() { خودکار شمار = ۱؛ خودکار نام = \"رافوک\"؛ چاپ(شمار)؛ چاپ(نام)؛ } }";
+        assert!(compile_check(source).is_ok());
+    }
+
+    #[test]
+    fn rejects_inferred_variable_without_initializer() {
+        let source = "رده برنامه { تهی آغاز() { خودکار شمار؛ } }";
+        assert!(compile_check(source).is_err());
+    }
+
+    #[test]
+    fn rejects_non_void_function_without_a_guaranteed_return() {
+        let source = "همگانی عدد پاسخ(عدد ورودی) { اگر (ورودی > ۰) { بازگردان ۱؛ } }";
+        assert!(compile_check(source).is_err());
+    }
+
+    #[test]
+    fn accepts_non_void_function_when_both_branches_return() {
+        let source = "همگانی عدد پاسخ(عدد ورودی) { اگر (ورودی > ۰) { بازگردان ۱؛ } وگرنه { بازگردان ۰؛ } }";
+        assert!(compile_check(source).is_ok());
+    }
+
+    #[test]
+    fn accepts_void_function_without_return_value() {
+        let source = "همگانی تهی آغاز() { چاپ(۱)؛ }";
+        assert!(compile_check(source).is_ok());
+    }
+
+    #[test]
+    fn rejects_non_boolean_condition() {
+        let source = "رده برنامه { تهی آغاز() { اگر (۱۲) { چاپ(۱)؛ } } }";
+        assert!(compile_check(source).is_err());
+    }
+}

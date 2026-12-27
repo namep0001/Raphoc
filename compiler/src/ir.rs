@@ -1,0 +1,526 @@
+use crate::parser::{Expr, Function, Item, Member, Program, Statement};
+
+pub type ValueId = usize;
+pub type BlockId = usize;
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Constant {
+    Number(String),
+    String(String),
+    Character(String),
+    Boolean(bool),
+    Null,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Instruction {
+    Constant { result: ValueId, value: Constant },
+    Load { result: ValueId, name: String },
+    LoadThis { result: ValueId },
+    Store { name: String, value: ValueId },
+    Unary { result: ValueId, operator: String, operand: ValueId },
+    Binary { result: ValueId, operator: String, left: ValueId, right: ValueId },
+    NewObject { result: ValueId, ty: String, arguments: Vec<ValueId> },
+    GetField { result: ValueId, object: ValueId, name: String },
+    SetField { object: ValueId, name: String, value: ValueId },
+    Call { result: ValueId, callee: String, receiver: Option<ValueId>, arguments: Vec<ValueId> },
+    CallIndirect { result: ValueId, callee: ValueId, arguments: Vec<ValueId> },
+    MakeArray { result: ValueId, elements: Vec<ValueId> },
+    GetIndex { result: ValueId, target: ValueId, index: ValueId },
+    SetIndex { target: ValueId, index: ValueId, value: ValueId },
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Terminator {
+    Return(Option<ValueId>),
+    Jump(BlockId),
+    Branch { condition: ValueId, then_block: BlockId, else_block: BlockId },
+    Unreachable,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct BasicBlock {
+    pub id: BlockId,
+    pub instructions: Vec<Instruction>,
+    pub terminator: Option<Terminator>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct IrFunction {
+    pub name: String,
+    pub parameters: Vec<String>,
+    pub return_type: String,
+    pub entry: BlockId,
+    pub blocks: Vec<BasicBlock>,
+}
+
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct IrModule {
+    pub functions: Vec<IrFunction>,
+}
+
+enum PreparedTarget {
+    Name(String),
+    Field { object: ValueId, name: String },
+    Index { target: ValueId, index: ValueId },
+}
+
+struct FunctionLowerer {
+    blocks: Vec<BasicBlock>,
+    current: Option<BlockId>,
+    next_value: ValueId,
+    loops: Vec<(BlockId, BlockId)>,
+}
+
+impl FunctionLowerer {
+    fn new() -> Self {
+        Self {
+            blocks: vec![BasicBlock { id: 0, instructions: Vec::new(), terminator: None }],
+            current: Some(0),
+            next_value: 0,
+            loops: Vec::new(),
+        }
+    }
+
+    fn new_value(&mut self) -> ValueId {
+        let value = self.next_value;
+        self.next_value += 1;
+        value
+    }
+
+    fn new_block(&mut self) -> BlockId {
+        let id = self.blocks.len();
+        self.blocks.push(BasicBlock { id, instructions: Vec::new(), terminator: None });
+        id
+    }
+
+    fn switch_to(&mut self, block: BlockId) { self.current = Some(block); }
+
+    fn emit(&mut self, instruction: Instruction) {
+        if let Some(id) = self.current {
+            self.blocks[id].instructions.push(instruction);
+        }
+    }
+
+    fn terminate(&mut self, terminator: Terminator) {
+        if let Some(id) = self.current {
+            self.blocks[id].terminator = Some(terminator);
+            self.current = None;
+        }
+    }
+
+    fn lower_expression(&mut self, expression: &Expr) -> ValueId {
+        match expression {
+            Expr::Number(value) => self.constant(Constant::Number(value.clone())),
+            Expr::String(value) => self.constant(Constant::String(value.clone())),
+            Expr::Character(value) => self.constant(Constant::Character(value.clone())),
+            Expr::Boolean(value) => self.constant(Constant::Boolean(*value)),
+            Expr::Null => self.constant(Constant::Null),
+            Expr::Name(name) => {
+                let result = self.new_value();
+                self.emit(Instruction::Load { result, name: name.clone() });
+                result
+            }
+            Expr::This => {
+                let result = self.new_value();
+                self.emit(Instruction::LoadThis { result });
+                result
+            }
+            Expr::New { ty, arguments } => {
+                let arguments = arguments.iter().map(|arg| self.lower_expression(arg)).collect();
+                let result = self.new_value();
+                self.emit(Instruction::NewObject { result, ty: ty.clone(), arguments });
+                result
+            }
+            Expr::Unary { operator, operand } => {
+                let operand = self.lower_expression(operand);
+                let result = self.new_value();
+                self.emit(Instruction::Unary { result, operator: operator.clone(), operand });
+                result
+            }
+            Expr::Binary { left, operator, right } if matches!(operator.as_str(), "=" | "+=" | "-=" | "*=" | "/=") => {
+                self.lower_assignment(left, operator, right)
+            }
+            Expr::Binary { left, operator, right } if operator == "&&" || operator == "||" => {
+                self.lower_short_circuit(left, operator, right)
+            }
+            Expr::Binary { left, operator, right } => {
+                let left = self.lower_expression(left);
+                let right = self.lower_expression(right);
+                let result = self.new_value();
+                self.emit(Instruction::Binary { result, operator: operator.clone(), left, right });
+                result
+            }
+            Expr::Member { object, name } => {
+                let object = self.lower_expression(object);
+                let result = self.new_value();
+                self.emit(Instruction::GetField { result, object, name: name.clone() });
+                result
+            }
+            Expr::Call { callee, arguments } => {
+                match callee.as_ref() {
+                    Expr::Name(name) => {
+                        let arguments = arguments.iter().map(|arg| self.lower_expression(arg)).collect();
+                        let result = self.new_value();
+                        self.emit(Instruction::Call { result, callee: name.clone(), receiver: None, arguments });
+                        result
+                    }
+                    Expr::Member { object, name } => {
+                        let receiver = self.lower_expression(object);
+                        let arguments = arguments.iter().map(|arg| self.lower_expression(arg)).collect();
+                        let result = self.new_value();
+                        self.emit(Instruction::Call { result, callee: name.clone(), receiver: Some(receiver), arguments });
+                        result
+                    }
+                    _ => {
+                        let callee = self.lower_expression(callee);
+                        let arguments = arguments.iter().map(|arg| self.lower_expression(arg)).collect();
+                        let result = self.new_value();
+                        self.emit(Instruction::CallIndirect { result, callee, arguments });
+                        result
+                    }
+                }
+            }
+            Expr::Group(inner) => self.lower_expression(inner),
+            Expr::Array(elements) => {
+                let elements = elements.iter().map(|element| self.lower_expression(element)).collect();
+                let result = self.new_value();
+                self.emit(Instruction::MakeArray { result, elements });
+                result
+            }
+            Expr::Index { target, index } => {
+                let target = self.lower_expression(target);
+                let index = self.lower_expression(index);
+                let result = self.new_value();
+                self.emit(Instruction::GetIndex { result, target, index });
+                result
+            }
+        }
+    }
+
+    fn lower_short_circuit(&mut self, left: &Expr, operator: &str, right: &Expr) -> ValueId {
+        // Store the branch result in a compiler-generated temporary. This avoids
+        // requiring a phi instruction while preserving lazy RHS evaluation.
+        let left_value = self.lower_expression(left);
+        let result_name = format!("$short_circuit_{}", self.next_value);
+        let rhs_block = self.new_block();
+        let bypass_block = self.new_block();
+        let merge_block = self.new_block();
+
+        let (then_block, else_block, bypass_value) = if operator == "&&" {
+            (rhs_block, bypass_block, false)
+        } else {
+            (bypass_block, rhs_block, true)
+        };
+        self.terminate(Terminator::Branch {
+            condition: left_value,
+            then_block,
+            else_block,
+        });
+
+        self.switch_to(bypass_block);
+        let bypass = self.constant(Constant::Boolean(bypass_value));
+        self.emit(Instruction::Store { name: result_name.clone(), value: bypass });
+        self.terminate(Terminator::Jump(merge_block));
+
+        self.switch_to(rhs_block);
+        let right_value = self.lower_expression(right);
+        self.emit(Instruction::Store { name: result_name.clone(), value: right_value });
+        self.terminate(Terminator::Jump(merge_block));
+
+        self.switch_to(merge_block);
+        let result = self.new_value();
+        self.emit(Instruction::Load { result, name: result_name });
+        result
+    }
+
+    fn constant(&mut self, value: Constant) -> ValueId {
+        let result = self.new_value();
+        self.emit(Instruction::Constant { result, value });
+        result
+    }
+
+    fn prepare_target(&mut self, target: &Expr) -> PreparedTarget {
+        match target {
+            Expr::Name(name) => PreparedTarget::Name(name.clone()),
+            Expr::Member { object, name } => PreparedTarget::Field {
+                object: self.lower_expression(object),
+                name: name.clone(),
+            },
+            Expr::Index { target, index } => PreparedTarget::Index {
+                target: self.lower_expression(target),
+                index: self.lower_expression(index),
+            },
+            Expr::Group(inner) => self.prepare_target(inner),
+            _ => PreparedTarget::Name(String::new()),
+        }
+    }
+
+    fn load_prepared_target(&mut self, target: &PreparedTarget) -> ValueId {
+        let result = self.new_value();
+        match target {
+            PreparedTarget::Name(name) => self.emit(Instruction::Load { result, name: name.clone() }),
+            PreparedTarget::Field { object, name } => self.emit(Instruction::GetField {
+                result, object: *object, name: name.clone(),
+            }),
+            PreparedTarget::Index { target, index } => self.emit(Instruction::GetIndex {
+                result, target: *target, index: *index,
+            }),
+        }
+        result
+    }
+
+    fn store_prepared_target(&mut self, target: PreparedTarget, value: ValueId) {
+        match target {
+            PreparedTarget::Name(name) => self.emit(Instruction::Store { name, value }),
+            PreparedTarget::Field { object, name } => self.emit(Instruction::SetField { object, name, value }),
+            PreparedTarget::Index { target, index } => self.emit(Instruction::SetIndex { target, index, value }),
+        }
+    }
+
+    fn lower_assignment(&mut self, left: &Expr, operator: &str, right: &Expr) -> ValueId {
+        // Evaluate the destination once, before the right-hand side, as required by
+        // the source language's left-to-right expression evaluation rule.
+        let target = self.prepare_target(left);
+        let previous = if operator == "=" { None } else { Some(self.load_prepared_target(&target)) };
+        let right = self.lower_expression(right);
+        let value = if let Some(previous) = previous {
+            let result = self.new_value();
+            self.emit(Instruction::Binary {
+                result,
+                operator: operator.trim_end_matches('=').to_string(),
+                left: previous,
+                right,
+            });
+            result
+        } else {
+            right
+        };
+        self.store_prepared_target(target, value);
+        value
+    }
+
+    fn lower_statement(&mut self, statement: &Statement) {
+        if self.current.is_none() { return; }
+        match statement {
+            Statement::Block(statements) => {
+                for statement in statements { self.lower_statement(statement); }
+            }
+            Statement::Return(value) => {
+                let value = value.as_ref().map(|value| self.lower_expression(value));
+                self.terminate(Terminator::Return(value));
+            }
+            Statement::Variable { name, initializer, .. } => {
+                if let Some(initializer) = initializer {
+                    let value = self.lower_expression(initializer);
+                    self.emit(Instruction::Store { name: name.clone(), value });
+                }
+            }
+            Statement::If { condition, then_branch, else_branch } => {
+                let condition = self.lower_expression(condition);
+                let then_block = self.new_block();
+                let else_block = self.new_block();
+                let merge_block = self.new_block();
+                self.terminate(Terminator::Branch { condition, then_block, else_block });
+
+                self.switch_to(then_block);
+                self.lower_statement(then_branch);
+                let then_falls_through = self.current.is_some();
+                if then_falls_through { self.terminate(Terminator::Jump(merge_block)); }
+
+                self.switch_to(else_block);
+                if let Some(branch) = else_branch { self.lower_statement(branch); }
+                let else_falls_through = self.current.is_some();
+                if else_falls_through { self.terminate(Terminator::Jump(merge_block)); }
+
+                if then_falls_through || else_falls_through {
+                    self.switch_to(merge_block);
+                } else {
+                    self.blocks[merge_block].terminator = Some(Terminator::Unreachable);
+                    self.current = None;
+                }
+            }
+            Statement::While { condition, body } => {
+                let condition_block = self.new_block();
+                let body_block = self.new_block();
+                let exit_block = self.new_block();
+                self.terminate(Terminator::Jump(condition_block));
+
+                self.switch_to(condition_block);
+                let condition = self.lower_expression(condition);
+                self.terminate(Terminator::Branch {
+                    condition,
+                    then_block: body_block,
+                    else_block: exit_block,
+                });
+
+                self.loops.push((exit_block, condition_block));
+                self.switch_to(body_block);
+                self.lower_statement(body);
+                if self.current.is_some() { self.terminate(Terminator::Jump(condition_block)); }
+                self.loops.pop();
+                self.switch_to(exit_block);
+            }
+            Statement::For { initializer, condition, increment, body } => {
+                if let Some(initializer) = initializer { self.lower_statement(initializer); }
+                let condition_block = self.new_block();
+                let body_block = self.new_block();
+                let increment_block = self.new_block();
+                let exit_block = self.new_block();
+                self.terminate(Terminator::Jump(condition_block));
+
+                self.switch_to(condition_block);
+                if let Some(condition) = condition {
+                    let condition = self.lower_expression(condition);
+                    self.terminate(Terminator::Branch { condition, then_block: body_block, else_block: exit_block });
+                } else {
+                    self.terminate(Terminator::Jump(body_block));
+                }
+
+                self.loops.push((exit_block, increment_block));
+                self.switch_to(body_block);
+                self.lower_statement(body);
+                if self.current.is_some() { self.terminate(Terminator::Jump(increment_block)); }
+
+                self.switch_to(increment_block);
+                if let Some(increment) = increment { self.lower_expression(increment); }
+                self.terminate(Terminator::Jump(condition_block));
+                self.loops.pop();
+                self.switch_to(exit_block);
+            }
+            Statement::Break => {
+                if let Some((break_block, _)) = self.loops.last().copied() {
+                    self.terminate(Terminator::Jump(break_block));
+                }
+            }
+            Statement::Continue => {
+                if let Some((_, continue_block)) = self.loops.last().copied() {
+                    self.terminate(Terminator::Jump(continue_block));
+                }
+            }
+            Statement::Expression(expression) => { self.lower_expression(expression); }
+        }
+    }
+
+    fn finish(mut self, function: &Function, name: String) -> IrFunction {
+        for statement in &function.body { self.lower_statement(statement); }
+        if self.current.is_some() { self.terminate(Terminator::Return(None)); }
+        IrFunction {
+            name,
+            parameters: function.parameters.iter().map(|parameter| parameter.name.clone()).collect(),
+            return_type: function.return_type.clone(),
+            entry: 0,
+            blocks: self.blocks,
+        }
+    }
+}
+
+fn lower_function(function: &Function, name: String) -> IrFunction {
+    FunctionLowerer::new().finish(function, name)
+}
+
+pub fn lower(program: &Program) -> IrModule {
+    let mut module = IrModule::default();
+    for item in &program.items {
+        match item {
+            Item::Function(function) => {
+                module.functions.push(lower_function(function, function.name.clone()));
+            }
+            Item::Class { name, members, .. }
+            | Item::Struct { name, members }
+            | Item::Interface { name, members } => {
+                for member in members {
+                    match member {
+                        Member::Method(function) => {
+                            module.functions.push(lower_function(function, format!("{name}::{}", function.name)));
+                        }
+                        Member::Constructor { parameters, body } => {
+                            let function = Function {
+                                name: name.clone(),
+                                return_type: "void".into(),
+                                parameters: parameters.clone(),
+                                body: body.clone(),
+                            };
+                            module.functions.push(lower_function(&function, format!("{name}::new")));
+                        }
+                        Member::Field { .. } | Member::Property { .. } => {}
+                    }
+                }
+            }
+            Item::Import(_) => {}
+        }
+    }
+    module
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::{lexer::lex, parser::Parser};
+    use super::{lower, Instruction, Terminator};
+
+    fn lower_source(source: &str) -> super::IrModule {
+        let program = Parser::new(lex(source).unwrap()).parse_program().unwrap();
+        lower(&program)
+    }
+
+    #[test]
+    fn lowers_function_values_and_return() {
+        let module = lower_source("عدد جمع(عدد الف، عدد ب) { بازگردان الف + ب؛ }");
+        let function = &module.functions[0];
+        assert!(function.blocks.iter().flat_map(|block| &block.instructions).any(|instruction| matches!(instruction, Instruction::Binary { operator, .. } if operator == "+")));
+        assert!(function.blocks.iter().any(|block| matches!(block.terminator, Some(Terminator::Return(Some(_))))));
+    }
+
+    #[test]
+    fn lowers_logical_and_with_a_lazy_rhs_block() {
+        let module = lower_source("درست‌نما بررسی(درست‌نما چپ) { بازگردان چپ && تابع_جانبی()؛ }");
+        let function = &module.functions[0];
+        assert!(function.blocks.iter().any(|block| matches!(block.terminator, Some(Terminator::Branch { .. }))));
+        let rhs_call_block = function.blocks.iter().position(|block| {
+            block.instructions.iter().any(|instruction| matches!(instruction, Instruction::Call { callee, .. } if callee == "تابع_جانبی"))
+        }).unwrap();
+        let entry = function.blocks.iter().find(|block| block.id == function.entry).unwrap();
+        let branch = entry.terminator.as_ref().unwrap();
+        assert!(matches!(branch, Terminator::Branch { then_block, else_block, .. } if *then_block == rhs_call_block || *else_block == rhs_call_block));
+    }
+
+    #[test]
+    fn lowers_logical_or_with_a_lazy_rhs_block() {
+        let module = lower_source("درست‌نما بررسی(درست‌نما چپ) { بازگردان چپ || تابع_جانبی()؛ }");
+        let function = &module.functions[0];
+        assert!(function.blocks.iter().any(|block| matches!(block.terminator, Some(Terminator::Branch { .. }))));
+        assert!(function.blocks.iter().any(|block| block.instructions.iter().any(|instruction| matches!(instruction, Instruction::Call { callee, .. } if callee == "تابع_جانبی"))));
+    }
+
+    #[test]
+    fn evaluates_method_receiver_before_arguments() {
+        let module = lower_source("تهی اجرا() { نو سازنده().روش(آرگومان())؛ }");
+        let function = &module.functions[0];
+        let instructions = &function.blocks[0].instructions;
+        let receiver_index = instructions.iter().position(|instruction| matches!(instruction, Instruction::NewObject { .. })).unwrap();
+        let argument_index = instructions.iter().position(|instruction| matches!(instruction, Instruction::Call { callee, .. } if callee == "آرگومان")).unwrap();
+        assert!(receiver_index < argument_index);
+    }
+
+    #[test]
+    fn lowers_if_else_into_control_flow_blocks() {
+        let module = lower_source("تهی اجرا(درست‌نما شرط) { اگر (شرط) { بازگردان؛ } وگرنه { بازگردان؛ } }");
+        let function = &module.functions[0];
+        assert!(function.blocks.iter().any(|block| matches!(block.terminator, Some(Terminator::Branch { .. }))));
+        assert!(function.blocks.iter().filter(|block| matches!(block.terminator, Some(Terminator::Return(None)))).count() == 2);
+    }
+
+    #[test]
+    fn lowers_loop_break_and_continue_edges() {
+        let module = lower_source("تهی اجرا() { تاوقتی (درست) { اگر (نادرست) { ادامه؛ } بشکن؛ } }");
+        let function = &module.functions[0];
+        assert!(function.blocks.iter().filter(|block| matches!(block.terminator, Some(Terminator::Jump(_)))).count() >= 3);
+    }
+
+    #[test]
+    fn lowers_methods_and_constructors() {
+        let module = lower_source("رده بازیکن { بازیکن() {} تهی حرکت() {} }");
+        assert!(module.functions.iter().any(|function| function.name == "بازیکن::new"));
+        assert!(module.functions.iter().any(|function| function.name == "بازیکن::حرکت"));
+    }
+}

@@ -1,0 +1,9 @@
+using Raphoc.Core;
+
+public class Program
+{
+    static void Start()
+    {
+        Print("Hello, world!");
+    }
+}

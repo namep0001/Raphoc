@@ -1,0 +1,20 @@
+[project]
+name = "hello-persian"
+version = "0.1.0"
+edition = "0.1"
+source_language = "fa"
+
+[build]
+entry = "src/برنامه.raphoc"
+target = "native"
+optimization = "release"
+
+[dependencies]
+# Package declarations will be resolved by the future Raphoc package manager.
+
+[python]
+enabled = false
+runtime = "3.12"
+
+[python.dependencies]
+# Persian facade packages will map to pinned external Python distributions.

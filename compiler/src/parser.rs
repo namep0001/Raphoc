@@ -1,0 +1,579 @@
+use crate::lexer::{Token, TokenKind};
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Program {
+    pub items: Vec<Item>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Item {
+    Import(String),
+    Class { name: String, base: Option<String>, members: Vec<Member> },
+    Struct { name: String, members: Vec<Member> },
+    Interface { name: String, members: Vec<Member> },
+    Function(Function),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Member {
+    Field { name: String, ty: String, initializer: Option<Expr> },
+    Method(Function),
+    Constructor { parameters: Vec<Parameter>, body: Vec<Statement> },
+    Property { name: String, ty: String, has_get: bool, has_set: bool },
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Function {
+    pub name: String,
+    pub return_type: String,
+    pub parameters: Vec<Parameter>,
+    pub body: Vec<Statement>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Parameter {
+    pub name: String,
+    pub ty: String,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Statement {
+    Block(Vec<Statement>),
+    Return(Option<Expr>),
+    Variable { name: String, ty: String, initializer: Option<Expr> },
+    If { condition: Expr, then_branch: Box<Statement>, else_branch: Option<Box<Statement>> },
+    While { condition: Expr, body: Box<Statement> },
+    For { initializer: Option<Box<Statement>>, condition: Option<Expr>, increment: Option<Expr>, body: Box<Statement> },
+    Break,
+    Continue,
+    Expression(Expr),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Expr {
+    Name(String),
+    Number(String),
+    String(String),
+    Character(String),
+    Boolean(bool),
+    Null,
+    This,
+    New { ty: String, arguments: Vec<Expr> },
+    Unary { operator: String, operand: Box<Expr> },
+    Binary { left: Box<Expr>, operator: String, right: Box<Expr> },
+    Member { object: Box<Expr>, name: String },
+    Call { callee: Box<Expr>, arguments: Vec<Expr> },
+    Group(Box<Expr>),
+    Array(Vec<Expr>),
+    Index { target: Box<Expr>, index: Box<Expr> },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ParseError {
+    pub message: String,
+    pub line: usize,
+    pub column: usize,
+}
+
+pub struct Parser {
+    tokens: Vec<Token>,
+    current: usize,
+}
+
+impl Parser {
+    pub fn new(tokens: Vec<Token>) -> Self { Self { tokens, current: 0 } }
+
+    fn peek(&self) -> Option<&Token> { self.tokens.get(self.current) }
+    fn peek_n(&self, offset: usize) -> Option<&Token> { self.tokens.get(self.current + offset) }
+    fn previous(&self) -> &Token { &self.tokens[self.current - 1] }
+    fn at_end(&self) -> bool { self.current >= self.tokens.len() }
+
+    fn error(&self, message: impl Into<String>) -> ParseError {
+        let (line, column) = self.peek().map(|t| (t.line, t.column)).unwrap_or_else(|| {
+            self.tokens.last().map(|t| (t.line, t.column + t.lexeme.chars().count())).unwrap_or((1, 1))
+        });
+        ParseError { message: message.into(), line, column }
+    }
+
+    fn advance(&mut self) -> Option<Token> {
+        if self.at_end() { None } else {
+            self.current += 1;
+            Some(self.tokens[self.current - 1].clone())
+        }
+    }
+
+    fn check_symbol(&self, symbol: &str) -> bool {
+        self.peek().is_some_and(|t| {
+            t.kind == TokenKind::Symbol && (
+                t.lexeme == symbol ||
+                (symbol == ";" && t.lexeme == "؛") ||
+                (symbol == "," && t.lexeme == "،")
+            )
+        })
+    }
+
+    fn check_keyword(&self, keyword: &'static str) -> bool {
+        self.peek().is_some_and(|t| t.kind == TokenKind::Keyword(keyword))
+    }
+
+    fn take_symbol(&mut self, symbol: &str) -> bool {
+        if self.check_symbol(symbol) { self.advance(); true } else { false }
+    }
+
+    fn take_keyword(&mut self, keyword: &'static str) -> bool {
+        if self.check_keyword(keyword) { self.advance(); true } else { false }
+    }
+
+    fn expect_symbol(&mut self, symbol: &str) -> Result<(), ParseError> {
+        if self.take_symbol(symbol) { Ok(()) } else { Err(self.error(format!("نشان «{symbol}» در اینجا لازم است"))) }
+    }
+
+    fn expect_identifier(&mut self) -> Result<String, ParseError> {
+        if self.peek().is_some_and(|t| t.kind == TokenKind::Identifier) {
+            Ok(self.advance().unwrap().lexeme)
+        } else { Err(self.error("نامی در اینجا لازم است")) }
+    }
+
+    fn parse_type(&mut self) -> Result<String, ParseError> {
+        let mut ty = if let Some(token) = self.peek() {
+            if token.kind == TokenKind::Identifier {
+                self.advance().unwrap().lexeme
+            } else if let TokenKind::Keyword(name) = token.kind {
+                if matches!(name, "void" | "int" | "float" | "double" | "string" | "char" | "bool" | "var") {
+                    self.advance();
+                    name.to_string()
+                } else {
+                    return Err(self.error("نام گونه در اینجا لازم است"));
+                }
+            } else {
+                return Err(self.error("نام گونه در اینجا لازم است"));
+            }
+        } else {
+            return Err(self.error("نام گونه در اینجا لازم است"));
+        };
+        while self.take_symbol("[") {
+            self.expect_symbol("]")?;
+            ty.push_str("[]");
+        }
+        Ok(ty)
+    }
+
+    fn skip_modifiers(&mut self) {
+        while self.check_keyword("public") || self.check_keyword("private") ||
+              self.check_keyword("protected") || self.check_keyword("static") {
+            self.advance();
+        }
+    }
+
+    pub fn parse_program(mut self) -> Result<Program, ParseError> {
+        let mut items = Vec::new();
+        while !self.at_end() {
+            self.skip_modifiers();
+            if self.take_keyword("using") {
+                if self.peek().is_some_and(|t| t.kind == TokenKind::Identifier && t.lexeme == "از") {
+                    self.advance();
+                }
+                let mut path = self.expect_identifier()?;
+                while self.take_symbol(".") { path.push('.'); path.push_str(&self.expect_identifier()?); }
+                self.expect_symbol(";")?;
+                items.push(Item::Import(path));
+            } else if self.take_keyword("class") {
+                items.push(self.parse_type_declaration("class")?);
+            } else if self.take_keyword("struct") {
+                items.push(self.parse_type_declaration("struct")?);
+            } else if self.take_keyword("interface") {
+                items.push(self.parse_type_declaration("interface")?);
+            } else {
+                let return_type = self.parse_type()?;
+                let name = self.expect_identifier()?;
+                self.expect_symbol("(")?;
+                let parameters = self.parse_parameters_after_open()?;
+                let body = self.parse_block()?;
+                items.push(Item::Function(Function { name, return_type, parameters, body }));
+            }
+        }
+        Ok(Program { items })
+    }
+
+    fn parse_type_declaration(&mut self, kind: &str) -> Result<Item, ParseError> {
+        let name = self.expect_identifier()?;
+        let base = if (kind == "class" || kind == "interface") && self.take_symbol(":") {
+            Some(self.expect_identifier()?)
+        } else { None };
+        self.expect_symbol("{")?;
+        let mut members = Vec::new();
+        while !self.check_symbol("}") && !self.at_end() {
+            self.skip_modifiers();
+            if self.peek().is_some_and(|t| t.kind == TokenKind::Identifier && t.lexeme == name)
+                && self.peek_n(1).is_some_and(|t| t.kind == TokenKind::Symbol && t.lexeme == "(") {
+                self.advance();
+                self.advance();
+                let parameters = self.parse_parameters_after_open()?;
+                let body = self.parse_block()?;
+                members.push(Member::Constructor { parameters, body });
+                continue;
+            }
+            let ty = self.parse_type()?;
+            let member_name = self.expect_identifier()?;
+            if self.take_symbol("(") {
+                let parameters = self.parse_parameters_after_open()?;
+                let body = if self.take_symbol(";") { Vec::new() } else { self.parse_block()? };
+                members.push(Member::Method(Function { name: member_name, return_type: ty, parameters, body }));
+            } else if self.take_symbol("{") {
+                let mut has_get = false;
+                let mut has_set = false;
+                while !self.check_symbol("}") && !self.at_end() {
+                    self.skip_modifiers();
+                    let accessor = self.expect_identifier()?;
+                    match accessor.as_str() {
+                        "get" | "دریافت" => has_get = true,
+                        "set" | "گماردن" => has_set = true,
+                        _ => return Err(self.error("در ویژگی تنها دریافت یا گماردن پذیرفته می‌شود")),
+                    }
+                    if self.take_symbol("{") {
+                        let mut depth = 1usize;
+                        while depth > 0 && !self.at_end() {
+                            if self.take_symbol("{") { depth += 1; }
+                            else if self.take_symbol("}") { depth -= 1; }
+                            else { self.advance(); }
+                        }
+                    } else {
+                        self.expect_symbol(";")?;
+                    }
+                }
+                self.expect_symbol("}")?;
+                if !has_get && !has_set { return Err(self.error("ویژگی باید دست‌کم یک دریافت یا گماردن داشته باشد")); }
+                members.push(Member::Property { name: member_name, ty, has_get, has_set });
+            } else {
+                let initializer = if self.take_symbol("=") { Some(self.parse_expression(0)?) } else { None };
+                self.expect_symbol(";")?;
+                members.push(Member::Field { name: member_name, ty, initializer });
+            }
+        }
+        self.expect_symbol("}")?;
+        match kind {
+            "class" => Ok(Item::Class { name, base, members }),
+            "struct" => Ok(Item::Struct { name, members }),
+            "interface" => Ok(Item::Interface { name, members }),
+            _ => Err(self.error("گونهٔ تعریف ناشناخته است")),
+        }
+    }
+
+    fn parse_parameters_after_open(&mut self) -> Result<Vec<Parameter>, ParseError> {
+        let mut parameters = Vec::new();
+        if self.take_symbol(")") { return Ok(parameters); }
+        loop {
+            let ty = self.parse_type()?;
+            let name = self.expect_identifier()?;
+            parameters.push(Parameter { name, ty });
+            if self.take_symbol(")") { break; }
+            self.expect_symbol(",")?;
+        }
+        Ok(parameters)
+    }
+
+    fn parse_block(&mut self) -> Result<Vec<Statement>, ParseError> {
+        self.expect_symbol("{")?;
+        let mut statements = Vec::new();
+        while !self.check_symbol("}") && !self.at_end() {
+            statements.push(self.parse_statement()?);
+        }
+        self.expect_symbol("}")?;
+        Ok(statements)
+    }
+
+    fn looks_like_variable_declaration(&self) -> bool {
+        let Some(first) = self.peek() else { return false; };
+        if !(first.kind == TokenKind::Identifier ||
+            matches!(first.kind, TokenKind::Keyword("void" | "int" | "float" | "double" | "string" | "char" | "bool" | "var"))) {
+            return false;
+        }
+        let mut offset = 1;
+        while self.peek_n(offset).is_some_and(|token| token.kind == TokenKind::Symbol && token.lexeme == "[")
+            && self.peek_n(offset + 1).is_some_and(|token| token.kind == TokenKind::Symbol && token.lexeme == "]") {
+            offset += 2;
+        }
+        self.peek_n(offset).is_some_and(|token| token.kind == TokenKind::Identifier)
+    }
+
+    fn parse_statement(&mut self) -> Result<Statement, ParseError> {
+        if self.looks_like_variable_declaration() {
+            let ty = self.parse_type()?;
+            let name = self.expect_identifier()?;
+            let initializer = if self.take_symbol("=") { Some(self.parse_expression(0)?) } else { None };
+            self.expect_symbol(";")?;
+            return Ok(Statement::Variable { name, ty, initializer });
+        }
+        if self.check_symbol("{") { return Ok(Statement::Block(self.parse_block()?)); }
+        if self.take_keyword("return") {
+            let value = if self.check_symbol(";") { None } else { Some(self.parse_expression(0)?) };
+            self.expect_symbol(";")?;
+            return Ok(Statement::Return(value));
+        }
+        if self.take_keyword("if") {
+            self.expect_symbol("(")?;
+            let condition = self.parse_expression(0)?;
+            self.expect_symbol(")")?;
+            let then_branch = Box::new(self.parse_statement()?);
+            let else_branch = if self.take_keyword("else") { Some(Box::new(self.parse_statement()?)) } else { None };
+            return Ok(Statement::If { condition, then_branch, else_branch });
+        }
+        if self.take_keyword("while") {
+            self.expect_symbol("(")?;
+            let condition = self.parse_expression(0)?;
+            self.expect_symbol(")")?;
+            let body = Box::new(self.parse_statement()?);
+            return Ok(Statement::While { condition, body });
+        }
+        if self.take_keyword("for") {
+            self.expect_symbol("(")?;
+            let initializer = if self.take_symbol(";") {
+                None
+            } else {
+                let statement = self.parse_for_initializer()?;
+                Some(Box::new(statement))
+            };
+            let condition = if self.check_symbol(";") { None } else { Some(self.parse_expression(0)?) };
+            self.expect_symbol(";")?;
+            let increment = if self.check_symbol(")") { None } else { Some(self.parse_expression(0)?) };
+            self.expect_symbol(")")?;
+            let body = Box::new(self.parse_statement()?);
+            return Ok(Statement::For { initializer, condition, increment, body });
+        }
+        if self.take_keyword("break") {
+            self.expect_symbol(";")?;
+            return Ok(Statement::Break);
+        }
+        if self.take_keyword("continue") {
+            self.expect_symbol(";")?;
+            return Ok(Statement::Continue);
+        }
+        let expression = self.parse_expression(0)?;
+        self.expect_symbol(";")?;
+        Ok(Statement::Expression(expression))
+    }
+
+    fn parse_for_initializer(&mut self) -> Result<Statement, ParseError> {
+        if self.looks_like_variable_declaration() {
+            let ty = self.parse_type()?;
+            let name = self.expect_identifier()?;
+            let initializer = if self.take_symbol("=") { Some(self.parse_expression(0)?) } else { None };
+            self.expect_symbol(";")?;
+            Ok(Statement::Variable { name, ty, initializer })
+        } else {
+            let expression = self.parse_expression(0)?;
+            self.expect_symbol(";")?;
+            Ok(Statement::Expression(expression))
+        }
+    }
+
+    fn precedence(operator: &str) -> u8 {
+        match operator {
+            "=" | "+=" | "-=" | "*=" | "/=" => 1,
+            "||" => 2, "&&" => 3, "==" | "!=" => 4,
+            "<" | ">" | "<=" | ">=" => 5,
+            "+" | "-" => 6, "*" | "/" | "%" => 7,
+            _ => 0,
+        }
+    }
+
+    fn parse_expression(&mut self, minimum: u8) -> Result<Expr, ParseError> {
+        let mut left = self.parse_prefix()?;
+        loop {
+            if self.take_symbol("[") {
+                let index = self.parse_expression(0)?;
+                self.expect_symbol("]")?;
+                left = Expr::Index { target: Box::new(left), index: Box::new(index) };
+                continue;
+            }
+            if self.take_symbol(".") {
+                let name = self.expect_identifier()?;
+                left = Expr::Member { object: Box::new(left), name };
+                continue;
+            }
+            if self.take_symbol("(") {
+                let mut arguments = Vec::new();
+                if !self.take_symbol(")") {
+                    loop {
+                        arguments.push(self.parse_expression(0)?);
+                        if self.take_symbol(")") { break; }
+                        self.expect_symbol(",")?;
+                    }
+                }
+                left = Expr::Call { callee: Box::new(left), arguments };
+                continue;
+            }
+            let operator = match self.peek() {
+                Some(t) if t.kind == TokenKind::Symbol => t.lexeme.clone(),
+                _ => break,
+            };
+            let precedence = Self::precedence(&operator);
+            if precedence < minimum || precedence == 0 { break; }
+            self.advance();
+            let next_minimum = if precedence == 1 { precedence } else { precedence + 1 };
+            let right = self.parse_expression(next_minimum)?;
+            left = Expr::Binary { left: Box::new(left), operator, right: Box::new(right) };
+        }
+        Ok(left)
+    }
+
+    fn parse_prefix(&mut self) -> Result<Expr, ParseError> {
+        if self.take_keyword("this") { return Ok(Expr::This); }
+        if self.take_keyword("new") {
+            let ty = self.parse_type()?;
+            self.expect_symbol("(")?;
+            let mut arguments = Vec::new();
+            if !self.take_symbol(")") {
+                loop {
+                    arguments.push(self.parse_expression(0)?);
+                    if self.take_symbol(")") { break; }
+                    self.expect_symbol(",")?;
+                }
+            }
+            return Ok(Expr::New { ty, arguments });
+        }
+        if self.take_symbol("!") || self.take_symbol("-") || self.take_symbol("+") {
+            let operator = self.previous().lexeme.clone();
+            let operand = self.parse_expression(8)?;
+            return Ok(Expr::Unary { operator, operand: Box::new(operand) });
+        }
+        if self.take_symbol("(") {
+            let expression = self.parse_expression(0)?;
+            self.expect_symbol(")")?;
+            return Ok(Expr::Group(Box::new(expression)));
+        }
+        if self.take_symbol("[") {
+            let mut values = Vec::new();
+            if !self.take_symbol("]") {
+                loop {
+                    values.push(self.parse_expression(0)?);
+                    if self.take_symbol("]") { break; }
+                    self.expect_symbol(",")?;
+                }
+            }
+            return Ok(Expr::Array(values));
+        }
+        let token = self.advance().ok_or_else(|| self.error("عبارت ناتمام است"))?;
+        Ok(match token.kind {
+            TokenKind::Identifier => Expr::Name(token.lexeme),
+            TokenKind::Number => Expr::Number(token.lexeme),
+            TokenKind::StringLiteral => Expr::String(token.lexeme),
+            TokenKind::CharacterLiteral => Expr::Character(token.lexeme),
+            TokenKind::Keyword("true") => Expr::Boolean(true),
+            TokenKind::Keyword("false") => Expr::Boolean(false),
+            TokenKind::Keyword("null") => Expr::Null,
+            _ => return Err(ParseError { message: "این نشانه نمی‌تواند آغازگر عبارت باشد".into(), line: token.line, column: token.column }),
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Item, Member, Parser, Statement};
+    use crate::lexer::lex;
+
+    #[test]
+    fn parses_persian_class_and_method() {
+        let source = "همگانی رده بازیکن { همگانی عدد جان = ۱۰۰; تهی آغاز() { اگر (جان > ۰) { چاپ(\"آماده\"); } } }";
+        let program = Parser::new(lex(source).unwrap()).parse_program().unwrap();
+        assert_eq!(program.items.len(), 1);
+        match &program.items[0] {
+            Item::Class { name, members, .. } => {
+                assert_eq!(name, "بازیکن");
+                assert_eq!(members.len(), 2);
+                assert!(matches!(members[0], Member::Field { .. }));
+                assert!(matches!(members[1], Member::Method(_)));
+            }
+            _ => panic!("expected class"),
+        }
+    }
+
+    #[test]
+    fn accepts_natural_persian_import_phrase() {
+        let source = "استفاده از رافوک.پایه; همگانی رده برنامه {}";
+        let program = Parser::new(lex(source).unwrap()).parse_program().unwrap();
+        assert_eq!(program.items[0], Item::Import("رافوک.پایه".into()));
+    }
+
+    #[test]
+    fn parses_native_persian_punctuation() {
+        let source = "استفاده از رافوک.پایه؛ همگانی رده برنامه { تهی آغاز() { چاپ(۱، ۲)؛ } }";
+        assert!(Parser::new(lex(source).unwrap()).parse_program().is_ok());
+    }
+
+    #[test]
+    fn parses_top_level_functions_in_both_languages() {
+        let english = "public int Add(int left, int right) { return left + right; }";
+        let persian = "همگانی عدد جمع(عدد راست، عدد چپ) { بازگردان راست + چپ؛ }";
+        assert!(Parser::new(lex(english).unwrap()).parse_program().is_ok());
+        assert!(Parser::new(lex(persian).unwrap()).parse_program().is_ok());
+    }
+
+    #[test]
+    fn parses_structs_and_interface_signatures() {
+        let source = "ساختار جایگاه { عدد ایکس; } پیمان حرکت { تهی جابه‌جا(عدد مقدار); }";
+        let program = Parser::new(lex(source).unwrap()).parse_program().unwrap();
+        assert!(matches!(program.items[0], Item::Struct { .. }));
+        assert!(matches!(program.items[1], Item::Interface { .. }));
+    }
+
+    #[test]
+    fn parses_array_literals_and_index_access() {
+        let source = "رده برنامه { تهی آغاز() { عدد شمار = [۱, ۲, ۳][۰]; } }";
+        let program = Parser::new(lex(source).unwrap()).parse_program().unwrap();
+        assert!(matches!(&program.items[0], Item::Class { members, .. } if matches!(&members[0], Member::Method(function) if matches!(function.body[0], Statement::Variable { .. }))));
+    }
+
+    #[test]
+    fn parses_array_type_declarations() {
+        let source = "رده بازیکن {} رده برنامه { بازیکن[] هدف؛ تهی آغاز() { بازیکن[] گروه = [نو بازیکن()]؛ } }";
+        let program = Parser::new(lex(source).unwrap()).parse_program().unwrap();
+        assert!(matches!(&program.items[1], Item::Class { members, .. } if matches!(&members[0], Member::Field { ty, .. } if ty == "بازیکن[]")));
+    }
+
+    #[test]
+    fn parses_object_creation_and_current_instance() {
+        let source = "رده بازیکن { بازیکن سازنده() { این.جان = ۱; } تهی آغاز() { بازیکن دیگر = نو بازیکن(); } }";
+        let program = Parser::new(lex(source).unwrap()).parse_program().unwrap();
+        match &program.items[0] {
+            Item::Class { members, .. } => {
+                assert!(matches!(members[0], Member::Method(_)));
+                assert!(matches!(members[1], Member::Method(_)));
+            }
+            _ => panic!("expected class"),
+        }
+    }
+
+    #[test]
+    fn parses_persian_for_loop_and_loop_controls() {
+        let source = "رده برنامه { تهی آغاز() { برای (عدد شمار = ۰; شمار < ۳; شمار += ۱) { اگر (شمار == ۲) { بشکن; } ادامه; } } }";
+        let program = Parser::new(lex(source).unwrap()).parse_program().unwrap();
+        match &program.items[0] {
+            Item::Class { members, .. } => match &members[0] {
+                Member::Method(function) => assert!(matches!(function.body[0], Statement::For { .. })),
+                _ => panic!("expected method"),
+            },
+            _ => panic!("expected class"),
+        }
+    }
+
+    #[test]
+    fn parses_auto_property_and_constructor() {
+        let source = "رده بازیکن { عدد جان { get; set; } بازیکن(عدد آغازین) { جان = آغازین; } }";
+        let program = Parser::new(lex(source).unwrap()).parse_program().unwrap();
+        match &program.items[0] {
+            Item::Class { members, .. } => {
+                assert!(matches!(members[0], Member::Property { has_get: true, has_set: true, .. }));
+                assert!(matches!(members[1], Member::Constructor { .. }));
+            }
+            _ => panic!("expected class"),
+        }
+    }
+
+    #[test]
+    fn parses_english_class_with_inheritance() {
+        let source = "public class Player : Entity { void Start() { return; } }";
+        let program = Parser::new(lex(source).unwrap()).parse_program().unwrap();
+        assert!(matches!(&program.items[0], Item::Class { base: Some(base), .. } if base == "Entity"));
+    }
+}

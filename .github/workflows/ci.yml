@@ -1,0 +1,45 @@
+name: CI
+
+on:
+  push:
+    branches: [main, "development/**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  compiler:
+    name: Rust compiler checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Test
+        run: cargo test --workspace
+      - name: Validate English examples
+        run: |
+          cargo run -p raphoc-compiler -- check examples/hello-en.raphoc
+          cargo run -p raphoc-compiler -- check examples/arrays-en.raphoc
+      - name: Validate Persian examples
+        run: |
+          cargo run -p raphoc-compiler -- check examples/hello-fa.raphoc
+          cargo run -p raphoc-compiler -- check examples/arrays-fa.raphoc
+          cargo run -p raphoc-compiler -- check examples/player-fa.raphoc
+          cargo run -p raphoc-compiler -- check examples/player-properties-fa.raphoc
+          cargo run -p raphoc-compiler -- check examples/player-unity-style-en.raphoc
+          cargo run -p raphoc-compiler -- check examples/player-unity-style-fa.raphoc
+          cargo run -p raphoc-compiler -- check examples/project/src/برنامه.raphoc
+          cargo run -p raphoc-compiler -- check examples/functions-fa.raphoc
+          cargo run -p raphoc-compiler -- بررسی examples/hello-fa.raphoc
+          cargo run -p raphoc-compiler -- واژه‌ها examples/hello-fa.raphoc
+      - name: Check visual editor JavaScript
+        run: node --check visual/editor/app.js
+      - name: Validate visual graph and locale JSON
+        run: |
+          python -m json.tool visual/schema/graph-v1.schema.json > /dev/null
+          python -m json.tool examples/move-forward.raphocgraph > /dev/null
+          python -m json.tool visual/locales/fa.json > /dev/null
+          python -m json.tool visual/locales/en.json > /dev/null
+      - name: Build
+        run: cargo build --workspace --release

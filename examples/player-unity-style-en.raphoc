@@ -1,0 +1,17 @@
+using Raphoc.Engine;
+
+public class Player : Entity
+{
+    public float Speed = 5f;
+    public string Name { get; set; }
+
+    void Start()
+    {
+        Log.Info($"Player {Name} spawned");
+    }
+
+    void Update()
+    {
+        Move(Vector3.Forward * Speed * Time.DeltaTime);
+    }
+}

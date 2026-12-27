@@ -1,0 +1,74 @@
+# Initial Raphoc grammar
+
+This document records the grammar currently accepted by the parser prototype. It is intentionally a subset, not the complete language specification. English and Persian keyword spellings map to the same token kinds.
+
+## Lexical forms
+
+- Identifiers: Unicode alphabetic start, followed by Unicode alphanumeric characters, underscore or zero-width non-joiner.
+- Integer and decimal literals: ASCII, Persian or Arabic-Indic digits, optional exponent and common numeric suffixes.
+- Strings: double-quoted, with backslash escapes; interpolated strings begin with `$\"`.
+- Character literals: single-quoted, with backslash escapes.
+- Comments: `// line` and `/* block */`.
+- Operators: arithmetic, comparison, logical, assignment and member-access punctuation supported by the lexer. Persian source may use «؛» for statement termination and «،» for argument separation.
+
+## Grammar subset (EBNF)
+
+```ebnf
+program        = { import | class-declaration | struct-declaration | interface-declaration | function-declaration } ;
+function-declaration = [ modifier ] type identifier "(" [ parameters ] ")" block ;
+import         = "using" [ "از" ] qualified-name ";" ;
+qualified-name = identifier { "." identifier } ;
+class-declaration = [ modifier ] "class" identifier [ ":" identifier ]
+                    "{" { member } "}" ;
+struct-declaration = [ modifier ] "struct" identifier "{" { member } "}" ;
+interface-declaration = [ modifier ] "interface" identifier [ ":" identifier ]
+                        "{" { member-signature } "}" ;
+member-signature = type identifier "(" [ parameters ] ")" ";" ;
+member         = { modifier }
+                 ( identifier "(" [ parameters ] ")" block
+                 | type identifier
+                   ( "(" [ parameters ] ")" block
+                   | "{" accessor { accessor } "}"
+                   | [ "=" expression ] ";" ) ) ;
+accessor       = ("get" | "set" | "دریافت" | "گماردن") [ block | ";" ] ;
+parameters     = parameter { "," parameter } ;
+parameter      = type identifier ;
+type           = ( identifier | "void" | "int" | "float" | "double" | "string" | "bool" | "var" ) { "[" "]" } ;
+modifier       = "public" | "private" | "protected" | "static" ;
+block          = "{" { statement } "}" ;
+statement      = block | "return" [ expression ] ";"
+               | "if" "(" expression ")" statement [ "else" statement ]
+               | "while" "(" expression ")" statement
+               | "for" "(" [ for-initializer ] ";" [ expression ] ";" [ expression ] ")" statement
+               | "break" ";" | "continue" ";"
+               | type identifier [ "=" expression ] ";"
+               | expression ";" ;
+for-initializer = type identifier [ "=" expression ] | expression ;
+expression     = prefix { postfix | binary-operation } ;
+prefix         = identifier | number | string | character | boolean | null | "this"
+               | "new" type "(" [ arguments ] ")"
+               | "[" [ arguments ] "]"
+               | ( "!" | "-" | "+" ) expression
+               | "(" expression ")" ;
+postfix        = "." identifier | "(" [ arguments ] ")" | "[" expression "]" ;
+arguments      = expression { "," expression } ;
+```
+
+The grammar above uses canonical English token names for readability. Persian source uses the equivalent Persian spellings listed in [the Persian language specification](persian-language.md). The parser also accepts constructors whose name matches the containing class and counted `for` loops with optional initializer, condition and increment clauses. It recognizes `break` and `continue` statements and rejects them outside a loop. Auto-properties with `get`/`set` or `دریافت`/`گماردن` accessors are supported; accessor bodies are currently skipped rather than semantically compiled. The parser supports array literals, indexed access and repeated array type suffixes such as `int[]` and `بازیکن[][]`. The type checker enforces invariant element types for mutable arrays; full collection semantics are not implemented. It does not yet support generic types, exceptions or lambdas. Interface declarations currently support method signatures only; interface conformance and implementation checking are not yet available.
+
+## Expression precedence
+
+From lowest to highest:
+
+1. Assignment: `=`, `+=`, `-=`, `*=`, `/=` (right associative).
+2. Logical OR: `||`.
+3. Logical AND: `&&`.
+4. Equality: `==`, `!=`.
+5. Comparison: `<`, `>`, `<=`, `>=`.
+6. Addition: `+`, `-`.
+7. Multiplication: `*`, `/`, `%`.
+8. Prefix: `!`, `-`, `+`.
+
+## Stability
+
+No grammar rule is stable until it has parser tests, diagnostic tests, and an entry in the normative language specification.

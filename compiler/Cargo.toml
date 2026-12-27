@@ -1,0 +1,12 @@
+[package]
+name = "raphoc-compiler"
+version = "0.1.0"
+edition = "2021"
+description = "Early compiler front-end foundation for the Raphoc programming language"
+license = "Apache-2.0"
+
+[[bin]]
+name = "raphoc"
+path = "src/main.rs"
+
+[dependencies]

@@ -690,7 +690,7 @@ pub fn check(program: &Program) -> Result<(), TypeError> {
                             check_definite_assignment(&function.parameters, &function.body)?;
                         }
                         Member::Constructor { parameters, body } => {
-                            let mut context = Context::new(name, &classes, &functions, info, Type::Void);
+                            let mut context = Context::new(name, &classes, &functions, Type::Void);
                             context.allow_unresolved_external = allow_unresolved_external;
                             for parameter in parameters {
                                 validate_declared_type(&parameter.ty, &classes, false)?;

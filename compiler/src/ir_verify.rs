@@ -274,7 +274,7 @@ fn verify_known_operand_types(
                             _ => true,
                         };
                         if !valid {
-                            return Err(fail(format!("unary operator '{operator}' cannot be applied to {ty:?} constant in block {}", block.id)));
+                            return Err(fail(format!("unary operator '{operator}' cannot be applied to {ty:?} value in block {}", block.id)));
                         }
                     }
                 }
@@ -484,7 +484,7 @@ fn verify_function(
 
     verify_instruction_shapes(function)?;
 
-    // Check types that are statically recoverable from literal constants.
+    // Check types recoverable from constants, compatible local stores, and unique direct calls.
     verify_direct_call_arities(function, signatures)?;
     let known_types = known_value_types(function, signatures);
     verify_known_operand_types(function, &known_types)?;

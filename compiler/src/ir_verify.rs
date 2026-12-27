@@ -826,6 +826,37 @@ mod tests {
     }
 
     #[test]
+    fn recognizes_persian_decimal_separator_when_checking_indices() {
+        let module = function(vec![block(0, vec![
+            Instruction::Constant { result: 0, value: Constant::Number("۱۲٫۵".into()) },
+            Instruction::Constant { result: 1, value: Constant::Number("۷".into()) },
+            Instruction::MakeArray { result: 2, elements: vec![1] },
+            Instruction::GetIndex { result: 3, target: 2, index: 0 },
+        ], Terminator::Return(None))]);
+        assert!(verify(&module).unwrap_err().message.contains("expected Int"));
+    }
+
+    #[test]
+    fn accepts_persian_integer_array_indices() {
+        let module = function(vec![block(0, vec![
+            Instruction::Constant { result: 0, value: Constant::Number("۲".into()) },
+            Instruction::Constant { result: 1, value: Constant::Number("۷".into()) },
+            Instruction::MakeArray { result: 2, elements: vec![1] },
+            Instruction::GetIndex { result: 3, target: 2, index: 0 },
+        ], Terminator::Return(None))]);
+        assert!(verify(&module).is_ok());
+    }
+
+    #[test]
+    fn rejects_double_constant_returned_as_float() {
+        let mut module = function(vec![block(0, vec![
+            Instruction::Constant { result: 0, value: Constant::Number("1d".into()) },
+        ], Terminator::Return(Some(0)))]);
+        module.functions[0].return_type = "float".into();
+        assert!(verify(&module).unwrap_err().message.contains("incompatible with return type"));
+    }
+
+    #[test]
     fn rejects_non_integer_constant_array_indices() {
         let module = function(vec![block(0, vec![
             Instruction::Constant { result: 0, value: Constant::Number("1.5".into()) },

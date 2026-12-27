@@ -20,7 +20,7 @@ This roadmap distinguishes implemented work from design goals. A feature is not 
 
 ## Milestone 2 — Type system
 
-- [ ] Complete static type system and inference (initial primitive-expression and local inference checks, inheritance and overload resolution exist).
+- [ ] Complete static type system and inference (initial primitive-expression and local inference checks, inheritance, overload resolution, array type declarations, integer indexing checks and mutable-array invariance exist).
 - [ ] Classes, structs, interfaces and generics.
 - [ ] Pattern matching and exhaustive checks.
 - [ ] Ownership, borrowing and lifetime analysis.

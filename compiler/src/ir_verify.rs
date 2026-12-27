@@ -250,7 +250,7 @@ fn verify_known_operand_types(
                     // must not hide an invalid literal on the other side.
                     if operator == "+" {
                         for (side, ty) in [("left", left_type), ("right", right_type)] {
-                            if ty.is_some_and(|ty| !is_numeric_type(*ty) && **ty != KnownType::String) {
+                            if ty.is_some_and(|ty| !is_numeric_type(*ty) && *ty != KnownType::String) {
                                 return Err(fail(format!("binary operator '+' requires numeric or String {side} operand, found {ty:?} in block {}", block.id)));
                             }
                         }

@@ -238,7 +238,10 @@ fn verify_function(function: &IrFunction) -> Result<(), IrVerificationError> {
         }
     }
 
-    let constant_types = known_constant_types(function);\n    verify_known_operand_types(function, &constant_types)?;\n\n    // Values are function-scoped. A definition must occur earlier in its block,
+    let constant_types = known_constant_types(function);
+    verify_known_operand_types(function, &constant_types)?;
+
+    // Values are function-scoped. A definition must occur earlier in its block,
     // or in a block that dominates every reachable use.
     let mut definitions = HashMap::<ValueId, (BlockId, usize)>::new();
     for block in &function.blocks {

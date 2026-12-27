@@ -55,10 +55,10 @@ fn lookup_method(
     })
 }
 
-fn validate_inheritance(classes: &HashMap<String, ClassInfo>) -> Result<(), TypeError> {
+fn validate_inheritance(classes: &HashMap<String, ClassInfo>, allow_external: bool) -> Result<(), TypeError> {
     for (name, info) in classes {
         if let Some(base) = &info.base {
-            if !classes.contains_key(base) {
+            if !classes.contains_key(base) && !allow_external {
                 return Err(type_error(format!("ردهٔ پایهٔ «{base}» برای «{name}» تعریف نشده است")));
             }
         }
@@ -468,9 +468,6 @@ impl AssignmentState {
             scope.insert(name.to_string(), initialized);
         }
     }
-    fn is_local(&self, name: &str) -> bool {
-        self.scopes.iter().rev().any(|scope| scope.contains_key(name))
-    }
     fn initialized(&self, name: &str) -> Option<bool> {
         self.scopes.iter().rev().find_map(|scope| scope.get(name).copied())
     }
@@ -640,7 +637,7 @@ pub fn check(program: &Program) -> Result<(), TypeError> {
         }
     }
 
-    validate_inheritance(&classes)?;
+    validate_inheritance(&classes, allow_unresolved_external)?;
 
     for item in &program.items {
         match item {

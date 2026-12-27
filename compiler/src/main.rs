@@ -1,5 +1,6 @@
 mod lexer;
 mod parser;
+mod ir;
 mod semantic;
 mod typecheck;
 
@@ -190,7 +191,7 @@ fn token_label(kind: lexer::TokenKind, persian: bool) -> &'static str {
 }
 
 fn usage() {
-    eprintln!("Raphoc compiler foundation / راهنمای مترجم رافوک\n\nEnglish commands:\n  raphoc normalize <source-file>\n  raphoc tokens <source-file>\n  raphoc parse <source-file>\n  raphoc check <source-file>\n\nفرمان‌های فارسی:\n  raphoc همسان‌سازی <پرونده>\n  raphoc واژه‌ها <پرونده>\n  raphoc درخت <پرونده>\n  raphoc بررسی <پرونده>");
+    eprintln!("Raphoc compiler foundation / راهنمای مترجم رافوک\n\nEnglish commands:\n  raphoc normalize <source-file>\n  raphoc tokens <source-file>\n  raphoc parse <source-file>\n  raphoc check <source-file>\n  raphoc ir <source-file>\n\nفرمان‌های فارسی:\n  raphoc همسان‌سازی <پرونده>\n  raphoc واژه‌ها <پرونده>\n  raphoc درخت <پرونده>\n  raphoc بررسی <پرونده>\n  raphoc میانی <پرونده>");
 }
 
 fn main() {
@@ -227,6 +228,25 @@ fn main() {
                 eprintln!("{}:{}:{}: {}", args[2], error.line, error.column, error.message);
                 process::exit(1);
             }
+        },
+        "ir" | "میانی" => match lexer::lex(&source).and_then(|tokens| {
+            check_delimiters(&source).map_err(|message| lexer::LexError { message, line: 1, column: 1 })?;
+            let program = parser::Parser::new(tokens).parse_program().map_err(|error| lexer::LexError {
+                message: error.message, line: error.line, column: error.column
+            })?;
+            semantic::validate(&program).map_err(|error| lexer::LexError {
+                message: error.message, line: 1, column: 1
+            })?;
+            typecheck::check(&program).map_err(|error| lexer::LexError {
+                message: error.message, line: 1, column: 1
+            })?;
+            Ok(program)
+        }) {
+            Ok(program) => {
+                let module = ir::lower(&program).expect("AST lowering should be infallible");
+                println!("{module:#?}");
+            },
+            Err(e) => { eprintln!("{}:{}:{}: {}", args[2], e.line, e.column, e.message); process::exit(1); }
         },
         "check" | "بررسی" => match lexer::lex(&source).and_then(|tokens| {
             check_delimiters(&source).map_err(|message| lexer::LexError { message, line: 1, column: 1 })?;

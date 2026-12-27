@@ -1135,6 +1135,12 @@ mod tests {
     }
 
     #[test]
+    fn propagates_array_types_through_fields_and_methods() {
+        let source = "رده انبار { عدد[] داده‌ها؛ عدد[] دریافت() { بازگردان این.داده‌ها؛ } } رده برنامه { تهی آغاز() { انبار انبار_اصلی = نو انبار()؛ عدد[] مقادیر = انبار_اصلی.دریافت()؛ عدد[] داده‌ها = انبار_اصلی.داده‌ها؛ } }";
+        assert!(compile_check(source).is_ok());
+    }
+
+    #[test]
     fn checks_array_parameters_and_return_types() {
         let source = "همگانی عدد[] نخست(عدد[] مقدار) { بازگردان مقدار؛ } رده برنامه { تهی آغاز() { عدد[] داده‌ها = [۱، ۲]؛ عدد[] نتیجه = نخست(داده‌ها)؛ } }";
         assert!(compile_check(source).is_ok());

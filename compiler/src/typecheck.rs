@@ -108,7 +108,7 @@ impl<'a> Context<'a> {
     fn new(
         class_name: &'a str,
         classes: &'a HashMap<String, ClassInfo>,
-        functions: &'a HashMap<String, MethodInfo>,
+        functions: &'a HashMap<String, Vec<MethodInfo>>,
         expected_return: Type,
     ) -> Self {
         Self {

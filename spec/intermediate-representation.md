@@ -26,16 +26,16 @@ The lowering pass creates basic blocks for `if/else`, `while`, and counted `for`
 
 Before printing IR, the compiler verifies unique block IDs, a valid entry block, existing branch targets, terminators, unique temporary definitions, valid value references, same-block definition order, and cross-block dominance. It also checks return-value presence and unique parameter names. Function metadata validation rejects empty function names, return types, and parameter names. Instruction-shape validation rejects unsupported unary/binary operators and empty local, field, object-type, or direct-callee names.
 
-A limited operand-type check is now applied when types are directly knowable from constant instructions:
+A conservative operand-type check is now applied to constants and local loads whose every store has a known, compatible type:
 - Branch conditions must be Boolean constants.
 - Each directly known operand of arithmetic and ordered comparisons is independently required to be numeric, even when the other operand is dynamic.
 - Each directly known operand of logical operators is independently required to be Boolean, even when the other operand is dynamic.
 - Unary logical negation requires a Boolean constant; unary numeric signs require numeric constants.
 - Equality checks reject known incompatible constant categories, while allowing null comparisons.
 - Numeric constants retain `int`, `float`, or `double` categories, including Persian digits and the Persian decimal separator. Numeric operators accept known numeric categories; array indices must be known integers; array literals reject incompatible known element categories while allowing numeric widening.
-- Return statements reject directly known constants that cannot be converted to the declared primitive return type. Numeric widening follows the current front-end rules (int to float/double, and float to double); string, character, and Boolean constants must match their corresponding primitive return type. Null constants are accepted for reference-like return types.
+- Return statements reject known values that cannot be converted to the declared primitive return type. Numeric widening follows the current front-end rules (int to float/double, and float to double); string, character, and Boolean values must match their corresponding primitive return type. Null values are accepted for reference-like return types.
 
-This is an early constant-derived validation layer, not a complete typed IR. Values produced by loads, calls, field access, array access, or object construction do not yet carry verified types. Return-value types, call signatures, field types, array element types, and general instruction constraints remain unchecked.
+Local type propagation is deliberately conservative: if any store to a local is unknown or incompatible, that local remains untyped because the current IR does not preserve lexical-scope identities. Values produced by calls, field access, array access, or object construction do not yet carry verified types. Call signatures, field types, full array element typing, and general instruction constraints remain unchecked. This is still an early validation layer, not a complete typed IR.
 
 ## Optimization
 

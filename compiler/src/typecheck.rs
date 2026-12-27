@@ -1214,6 +1214,12 @@ mod tests {
     }
 
     #[test]
+    fn supports_nested_block_variable_shadowing() {
+        let source = "رده برنامه { تهی آغاز() { عدد شمار = ۱؛ { عدد شمار = ۲؛ چاپ(شمار)؛ } چاپ(شمار)؛ } }";
+        assert!(compile_check(source).is_ok());
+    }
+
+    #[test]
     fn scopes_unbraced_if_branch_variables() {
         let source = "رده برنامه { تهی آغاز() { اگر (درست) عدد محلی = ۱؛ چاپ(محلی)؛ } }";
         assert!(compile_check(source).is_err());

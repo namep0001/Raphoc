@@ -59,11 +59,6 @@ pub struct IrModule {
     pub functions: Vec<IrFunction>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct LowerError {
-    pub message: String,
-}
-
 enum PreparedTarget {
     Name(String),
     Field { object: ValueId, name: String },
@@ -383,7 +378,7 @@ fn lower_function(function: &Function, name: String) -> IrFunction {
     FunctionLowerer::new().finish(function, name)
 }
 
-pub fn lower(program: &Program) -> Result<IrModule, LowerError> {
+pub fn lower(program: &Program) -> IrModule {
     let mut module = IrModule::default();
     for item in &program.items {
         match item {
@@ -414,7 +409,7 @@ pub fn lower(program: &Program) -> Result<IrModule, LowerError> {
             Item::Import(_) => {}
         }
     }
-    Ok(module)
+    module
 }
 
 #[cfg(test)]
@@ -424,7 +419,7 @@ mod tests {
 
     fn lower_source(source: &str) -> super::IrModule {
         let program = Parser::new(lex(source).unwrap()).parse_program().unwrap();
-        lower(&program).unwrap()
+        lower(&program)
     }
 
     #[test]

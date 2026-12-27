@@ -140,10 +140,6 @@ fn is_numeric_type(ty: KnownType) -> bool {
     matches!(ty, KnownType::Int | KnownType::Float | KnownType::Double)
 }
 
-fn numeric_type_compatible(left: KnownType, right: KnownType) -> bool {
-    is_numeric_type(left) && is_numeric_type(right)
-}
-
 fn known_constant_types(function: &IrFunction) -> HashMap<ValueId, KnownType> {
     let mut types = HashMap::new();
     for block in &function.blocks {
@@ -175,7 +171,7 @@ fn verify_known_operand_types(
                     if let Some(ty) = types.get(operand) {
                         let valid = match operator.as_str() {
                             "!" => *ty == KnownType::Boolean,
-                            "+" | "-" => *ty == KnownType::Int | KnownType::Float | KnownType::Double,
+                            "+" | "-" => is_numeric_type(*ty),
                             _ => true,
                         };
                         if !valid {
@@ -193,7 +189,7 @@ fn verify_known_operand_types(
                     // must not hide an invalid literal on the other side.
                     if numeric_operator {
                         for (side, ty) in [("left", left_type), ("right", right_type)] {
-                            if ty.is_some_and(|ty| *ty != KnownType::Number) {
+                            if ty.is_some_and(|ty| !is_numeric_type(*ty)) {
                                 return Err(fail(format!("binary operator '{operator}' requires a numeric {side} operand, found {ty:?} in block {}", block.id)));
                             }
                         }
@@ -222,11 +218,10 @@ fn verify_known_operand_types(
                     let known: Vec<KnownType> = elements.iter().filter_map(|value| types.get(value).copied()).collect();
                     if let Some(first) = known.first().copied() {
                         for current in known.iter().copied().skip(1) {
-                            let compatible = if is_numeric_type(first) && is_numeric_type(current) {
-                                true
-                            } else {
-                                first == current || first == KnownType::Null || current == KnownType::Null
-                            };
+                            let compatible = (is_numeric_type(first) && is_numeric_type(current))
+                                || first == current
+                                || (first == KnownType::Null && current == KnownType::String)
+                                || (current == KnownType::Null && first == KnownType::String);
                             if !compatible {
                                 return Err(fail(format!("array in block {} contains incompatible known element types {first:?} and {current:?}", block.id)));
                             }
@@ -254,7 +249,6 @@ fn constant_matches_return_type(value: &crate::ir::Constant, return_type: &str) 
     match normalized {
         "int" | "عدد" => match value {
             Constant::Number(number) => {
-                let lower = number.to_ascii_lowercase();
                 Some(known_number_type(number) == KnownType::Int)
             }
             _ => Some(false),
@@ -604,6 +598,37 @@ mod tests {
             block(1, vec![], Terminator::Return(None)),
         ]);
         assert!(verify(&module).unwrap_err().message.contains("expected Boolean"));
+    }
+
+    #[test]
+    fn rejects_non_integer_constant_array_indices() {
+        let module = function(vec![block(0, vec![
+            Instruction::Constant { result: 0, value: Constant::Number("1.5".into()) },
+            Instruction::Constant { result: 1, value: Constant::Number("10".into()) },
+            Instruction::MakeArray { result: 2, elements: vec![1] },
+            Instruction::GetIndex { result: 3, target: 2, index: 0 },
+        ], Terminator::Return(None))]);
+        assert!(verify(&module).unwrap_err().message.contains("expected Int"));
+    }
+
+    #[test]
+    fn rejects_incompatible_known_array_element_types() {
+        let module = function(vec![block(0, vec![
+            Instruction::Constant { result: 0, value: Constant::Number("1".into()) },
+            Instruction::Constant { result: 1, value: Constant::String("text".into()) },
+            Instruction::MakeArray { result: 2, elements: vec![0, 1] },
+        ], Terminator::Return(None))]);
+        assert!(verify(&module).unwrap_err().message.contains("incompatible known element types"));
+    }
+
+    #[test]
+    fn accepts_numeric_widening_in_known_array_elements() {
+        let module = function(vec![block(0, vec![
+            Instruction::Constant { result: 0, value: Constant::Number("1".into()) },
+            Instruction::Constant { result: 1, value: Constant::Number("2.5".into()) },
+            Instruction::MakeArray { result: 2, elements: vec![0, 1] },
+        ], Terminator::Return(None))]);
+        assert!(verify(&module).is_ok());
     }
 
     #[test]

@@ -28,7 +28,7 @@ This roadmap distinguishes implemented work from design goals. A feature is not 
 
 ## Milestone 3 — Native compiler
 
-- [x] Initial control-flow intermediate representation, AST lowering and structural verification (untyped prototype; no executable backend).
+- [x] Initial control-flow intermediate representation, AST lowering and structural verification (including CFG dominance and function return-value contracts; untyped prototype with no executable backend).
 - [ ] LLVM backend and optimization pipeline.
 - [ ] Native executable and library output.
 - [ ] Cross-platform target support.

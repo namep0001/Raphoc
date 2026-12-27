@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use crate::parser::{Expr, Function, Item, Member, Program, Statement};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -397,6 +397,152 @@ fn check_statement(statement: &Statement, context: &mut Context<'_>) -> Result<(
     check_statements(std::slice::from_ref(statement), context)
 }
 
+
+#[derive(Clone, Default)]
+struct AssignmentState {
+    scopes: Vec<HashMap<String, bool>>,
+}
+
+impl AssignmentState {
+    fn new() -> Self { Self { scopes: vec![HashMap::new()] } }
+    fn push(&mut self) { self.scopes.push(HashMap::new()); }
+    fn pop(&mut self) { if self.scopes.len() > 1 { self.scopes.pop(); } }
+    fn declare(&mut self, name: &str, initialized: bool) {
+        if let Some(scope) = self.scopes.last_mut() {
+            scope.insert(name.to_string(), initialized);
+        }
+    }
+    fn is_local(&self, name: &str) -> bool {
+        self.scopes.iter().rev().any(|scope| scope.contains_key(name))
+    }
+    fn initialized(&self, name: &str) -> Option<bool> {
+        self.scopes.iter().rev().find_map(|scope| scope.get(name).copied())
+    }
+    fn assign(&mut self, name: &str) {
+        for scope in self.scopes.iter_mut().rev() {
+            if let Some(value) = scope.get_mut(name) { *value = true; return; }
+        }
+    }
+    fn merge_branches(&mut self, left: &Self, right: &Self) {
+        for (index, scope) in self.scopes.iter_mut().enumerate() {
+            for (name, value) in scope.iter_mut() {
+                let a = left.scopes.get(index).and_then(|s| s.get(name)).copied().unwrap_or(*value);
+                let b = right.scopes.get(index).and_then(|s| s.get(name)).copied().unwrap_or(*value);
+                *value = a && b;
+            }
+        }
+    }
+}
+
+fn check_expression_assignment(expression: &Expr, state: &mut AssignmentState) -> Result<(), TypeError> {
+    match expression {
+        Expr::Name(name) => {
+            if state.initialized(name) == Some(false) {
+                return Err(type_error(format!("متغیر «{name}» پیش از مقداردهی خوانده شده است")));
+            }
+        }
+        Expr::Binary { left, operator, right } if matches!(operator.as_str(), "=" | "+=" | "-=" | "*=" | "/=") => {
+            if operator != "=" {
+                check_expression_assignment(left, state)?;
+            } else {
+                match left.as_ref() {
+                    Expr::Name(_) => {}
+                    Expr::Member { object, .. } => check_expression_assignment(object, state)?,
+                    Expr::Index { target, index } => {
+                        check_expression_assignment(target, state)?;
+                        check_expression_assignment(index, state)?;
+                    }
+                    Expr::Group(inner) => check_expression_assignment(inner, state)?,
+                    _ => {}
+                }
+            }
+            check_expression_assignment(right, state)?;
+            if operator == "=" {
+                if let Expr::Name(name) = left.as_ref() { state.assign(name); }
+                if let Expr::Group(inner) = left.as_ref() {
+                    if let Expr::Name(name) = inner.as_ref() { state.assign(name); }
+                }
+            }
+        }
+        Expr::Binary { left, right, .. } => {
+            check_expression_assignment(left, state)?;
+            check_expression_assignment(right, state)?;
+        }
+        Expr::Unary { operand, .. } | Expr::Group(operand) => check_expression_assignment(operand, state)?,
+        Expr::New { arguments, .. } | Expr::Array(arguments) => {
+            for argument in arguments { check_expression_assignment(argument, state)?; }
+        }
+        Expr::Member { object, .. } => check_expression_assignment(object, state)?,
+        Expr::Call { callee, arguments } => {
+            check_expression_assignment(callee, state)?;
+            for argument in arguments { check_expression_assignment(argument, state)?; }
+        }
+        Expr::Index { target, index } => {
+            check_expression_assignment(target, state)?;
+            check_expression_assignment(index, state)?;
+        }
+        Expr::Number(_) | Expr::String(_) | Expr::Character(_) | Expr::Boolean(_) | Expr::Null | Expr::This => {}
+    }
+    Ok(())
+}
+
+fn check_assignment_statements(statements: &[Statement], state: &mut AssignmentState) -> Result<(), TypeError> {
+    for statement in statements {
+        match statement {
+            Statement::Block(inner) => {
+                state.push();
+                check_assignment_statements(inner, state)?;
+                state.pop();
+            }
+            Statement::Return(value) => {
+                if let Some(value) = value { check_expression_assignment(value, state)?; }
+            }
+            Statement::Variable { name, initializer, .. } => {
+                if let Some(value) = initializer { check_expression_assignment(value, state)?; }
+                state.declare(name, initializer.is_some());
+            }
+            Statement::If { condition, then_branch, else_branch } => {
+                check_expression_assignment(condition, state)?;
+                let before = state.clone();
+                let mut then_state = before.clone();
+                check_assignment_statement(then_branch, &mut then_state)?;
+                let mut else_state = before.clone();
+                if let Some(branch) = else_branch {
+                    check_assignment_statement(branch, &mut else_state)?;
+                }
+                state.merge_branches(&then_state, &else_state);
+            }
+            Statement::While { condition, body } => {
+                check_expression_assignment(condition, state)?;
+                let mut loop_state = state.clone();
+                check_assignment_statement(body, &mut loop_state)?;
+            }
+            Statement::For { initializer, condition, increment, body } => {
+                state.push();
+                if let Some(initializer) = initializer { check_assignment_statement(initializer, state)?; }
+                if let Some(condition) = condition { check_expression_assignment(condition, state)?; }
+                let mut loop_state = state.clone();
+                check_assignment_statement(body, &mut loop_state)?;
+                if let Some(increment) = increment { check_expression_assignment(increment, &mut loop_state)?; }
+                state.pop();
+            }
+            Statement::Expression(expression) => check_expression_assignment(expression, state)?,
+            Statement::Break | Statement::Continue => {}
+        }
+    }
+    Ok(())
+}
+
+fn check_assignment_statement(statement: &Statement, state: &mut AssignmentState) -> Result<(), TypeError> {
+    check_assignment_statements(std::slice::from_ref(statement), state)
+}
+
+fn check_definite_assignment(function: &Function) -> Result<(), TypeError> {
+    let mut state = AssignmentState::new();
+    for parameter in &function.parameters { state.declare(&parameter.name, true); }
+    check_assignment_statements(&function.body, &mut state)
+}
+
 fn signature(function: &Function) -> MethodInfo {
     MethodInfo {
         return_type: type_from_name(&function.return_type),
@@ -482,6 +628,7 @@ pub fn check(program: &Program) -> Result<(), TypeError> {
                             context.allow_unresolved_external = allow_unresolved_external;
                             for parameter in &function.parameters { context.declare(&parameter.name, type_from_name(&parameter.ty)); }
                             check_statements(&function.body, &mut context)?;
+                            check_definite_assignment(function)?;
                         }
                         Member::Constructor { parameters, body } => {
                             let mut context = Context::new(name, &classes, &functions, info, Type::Void);
@@ -508,6 +655,7 @@ pub fn check(program: &Program) -> Result<(), TypeError> {
                 context.allow_unresolved_external = allow_unresolved_external;
                 for parameter in &function.parameters { context.declare(&parameter.name, type_from_name(&parameter.ty)); }
                 check_statements(&function.body, &mut context)?;
+                check_definite_assignment(function)?;
             }
             Item::Import(_) => {}
         }
@@ -649,6 +797,43 @@ mod tests {
     fn accepts_builtin_print_calls() {
         let source = "رده برنامه { تهی آغاز() { چاپ(۱)؛ Print(\"hello\"); } }";
         assert!(compile_check(source).is_ok());
+    }
+
+
+    #[test]
+    fn rejects_reading_uninitialized_local_variables() {
+        let source = "رده برنامه { تهی آغاز() { عدد شمار؛ چاپ(شمار)؛ } }";
+        assert!(compile_check(source).is_err());
+    }
+
+    #[test]
+    fn accepts_local_variable_initialized_before_read() {
+        let source = "رده برنامه { تهی آغاز() { عدد شمار؛ شمار = ۵؛ چاپ(شمار)؛ } }";
+        assert!(compile_check(source).is_ok());
+    }
+
+    #[test]
+    fn rejects_variable_initialized_on_only_one_if_branch() {
+        let source = "رده برنامه { تهی آغاز() { عدد شمار؛ اگر (درست) { شمار = ۱؛ } چاپ(شمار)؛ } }";
+        assert!(compile_check(source).is_err());
+    }
+
+    #[test]
+    fn accepts_variable_initialized_on_both_if_branches() {
+        let source = "رده برنامه { تهی آغاز() { عدد شمار؛ اگر (درست) { شمار = ۱؛ } وگرنه { شمار = ۲؛ } چاپ(شمار)؛ } }";
+        assert!(compile_check(source).is_ok());
+    }
+
+    #[test]
+    fn does_not_assume_while_loop_executes() {
+        let source = "رده برنامه { تهی آغاز() { عدد شمار؛ تاوقتی (درست) { شمار = ۱؛ } چاپ(شمار)؛ } }";
+        assert!(compile_check(source).is_err());
+    }
+
+    #[test]
+    fn compound_assignment_reads_existing_value() {
+        let source = "رده برنامه { تهی آغاز() { عدد شمار؛ شمار += ۱؛ } }";
+        assert!(compile_check(source).is_err());
     }
 
     #[test]

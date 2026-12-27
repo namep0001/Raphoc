@@ -282,12 +282,22 @@ impl Parser {
         Ok(statements)
     }
 
+    fn looks_like_variable_declaration(&self) -> bool {
+        let Some(first) = self.peek() else { return false; };
+        if !(first.kind == TokenKind::Identifier ||
+            matches!(first.kind, TokenKind::Keyword("void" | "int" | "float" | "double" | "string" | "char" | "bool" | "var"))) {
+            return false;
+        }
+        let mut offset = 1;
+        while self.peek_n(offset).is_some_and(|token| token.kind == TokenKind::Symbol && token.lexeme == "[")
+            && self.peek_n(offset + 1).is_some_and(|token| token.kind == TokenKind::Symbol && token.lexeme == "]") {
+            offset += 2;
+        }
+        self.peek_n(offset).is_some_and(|token| token.kind == TokenKind::Identifier)
+    }
+
     fn parse_statement(&mut self) -> Result<Statement, ParseError> {
-        let type_ahead = self.peek().is_some_and(|t| {
-            t.kind == TokenKind::Identifier ||
-            matches!(t.kind, TokenKind::Keyword("void" | "int" | "float" | "double" | "string" | "char" | "bool" | "var"))
-        }) && self.peek_n(1).is_some_and(|t| t.kind == TokenKind::Identifier);
-        if type_ahead {
+        if self.looks_like_variable_declaration() {
             let ty = self.parse_type()?;
             let name = self.expect_identifier()?;
             let initializer = if self.take_symbol("=") { Some(self.parse_expression(0)?) } else { None };
@@ -344,11 +354,7 @@ impl Parser {
     }
 
     fn parse_for_initializer(&mut self) -> Result<Statement, ParseError> {
-        let type_ahead = self.peek().is_some_and(|t| {
-            t.kind == TokenKind::Identifier ||
-            matches!(t.kind, TokenKind::Keyword("void" | "int" | "float" | "double" | "string" | "char" | "bool" | "var"))
-        }) && self.peek_n(1).is_some_and(|t| t.kind == TokenKind::Identifier);
-        if type_ahead {
+        if self.looks_like_variable_declaration() {
             let ty = self.parse_type()?;
             let name = self.expect_identifier()?;
             let initializer = if self.take_symbol("=") { Some(self.parse_expression(0)?) } else { None };

@@ -114,7 +114,14 @@ fn normalize(source: &str) -> String {
     out
 }
 
-fn check_delimiters(source: &str) -> Result<(), String> {
+fn source_position(source: &str, byte_offset: usize) -> (usize, usize) {
+    let prefix = &source[..byte_offset.min(source.len())];
+    let line = prefix.bytes().filter(|byte| *byte == b'\n').count() + 1;
+    let column = prefix.rsplit('\n').next().unwrap_or("").chars().count() + 1;
+    (line, column)
+}
+
+fn check_delimiters(source: &str) -> Result<(), (String, usize, usize)> {
     let mut stack: Vec<(char, usize)> = Vec::new();
     let mut chars = source.char_indices().peekable();
     let mut quote: Option<char> = None;
@@ -158,16 +165,24 @@ fn check_delimiters(source: &str) -> Result<(), String> {
             let expected = match c { ')' => '(', '}' => '{', ']' => '[', _ => unreachable!() };
             match stack.pop() {
                 Some((open, _)) if open == expected => {},
-                Some((open, pos)) => return Err(format!("نشان پایانی در جایگاه {byte} با نشان آغازین «{open}» در جایگاه {pos} سازگار نیست")),
-                None => return Err(format!("نشان پایانی «{c}» در جایگاه {byte} بی‌آغازگر است")),
+                Some((open, pos)) => {
+                    let (line, column) = source_position(source, byte);
+                    let (open_line, open_column) = source_position(source, pos);
+                    return Err((format!("نشان پایانی با نشان آغازین «{open}» در خط {open_line}، ستون {open_column} سازگار نیست"), line, column));
+                }
+                None => {
+                    let (line, column) = source_position(source, byte);
+                    return Err((format!("نشان پایانی «{c}» آغازگر ندارد"), line, column));
+                },
             }
         }
     }
     if let Some((open, pos)) = stack.pop() {
-        return Err(format!("نشان آغازین «{open}» در جایگاه {pos} بسته نشده است"));
+        let (line, column) = source_position(source, pos);
+        return Err((format!("نشان آغازین «{open}» بسته نشده است"), line, column));
     }
-    if quote.is_some() { return Err("رشته یا نویسهٔ متنی بسته نشده است".into()); }
-    if block_comment { return Err("دیدگاه چندخطی بسته نشده است".into()); }
+    if quote.is_some() { return Err(("رشته یا نویسهٔ متنی بسته نشده است".into(), 1, 1)); }
+    if block_comment { return Err(("دیدگاه چندخطی بسته نشده است".into(), 1, 1)); }
     Ok(())
 }
 
@@ -232,7 +247,7 @@ fn main() {
             }
         },
         "ir" | "میانی" => match lexer::lex(&source).and_then(|tokens| {
-            check_delimiters(&source).map_err(|message| lexer::LexError { message, line: 1, column: 1 })?;
+            check_delimiters(&source).map_err(|(message, line, column)| lexer::LexError { message, line, column })?;
             let program = parser::Parser::new(tokens).parse_program().map_err(|error| lexer::LexError {
                 message: error.message, line: error.line, column: error.column
             })?;
@@ -255,7 +270,7 @@ fn main() {
             Err(e) => { eprintln!("{}:{}:{}: {}", args[2], e.line, e.column, e.message); process::exit(1); }
         },
         "opt" | "بهینه" => match lexer::lex(&source).and_then(|tokens| {
-            check_delimiters(&source).map_err(|message| lexer::LexError { message, line: 1, column: 1 })?;
+            check_delimiters(&source).map_err(|(message, line, column)| lexer::LexError { message, line, column })?;
             let program = parser::Parser::new(tokens).parse_program().map_err(|error| lexer::LexError {
                 message: error.message, line: error.line, column: error.column
             })?;
@@ -283,7 +298,7 @@ fn main() {
             Err(e) => { eprintln!("{}:{}:{}: {}", args[2], e.line, e.column, e.message); process::exit(1); }
         },
         "check" | "بررسی" => match lexer::lex(&source).and_then(|tokens| {
-            check_delimiters(&source).map_err(|message| lexer::LexError { message, line: 1, column: 1 })?;
+            check_delimiters(&source).map_err(|(message, line, column)| lexer::LexError { message, line, column })?;
             let program = parser::Parser::new(tokens).parse_program().map_err(|error| lexer::LexError {
                 message: error.message, line: error.line, column: error.column
             })?;

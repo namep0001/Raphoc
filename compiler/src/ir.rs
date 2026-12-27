@@ -289,13 +289,20 @@ impl FunctionLowerer {
 
                 self.switch_to(then_block);
                 self.lower_statement(then_branch);
-                if self.current.is_some() { self.terminate(Terminator::Jump(merge_block)); }
+                let then_falls_through = self.current.is_some();
+                if then_falls_through { self.terminate(Terminator::Jump(merge_block)); }
 
                 self.switch_to(else_block);
                 if let Some(branch) = else_branch { self.lower_statement(branch); }
-                if self.current.is_some() { self.terminate(Terminator::Jump(merge_block)); }
+                let else_falls_through = self.current.is_some();
+                if else_falls_through { self.terminate(Terminator::Jump(merge_block)); }
 
-                self.switch_to(merge_block);
+                if then_falls_through || else_falls_through {
+                    self.switch_to(merge_block);
+                } else {
+                    self.blocks[merge_block].terminator = Some(Terminator::Unreachable);
+                    self.current = None;
+                }
             }
             Statement::While { condition, body } => {
                 let condition_block = self.new_block();
@@ -438,7 +445,7 @@ mod tests {
 
     #[test]
     fn lowers_loop_break_and_continue_edges() {
-        let module = lower_source("تهی اجرا() { تاوقتی (درست) { ادامه؛ بشکن؛ } }");
+        let module = lower_source("تهی اجرا() { تاوقتی (درست) { اگر (نادرست) { ادامه؛ } بشکن؛ } }");
         let function = &module.functions[0];
         assert!(function.blocks.iter().filter(|block| matches!(block.terminator, Some(Terminator::Jump(_)))).count() >= 3);
     }

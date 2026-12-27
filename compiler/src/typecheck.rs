@@ -1059,6 +1059,18 @@ mod tests {
     }
 
     #[test]
+    fn contextually_types_empty_array_field_initializers() {
+        let source = "رده برنامه { عدد[] داده‌ها = []؛ }";
+        assert!(compile_check(source).is_ok());
+    }
+
+    #[test]
+    fn contextually_types_empty_array_return_values() {
+        let source = "همگانی عدد[] بساز() { بازگردان []؛ }";
+        assert!(compile_check(source).is_ok());
+    }
+
+    #[test]
     fn accepts_empty_array_with_explicit_element_type() {
         let source = "رده برنامه { تهی آغاز() { عدد[] داده‌ها = []؛ } }";
         assert!(compile_check(source).is_ok());

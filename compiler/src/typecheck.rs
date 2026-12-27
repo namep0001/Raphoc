@@ -554,6 +554,32 @@ mod tests {
     }
 
     #[test]
+    fn rejects_unknown_local_types() {
+        let source = "رده برنامه { تهی آغاز() { ناشناخته مقدار؛ } }";
+        assert!(compile_check(source).is_err());
+    }
+
+    #[test]
+    fn rejects_unknown_field_and_parameter_types() {
+        let field = "رده برنامه { ناشناخته مقدار؛ }";
+        let parameter = "همگانی تهی اجرا(ناشناخته مقدار) {}";
+        assert!(compile_check(field).is_err());
+        assert!(compile_check(parameter).is_err());
+    }
+
+    #[test]
+    fn rejects_void_as_a_value_type() {
+        let source = "رده برنامه { تهی آغاز() { تهی مقدار؛ } }";
+        assert!(compile_check(source).is_err());
+    }
+
+    #[test]
+    fn accepts_user_defined_types_in_declarations() {
+        let source = "رده بازیکن {} رده برنامه { بازیکن هدف؛ تهی آغاز() { بازیکن مقدار = نو بازیکن()؛ } }";
+        assert!(compile_check(source).is_ok());
+    }
+
+    #[test]
     fn rejects_incompatible_persian_assignment() {
         let source = "رده برنامه { تهی آغاز() { رشته نام = ۱۲؛ } }";
         assert!(compile_check(source).is_err());

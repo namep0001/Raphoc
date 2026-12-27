@@ -252,6 +252,14 @@ fn verify_known_operand_types(
     let fail = |message: String| IrVerificationError { function: function.name.clone(), message };
     for block in &function.blocks {
         for instruction in &block.instructions {
+            for used in instruction_uses(instruction) {
+                if types.get(&used) == Some(&KnownType::Void) {
+                    return Err(fail(format!(
+                        "instruction in block {} uses void result %{used} as a value",
+                        block.id
+                    )));
+                }
+            }
             match instruction {
                 Instruction::Unary { operator, operand, .. } => {
                     if let Some(ty) = types.get(operand) {
@@ -629,6 +637,31 @@ mod tests {
             },
         ]};
         assert!(verify(&module).unwrap_err().message.contains("expected 1"));
+    }
+
+    #[test]
+    fn rejects_void_function_result_used_as_an_operand() {
+        let module = IrModule { functions: vec![
+            IrFunction {
+                name: "do_work".into(),
+                parameters: vec![],
+                return_type: "void".into(),
+                entry: 0,
+                blocks: vec![block(0, vec![], Terminator::Return(None))],
+            },
+            IrFunction {
+                name: "caller".into(),
+                parameters: vec![],
+                return_type: "void".into(),
+                entry: 0,
+                blocks: vec![block(0, vec![
+                    Instruction::Call { result: 0, callee: "do_work".into(), receiver: None, arguments: vec![] },
+                    Instruction::Constant { result: 1, value: Constant::Number("1".into()) },
+                    Instruction::Binary { result: 2, operator: "+".into(), left: 0, right: 1 },
+                ], Terminator::Return(None))],
+            },
+        ]};
+        assert!(verify(&module).unwrap_err().message.contains("uses void result"));
     }
 
     #[test]

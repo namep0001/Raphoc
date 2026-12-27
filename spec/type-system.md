@@ -2,7 +2,7 @@
 
 ## Status
 
-This document describes the current compiler foundation and the rules that future milestones must preserve. The implementation is an early static checker, not a complete sound type system. In particular, generic types, inheritance-aware member lookup, overload resolution, definite assignment, nullable analysis, ownership and borrow checking are not implemented.
+This document describes the current compiler foundation and the rules that future milestones must preserve. The implementation is an early static checker, not a complete sound type system. In particular, generic types, inheritance-aware member lookup, overload resolution, immutable bindings, nullable analysis, ownership and borrow checking are not implemented.
 
 ## Type categories
 
@@ -55,7 +55,7 @@ Void functions may omit a return statement. A return with a value must be compat
 1. Complete lexical name and type resolution, including imports and namespaces.
 2. Reject unresolved identifiers, calls and members instead of silently assigning unknown types.
 3. Add overload resolution, inheritance-aware lookup, generic types and constraints.
-4. Track definite assignment and immutable bindings.
+4. Add immutable bindings and strengthen flow-sensitive analysis.
 5. Define nullability and pattern matching rules.
 6. Implement ownership, borrowing and lifetime analysis as specified in the memory model.
 7. Add flow-sensitive narrowing and complete control-flow analysis.

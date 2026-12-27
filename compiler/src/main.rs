@@ -326,7 +326,7 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
-    use super::{check_delimiters, is_persian_source, normalize, token_label};
+    use super::{check_delimiters, is_persian_source, normalize, source_position, token_label};
 
     #[test]
     fn detects_persian_source_and_localizes_token_labels() {
@@ -365,6 +365,25 @@ mod tests {
     #[test]
     fn accepts_balanced_delimiters_and_ignores_literals() {
         assert!(check_delimiters(r#"تابع() { چاپ("}"); /* ] */ }"#).is_ok());
+    }
+
+    #[test]
+    fn reports_delimiter_errors_with_line_and_unicode_column() {
+        let error = check_delimiters("\n  رده(]").unwrap_err();
+        assert_eq!((error.1, error.2), (2, 7));
+    }
+
+    #[test]
+    fn reports_unclosed_delimiter_at_its_opening_position() {
+        let error = check_delimiters("\n  رده {").unwrap_err();
+        assert_eq!((error.1, error.2), (2, 7));
+    }
+
+    #[test]
+    fn converts_byte_offsets_to_unicode_character_columns() {
+        let source = "الف\n  رده";
+        let offset = source.find("رده").unwrap();
+        assert_eq!(source_position(source, offset), (2, 3));
     }
 
     #[test]

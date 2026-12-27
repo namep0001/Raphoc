@@ -44,7 +44,7 @@ Before printing IR, the compiler verifies:
 - Function return contracts: void functions cannot return values, non-void functions must return one.
 - Unique parameter names within each function.
 
-The verifier is structural and only checks the return-value presence contract. The optimizer folds supported constant unary/binary expressions within each basic block and replaces branches with known boolean conditions by direct jumps. It does not perform cross-block data-flow analysis, dead-code elimination, or instruction scheduling. It does not yet validate the actual type of returned values, operand types, call signatures, or instruction-specific type constraints.
+The verifier is structural and only checks the return-value presence contract. The optimizer folds supported constant unary/binary expressions within each basic block, replaces branches with known boolean conditions by direct jumps, then removes blocks unreachable from the function entry and renumbers the remaining control-flow graph. It does not perform cross-block data-flow analysis, general dead-code elimination, or instruction scheduling. It does not yet validate the actual type of returned values, operand types, call signatures, or instruction-specific type constraints.
 
 ## Current limitations
 

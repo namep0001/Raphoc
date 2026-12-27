@@ -243,7 +243,7 @@ fn main() {
             Ok(program)
         }) {
             Ok(program) => {
-                let module = ir::lower(&program).expect("AST lowering should be infallible");
+                let module = ir::lower(&program);
                 println!("{module:#?}");
             },
             Err(e) => { eprintln!("{}:{}:{}: {}", args[2], e.line, e.column, e.message); process::exit(1); }

@@ -367,9 +367,25 @@
               !node.position || !Number.isFinite(node.position.x) || !Number.isFinite(node.position.y)) throw new Error("invalid node");
           ids.add(node.id);
         }
+        const nodesById = new Map(loaded.nodes.map(node => [node.id, node]));
+        const occupiedInputs = new Set();
         for (const edge of loaded.connections) {
           if (!edge || !ids.has(edge.fromNode) || !ids.has(edge.toNode) ||
-              typeof edge.fromPin !== "string" || typeof edge.toPin !== "string") throw new Error("invalid connection");
+              edge.fromNode === edge.toNode ||
+              typeof edge.fromPin !== "string" || typeof edge.toPin !== "string") {
+            throw new Error("invalid connection");
+          }
+          const sourceNode = nodesById.get(edge.fromNode);
+          const targetNode = nodesById.get(edge.toNode);
+          const sourcePin = nodePins(sourceNode).find(pin => pin.id === edge.fromPin && pin.dir === "out");
+          const targetPin = nodePins(targetNode).find(pin => pin.id === edge.toPin && pin.dir === "in");
+          if (!sourcePin || !targetPin ||
+              (sourcePin.type !== targetPin.type && sourcePin.type !== "any" && targetPin.type !== "any")) {
+            throw new Error("invalid connection pins or types");
+          }
+          const inputKey = edge.toNode + ":" + edge.toPin;
+          if (occupiedInputs.has(inputKey)) throw new Error("input pin has multiple connections");
+          occupiedInputs.add(inputKey);
         }
         graph = { ...loaded, variables: loaded.variables || [], metadata: loaded.metadata || {} };
         locale = loaded.sourceLanguage === "en" ? "en" : "fa";

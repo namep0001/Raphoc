@@ -988,6 +988,12 @@ mod tests {
     }
 
     #[test]
+    fn rejects_covariant_array_arguments_during_overload_resolution() {
+        let source = "رده موجود {} رده بازیکن: موجود {} همگانی تهی پذیرش(موجود[] مقدار) {} رده برنامه { تهی آغاز() { بازیکن[] بازیکنان = [نو بازیکن()]؛ پذیرش(بازیکنان)؛ } }";
+        assert!(compile_check(source).is_err());
+    }
+
+    #[test]
     fn accepts_derived_values_where_base_types_are_expected() {
         let source = "رده موجود {} رده بازیکن: موجود {} همگانی تهی پذیرش(موجود مقدار) {} رده برنامه { تهی آغاز() { موجود هدف = نو بازیکن()؛ پذیرش(نو بازیکن())؛ } }";
         assert!(compile_check(source).is_ok());

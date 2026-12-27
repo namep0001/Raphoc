@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use crate::parser::{Expr, Function, Item, Member, Program, Statement};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -24,12 +24,73 @@ struct MethodInfo {
 
 #[derive(Debug, Clone, Default)]
 struct ClassInfo {
+    base: Option<String>,
     fields: HashMap<String, Type>,
     methods: HashMap<String, MethodInfo>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct TypeError {
+pub 
+fn lookup_field(
+    classes: &HashMap<String, ClassInfo>,
+    class_name: &str,
+    name: &str,
+    visited: &mut HashSet<String>,
+) -> Option<Type> {
+    if !visited.insert(class_name.to_string()) { return None; }
+    let info = classes.get(class_name)?;
+    info.fields.get(name).cloned().or_else(|| {
+        info.base.as_deref().and_then(|base| lookup_field(classes, base, name, visited))
+    })
+}
+
+fn lookup_method(
+    classes: &HashMap<String, ClassInfo>,
+    class_name: &str,
+    name: &str,
+    visited: &mut HashSet<String>,
+) -> Option<MethodInfo> {
+    if !visited.insert(class_name.to_string()) { return None; }
+    let info = classes.get(class_name)?;
+    info.methods.get(name).cloned().or_else(|| {
+        info.base.as_deref().and_then(|base| lookup_method(classes, base, name, visited))
+    })
+}
+
+fn validate_inheritance(classes: &HashMap<String, ClassInfo>) -> Result<(), TypeError> {
+    for (name, info) in classes {
+        if let Some(base) = &info.base {
+            if !classes.contains_key(base) {
+                return Err(type_error(format!("ردهٔ پایهٔ «{base}» برای «{name}» تعریف نشده است")));
+            }
+        }
+    }
+    fn visit(
+        name: &str,
+        classes: &HashMap<String, ClassInfo>,
+        visiting: &mut HashSet<String>,
+        visited: &mut HashSet<String>,
+    ) -> Result<(), TypeError> {
+        if visited.contains(name) { return Ok(()); }
+        if !visiting.insert(name.to_string()) {
+            return Err(type_error(format!("چرخهٔ ارث‌بری در ردهٔ «{name}» پیدا شد")));
+        }
+        if let Some(base) = classes.get(name).and_then(|info| info.base.as_deref()) {
+            visit(base, classes, visiting, visited)?;
+        }
+        visiting.remove(name);
+        visited.insert(name.to_string());
+        Ok(())
+    }
+    let mut visiting = HashSet::new();
+    let mut visited = HashSet::new();
+    for name in classes.keys() {
+        visit(name, classes, &mut visiting, &mut visited)?;
+    }
+    Ok(())
+}
+
+struct TypeError {
     pub message: String,
 }
 
@@ -77,7 +138,7 @@ impl<'a> Context<'a> {
         for scope in self.scopes.iter().rev() {
             if let Some(ty) = scope.get(name) { return ty.clone(); }
         }
-        self.fields.get(name).cloned().unwrap_or(Type::Unknown)
+        lookup_field(self.classes, self.class_name, name, &mut HashSet::new()).unwrap_or(Type::Unknown)
     }
 }
 
@@ -221,7 +282,7 @@ fn infer(expression: &Expr, context: &mut Context<'_>) -> Result<Type, TypeError
             let object_type = infer(object, context)?;
             if let Type::Named(class_name) = object_type {
                 if let Some(info) = context.classes.get(&class_name) {
-                    return info.fields.get(name).cloned()
+                    return lookup_field(context.classes, &class_name, name, &mut HashSet::new())
                         .ok_or_else(|| type_error(format!("ویژگی «{name}» در ردهٔ «{class_name}» تعریف نشده است")));
                 }
             }
@@ -229,10 +290,11 @@ fn infer(expression: &Expr, context: &mut Context<'_>) -> Result<Type, TypeError
         }
         Expr::Call { callee, arguments } => {
             let method = match callee.as_ref() {
-                Expr::Name(name) => context.methods.get(name).or_else(|| context.functions.get(name)).cloned(),
+                Expr::Name(name) => lookup_method(context.classes, context.class_name, name, &mut HashSet::new())
+                    .or_else(|| context.functions.get(name).cloned()),
                 Expr::Member { object, name } => {
                     match infer(object, context)? {
-                        Type::Named(class_name) => context.classes.get(&class_name).and_then(|info| info.methods.get(name)).cloned(),
+                        Type::Named(class_name) => lookup_method(context.classes, &class_name, name, &mut HashSet::new()),
                         _ => None,
                     }
                 }
@@ -559,9 +621,11 @@ pub fn check(program: &Program) -> Result<(), TypeError> {
     let allow_unresolved_external = program.items.iter().any(|item| matches!(item, Item::Import(_)));
     let mut classes = HashMap::new();
     for item in &program.items {
+        let base = match item { Item::Class { base, .. } => base.clone(), _ => None };
         match item {
             Item::Class { name, members, .. } | Item::Struct { name, members } | Item::Interface { name, members } => {
                 let mut info = ClassInfo::default();
+                info.base = base;
                 for member in members {
                     match member {
                         Member::Field { name, ty, .. } | Member::Property { name, ty, .. } => {
@@ -581,6 +645,8 @@ pub fn check(program: &Program) -> Result<(), TypeError> {
             _ => {}
         }
     }
+
+    validate_inheritance(&classes)?;
 
     for item in &program.items {
         match item {
@@ -805,6 +871,25 @@ mod tests {
     #[test]
     fn checks_definite_assignment_inside_constructors() {
         let source = "رده برنامه { برنامه() { عدد شمار؛ چاپ(شمار)؛ } }";
+        assert!(compile_check(source).is_err());
+    }
+
+
+    #[test]
+    fn resolves_inherited_fields_and_methods() {
+        let source = "رده موجود { عدد جان؛ عدد درمان(عدد مقدار) { بازگردان مقدار + ۱؛ } } رده بازیکن: موجود { تهی آغاز() { این.جان = درمان(۹۹)؛ چاپ(جان)؛ } }";
+        assert!(compile_check(source).is_ok());
+    }
+
+    #[test]
+    fn rejects_unknown_base_classes() {
+        let source = "رده بازیکن: ناشناخته {}";
+        assert!(compile_check(source).is_err());
+    }
+
+    #[test]
+    fn rejects_inheritance_cycles() {
+        let source = "رده الف: ب {} رده ب: الف {}";
         assert!(compile_check(source).is_err());
     }
 

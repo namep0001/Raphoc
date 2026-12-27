@@ -372,7 +372,11 @@ fn infer(expression: &Expr, context: &mut Context<'_>) -> Result<Type, TypeError
             if index_type != Type::Int && index_type != Type::Unknown {
                 return Err(type_error("نمایهٔ آرایه باید عدد صحیح باشد"));
             }
-            if let Type::Array(element) = target_type { Ok(*element) } else { Ok(Type::Unknown) }
+            match target_type {
+                Type::Array(element) => Ok(*element),
+                Type::Unknown => Ok(Type::Unknown),
+                _ => Err(type_error("فقط آرایه را می‌توان با نمایه خواند")),
+            }
         }
     }
 }
@@ -857,6 +861,12 @@ mod tests {
     fn checks_array_inference_and_indexing() {
         let source = "رده برنامه { تهی آغاز() { خودکار داده‌ها = [۱، ۲، ۳]؛ خودکار نخست = داده‌ها[۰]؛ چاپ(نخست)؛ } }";
         assert!(compile_check(source).is_ok());
+    }
+
+    #[test]
+    fn rejects_indexing_a_known_non_array_value() {
+        let source = "رده برنامه { تهی آغاز() { عدد شمار = ۱؛ خودکار مقدار = شمار[۰]؛ } }";
+        assert!(compile_check(source).is_err());
     }
 
     #[test]

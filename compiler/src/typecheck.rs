@@ -183,7 +183,9 @@ fn compatible(target: &Type, value: &Type) -> bool {
         (Type::Double, Type::Int | Type::Float) => true,
         (Type::Float, Type::Int) => true,
         (Type::Named(_), Type::Null) | (Type::Array(_), Type::Null) | (Type::String, Type::Null) => true,
-        (Type::Array(a), Type::Array(b)) => compatible(a, b),
+        // Arrays are mutable reference-like values. Covariant element conversion
+        // would allow writing a base value through a derived-array reference.
+        (Type::Array(a), Type::Array(b)) => a == b,
         _ => false,
     }
 }
@@ -967,6 +969,18 @@ mod tests {
     }
 
 
+
+    #[test]
+    fn rejects_covariant_assignments_between_mutable_arrays() {
+        let source = "رده موجود {} رده بازیکن: موجود {} رده برنامه { تهی آغاز() { بازیکن[] بازیکنان = [نو بازیکن()]؛ موجود[] موجودات = بازیکنان؛ } }";
+        assert!(compile_check(source).is_err());
+    }
+
+    #[test]
+    fn accepts_mutable_array_assignments_with_identical_element_types() {
+        let source = "رده بازیکن {} رده برنامه { تهی آغاز() { بازیکن[] نخست = [نو بازیکن()]؛ بازیکن[] دوم = نخست؛ } }";
+        assert!(compile_check(source).is_ok());
+    }
 
     #[test]
     fn accepts_derived_values_where_base_types_are_expected() {

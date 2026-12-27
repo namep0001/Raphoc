@@ -6,7 +6,7 @@ The Rust compiler crate contains an early Unicode-aware bilingual lexer and pars
 
 The compiler performs structural semantic checks, primitive and class-aware type checks, definite-assignment checks, inheritance-aware member lookup, and overload resolution for functions, methods and constructors.
 
-An initial control-flow intermediate representation (IR) lowers functions, methods and constructors into numbered basic blocks with explicit branches and jumps. The structural verifier checks block IDs and targets, required terminators, unique temporary-value definitions, use-before-definition, cross-block dominance, function return-value presence contracts, and unique parameter names. The IR is not typed SSA and cannot execute code. There is no native backend or executable output yet.
+An initial control-flow intermediate representation (IR) lowers functions, methods and constructors into numbered basic blocks with explicit branches and jumps. The structural verifier checks block IDs and targets, required terminators, unique temporary-value definitions, use-before-definition, cross-block dominance, function return-value presence contracts, and unique parameter names. A conservative block-local constant-folding pass is available through the `opt` / `بهینه` CLI command. The IR is not typed SSA and cannot execute code. There is no native backend or executable output yet.
 
 ## Requirements
 

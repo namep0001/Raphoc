@@ -93,6 +93,21 @@ fn type_from_name(name: &str) -> Type {
     }
 }
 
+fn validate_declared_type(name: &str, classes: &HashMap<String, ClassInfo>, allow_void: bool) -> Result<(), TypeError> {
+    let builtin = matches!(name, "int" | "عدد" | "float" | "اعشاری" | "double" | "دوریز" |
+        "string" | "رشته" | "char" | "نویسه" | "bool" | "درست‌نما");
+    if name == "void" || name == "تهی" {
+        return if allow_void { Ok(()) } else {
+            Err(type_error("گونهٔ تهی در این جایگاه مجاز نیست"))
+        };
+    }
+    if builtin || classes.contains_key(name) {
+        Ok(())
+    } else {
+        Err(type_error(format!("گونهٔ «{name}» تعریف نشده است")))
+    }
+}
+
 fn numeric(ty: &Type) -> bool {
     matches!(ty, Type::Int | Type::Float | Type::Double | Type::Unknown)
 }
@@ -303,6 +318,7 @@ fn check_statements(statements: &[Statement], context: &mut Context<'_>) -> Resu
                         return Err(type_error(format!("متغیر خودکار «{name}» باید مقدار آغازین داشته باشد")));
                     }
                 } else {
+                    validate_declared_type(ty, context.classes, false)?;
                     type_from_name(ty)
                 };
                 if let Some(value) = initializer {
@@ -396,6 +412,24 @@ pub fn check(program: &Program) -> Result<(), TypeError> {
                 let info = classes.get(name).expect("type information was collected");
                 for member in members {
                     match member {
+                        Member::Field { ty, .. } | Member::Property { ty, .. } => {
+                            validate_declared_type(ty, &classes, false)?;
+                        }
+                        Member::Method(function) => {
+                            validate_declared_type(&function.return_type, &classes, true)?;
+                            for parameter in &function.parameters {
+                                validate_declared_type(&parameter.ty, &classes, false)?;
+                            }
+                        }
+                        Member::Constructor { parameters, .. } => {
+                            for parameter in parameters {
+                                validate_declared_type(&parameter.ty, &classes, false)?;
+                            }
+                        }
+                    }
+                }
+                for member in members {
+                    match member {
                         Member::Field { name: field_name, ty, initializer: Some(value) } => {
                             let mut context = Context::new(name, &classes, &functions, info, Type::Void);
                             let expected = type_from_name(ty);
@@ -405,6 +439,10 @@ pub fn check(program: &Program) -> Result<(), TypeError> {
                             }
                         }
                         Member::Method(function) => {
+                            validate_declared_type(&function.return_type, &classes, true)?;
+                            for parameter in &function.parameters {
+                                validate_declared_type(&parameter.ty, &classes, false)?;
+                            }
                             let return_type = type_from_name(&function.return_type);
                             if !function.body.is_empty() {
                                 check_return_coverage(&function.name, &return_type, &function.body)?;
@@ -415,7 +453,10 @@ pub fn check(program: &Program) -> Result<(), TypeError> {
                         }
                         Member::Constructor { parameters, body } => {
                             let mut context = Context::new(name, &classes, &functions, info, Type::Void);
-                            for parameter in parameters { context.declare(&parameter.name, type_from_name(&parameter.ty)); }
+                            for parameter in parameters {
+                                validate_declared_type(&parameter.ty, &classes, false)?;
+                                context.declare(&parameter.name, type_from_name(&parameter.ty));
+                            }
                             check_statements(body, &mut context)?;
                         }
                         _ => {}
@@ -424,6 +465,10 @@ pub fn check(program: &Program) -> Result<(), TypeError> {
             }
             Item::Function(function) => {
                 let empty = ClassInfo::default();
+                validate_declared_type(&function.return_type, &classes, true)?;
+                for parameter in &function.parameters {
+                    validate_declared_type(&parameter.ty, &classes, false)?;
+                }
                 let return_type = type_from_name(&function.return_type);
                 check_return_coverage(&function.name, &return_type, &function.body)?;
                 let mut context = Context::new("", &classes, &functions, &empty, return_type);

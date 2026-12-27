@@ -206,8 +206,7 @@ fn compatible_with_classes(target: &Type, value: &Type, classes: &HashMap<String
     if compatible(target, value) { return true; }
     match (target, value) {
         (Type::Named(base), Type::Named(derived)) => is_subtype(derived, base, classes),
-        (Type::Array(target_element), Type::Array(value_element)) =>
-            compatible_with_classes(target_element, value_element, classes),
+        (Type::Array(target_element), Type::Array(value_element)) => target_element == value_element,
         _ => false,
     }
 }
@@ -390,7 +389,7 @@ fn conversion_cost(expected: &Type, actual: &Type, classes: &HashMap<String, Cla
             Some(2 + distance)
         }
         (Type::Named(_) | Type::Array(_) | Type::String, Type::Null) => Some(3),
-        (Type::Array(target), Type::Array(value)) => conversion_cost(target, value, classes),
+        (Type::Array(target), Type::Array(value)) if target == value => Some(0),
         _ => None,
     }
 }

@@ -28,6 +28,8 @@ pub struct Function {
     pub return_type: String,
     pub parameters: Vec<Parameter>,
     pub body: Vec<Statement>,
+    pub line: usize,
+    pub column: usize,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -184,12 +186,15 @@ impl Parser {
             } else if self.take_keyword("interface") {
                 items.push(self.parse_type_declaration("interface")?);
             } else {
+                let (line, column) = self.peek()
+                    .map(|token| (token.line, token.column))
+                    .unwrap_or((1, 1));
                 let return_type = self.parse_type()?;
                 let name = self.expect_identifier()?;
                 self.expect_symbol("(")?;
                 let parameters = self.parse_parameters_after_open()?;
                 let body = self.parse_block()?;
-                items.push(Item::Function(Function { name, return_type, parameters, body }));
+                items.push(Item::Function(Function { name, return_type, parameters, body, line, column }));
             }
         }
         Ok(Program { items })
@@ -213,12 +218,15 @@ impl Parser {
                 members.push(Member::Constructor { parameters, body });
                 continue;
             }
+            let (line, column) = self.peek()
+                .map(|token| (token.line, token.column))
+                .unwrap_or((1, 1));
             let ty = self.parse_type()?;
             let member_name = self.expect_identifier()?;
             if self.take_symbol("(") {
                 let parameters = self.parse_parameters_after_open()?;
                 let body = if self.take_symbol(";") { Vec::new() } else { self.parse_block()? };
-                members.push(Member::Method(Function { name: member_name, return_type: ty, parameters, body }));
+                members.push(Member::Method(Function { name: member_name, return_type: ty, parameters, body, line, column }));
             } else if self.take_symbol("{") {
                 let mut has_get = false;
                 let mut has_set = false;

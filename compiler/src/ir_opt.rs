@@ -69,6 +69,7 @@ fn compare_numeric_constants(left: &str, right: &str) -> Option<std::cmp::Orderi
         return Some(a.cmp(&b));
     }
     match (left.parse::<i64>(), right.parse::<i64>()) {
+        (Ok(a), Ok(b)) => Some(a.cmp(&b)),
         (Ok(a), Err(_)) => compare_integer_float(a, right.parse::<f64>().ok()?),
         (Err(_), Ok(b)) => compare_integer_float(b, left.parse::<f64>().ok()?).map(Ordering::reverse),
         (Err(_), Err(_)) => left.parse::<f64>().ok()?.partial_cmp(&right.parse::<f64>().ok()?),

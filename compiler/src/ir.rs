@@ -453,7 +453,6 @@ impl FunctionLowerer {
                 if self.current.is_some() { self.terminate(Terminator::Jump(condition_block)); }
                 self.loops.pop();
                 self.switch_to(exit_block);
-                self.pop_scope();
             }
             Statement::For { initializer, condition, increment, body } => {
                 self.push_scope();
@@ -474,7 +473,7 @@ impl FunctionLowerer {
 
                 self.loops.push((exit_block, increment_block));
                 self.switch_to(body_block);
-                self.lower_statement(body);
+                self.lower_scoped_statement(body);
                 if self.current.is_some() { self.terminate(Terminator::Jump(increment_block)); }
 
                 self.switch_to(increment_block);
@@ -482,6 +481,7 @@ impl FunctionLowerer {
                 self.terminate(Terminator::Jump(condition_block));
                 self.loops.pop();
                 self.switch_to(exit_block);
+                self.pop_scope();
             }
             Statement::Break => {
                 if let Some((break_block, _)) = self.loops.last().copied() {

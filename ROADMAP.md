@@ -32,6 +32,7 @@ This roadmap distinguishes implemented work from design goals. A feature is not 
 ## Milestone 3 — Native compiler
 
 - [x] Initial control-flow IR, AST lowering, structural verification and conservative constant optimization (dominance, return contracts, cross-block constant propagation and unreachable-block pruning).
+- [x] Reject duplicate function signatures in verified IR modules, canonicalizing bilingual built-in parameter type aliases while preserving distinct overloads.
 - [x] Initial verified-IR interpreter for scalar expressions, direct overload dispatch, branches, loops, arrays, supported constructors/methods, auto-property storage and console output; bounded execution prevents runaway programs.
 - [x] Decode common string/character escapes and Unicode scalar escapes (`\\u{HEX}`), with lexer support for escaped Unicode character literals and invalid-scalar rejection.
 - [x] Initial repeatable interpreter benchmark command with warm-up, five samples, and min/median/max reporting; wired into release CI.

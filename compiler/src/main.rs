@@ -125,10 +125,10 @@ fn source_position(source: &str, byte_offset: usize) -> (usize, usize) {
 fn check_delimiters(source: &str) -> Result<(), (String, usize, usize)> {
     let mut stack: Vec<(char, usize)> = Vec::new();
     let mut chars = source.char_indices().peekable();
-    let mut quote: Option<char> = None;
+    let mut quote: Option<(char, usize)> = None;
     let mut escaped = false;
     let mut line_comment = false;
-    let mut block_comment = false;
+    let mut block_comment: Option<usize> = None;
 
     while let Some((byte, c)) = chars.next() {
         let next = chars.peek().map(|(_, c)| *c);
@@ -136,14 +136,14 @@ fn check_delimiters(source: &str) -> Result<(), (String, usize, usize)> {
             if c == '\n' { line_comment = false; }
             continue;
         }
-        if block_comment {
+        if block_comment.is_some() {
             if c == '*' && next == Some('/') {
                 chars.next();
-                block_comment = false;
+                block_comment = None;
             }
             continue;
         }
-        if let Some(q) = quote {
+        if let Some((q, _)) = quote {
             if escaped { escaped = false; }
             else if c == '\\' { escaped = true; }
             else if c == q { quote = None; }
@@ -156,7 +156,7 @@ fn check_delimiters(source: &str) -> Result<(), (String, usize, usize)> {
         }
         if c == '/' && next == Some('*') {
             chars.next();
-            block_comment = true;
+            block_comment = Some(byte);
             continue;
         }
         if c == '"' || c == '\'' { quote = Some(c); continue; }
@@ -182,8 +182,14 @@ fn check_delimiters(source: &str) -> Result<(), (String, usize, usize)> {
         let (line, column) = source_position(source, pos);
         return Err((format!("نشان آغازین «{open}» بسته نشده است"), line, column));
     }
-    if quote.is_some() { return Err(("رشته یا نویسهٔ متنی بسته نشده است".into(), 1, 1)); }
-    if block_comment { return Err(("دیدگاه چندخطی بسته نشده است".into(), 1, 1)); }
+    if let Some((_, start)) = quote {
+        let (line, column) = source_position(source, start);
+        return Err(("رشته یا نویسهٔ متنی بسته نشده است".into(), line, column));
+    }
+    if let Some(start) = block_comment {
+        let (line, column) = source_position(source, start);
+        return Err(("دیدگاه چندخطی بسته نشده است".into(), line, column));
+    }
     Ok(())
 }
 
@@ -434,5 +440,17 @@ mod tests {
     #[test]
     fn rejects_unterminated_string() {
         assert!(check_delimiters(r#"چاپ("درود)"#).is_err());
+    }
+
+    #[test]
+    fn locates_unterminated_string_at_its_opening_quote() {
+        let error = check_delimiters("\\n  چاپ(\\\"متن").unwrap_err();
+        assert_eq!((error.1, error.2), (2, 7));
+    }
+
+    #[test]
+    fn locates_unterminated_block_comment_at_its_opening_delimiter() {
+        let error = check_delimiters("\\n  /* دیدگاه").unwrap_err();
+        assert_eq!((error.1, error.2), (2, 3));
     }
 }

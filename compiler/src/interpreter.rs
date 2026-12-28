@@ -281,8 +281,13 @@ fn binary(op: &str, a: Value, b: Value) -> Result<Value, RuntimeError> {
 
 /// Executes a verified module. A zero-argument function named main or آغاز is required.
 pub fn run(module: &IrModule) -> Result<String, RuntimeError> {
-    let entries: Vec<_> = module.functions.iter().filter(|f| matches!(f.name.as_str(), "main" | "آغاز") && f.parameters.is_empty()).collect();
-    if entries.len() != 1 { return Err(RuntimeError::new("برنامه باید دقیقاً یک تابع بدون ورودی با نام main یا آغاز داشته باشد")); }
+    let entries: Vec<_> = module.functions.iter().filter(|f| {
+        let short_name = f.name.rsplit("::").next().unwrap_or(&f.name);
+        matches!(short_name, "main" | "Main" | "آغاز") && f.parameters.is_empty()
+    }).collect();
+    if entries.len() != 1 {
+        return Err(RuntimeError::new("برنامه باید دقیقاً یک تابع یا روش بدون ورودی با نام main، Main یا آغاز داشته باشد"));
+    }
     let mut vm = Interpreter::new(module);
     vm.invoke(entries[0], Vec::new(), None)?;
     Ok(vm.output)
@@ -300,6 +305,10 @@ mod tests {
     }
     #[test] fn runs_persian_entry_and_unicode_output() {
         assert_eq!(execute("تهی آغاز() { چاپ(\"درود رافوک\"); }").unwrap(), "درود رافوک\n");
+    }
+    #[test] fn runs_class_entry_point() {
+        let s = "رده برنامه { ایستا تهی آغاز() { چاپ(\"سلام\")؛ } }";
+        assert_eq!(execute(s).unwrap(), "سلام\n");
     }
     #[test] fn runs_function_calls_and_arithmetic() {
         let s = "عدد جمع(عدد الف، عدد ب) { بازگردان الف + ب؛ } تهی آغاز() { چاپ(جمع(۲۰، ۲۲)); }";

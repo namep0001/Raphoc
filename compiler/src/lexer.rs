@@ -134,54 +134,122 @@ pub fn lex(source: &str) -> Result<Vec<Token>, LexError> {
             i += 1;
             advance(quote, &mut line, &mut column);
             let mut closed = false;
+            let mut character_units = 0usize;
             while i < chars.len() {
                 let x = chars[i];
+                if x == quote {
+                    advance(x, &mut line, &mut column);
+                    i += 1;
+                    closed = true;
+                    break;
+                }
                 if x == '\n' && quote == '\'' {
                     return Err(LexError { message: "نویسهٔ متنی نباید از خط بگذرد".into(), line: start_line, column: start_column });
                 }
-                advance(x, &mut line, &mut column);
-                i += 1;
-                if x == '\\' && i < chars.len() {
+                if x == '\\' {
+                    if i + 1 >= chars.len() || (quote == '\'' && chars[i + 1] == '\n') {
+                        return Err(LexError { message: "دنبالهٔ گریز در نویسهٔ متنی کامل نیست".into(), line, column });
+                    }
+                    advance(x, &mut line, &mut column);
+                    i += 1;
                     advance(chars[i], &mut line, &mut column);
                     i += 1;
-                } else if x == quote {
-                    closed = true;
-                    break;
+                } else {
+                    advance(x, &mut line, &mut column);
+                    i += 1;
+                }
+                if quote == '\'' {
+                    character_units += 1;
+                    if character_units > 1 {
+                        return Err(LexError { message: "نویسهٔ متنی باید دقیقاً یک نویسه یا دنبالهٔ گریز داشته باشد".into(), line: start_line, column: start_column });
+                    }
                 }
             }
             if !closed {
                 return Err(LexError { message: "رشته یا نویسه بسته نشده است".into(), line: start_line, column: start_column });
             }
+            if quote == '\'' && character_units != 1 {
+                return Err(LexError { message: "نویسهٔ متنی باید دقیقاً یک نویسه یا دنبالهٔ گریز داشته باشد".into(), line: start_line, column: start_column });
+            }
             kind = if quote == '"' { TokenKind::StringLiteral } else { TokenKind::CharacterLiteral };
         } else if digit_value(c).is_some() {
-            i += 1;
-            advance(c, &mut line, &mut column);
+            let mut seen_decimal = false;
+            let mut seen_exponent = false;
             while i < chars.len() {
-                if digit_value(chars[i]).is_some() {
+                let current = chars[i];
+                if digit_value(current).is_some() {
+                    advance(current, &mut line, &mut column);
                     i += 1;
-                    advance(chars[i - 1], &mut line, &mut column);
-                } else if chars[i] == '.' || chars[i] == '٫' {
+                } else if current == '_' {
+                    let previous_is_digit = i > start && digit_value(chars[i - 1]).is_some();
+                    let next_is_digit = i + 1 < chars.len() && digit_value(chars[i + 1]).is_some();
+                    if !previous_is_digit || !next_is_digit {
+                        return Err(LexError {
+                            message: "جداکنندهٔ زیرخط باید میان دو رقم باشد".into(),
+                            line,
+                            column,
+                        });
+                    }
+                    advance(current, &mut line, &mut column);
                     i += 1;
-                    advance(chars[i - 1], &mut line, &mut column);
-                } else if chars[i] == '_' {
+                } else if current == '.' || current == '٫' {
+                    if seen_decimal || seen_exponent {
+                        return Err(LexError {
+                            message: "عدد دارای جداکنندهٔ اعشاری نامعتبر است".into(),
+                            line,
+                            column,
+                        });
+                    }
+                    seen_decimal = true;
+                    advance(current, &mut line, &mut column);
                     i += 1;
-                    advance('_', &mut line, &mut column);
-                } else if (chars[i] == 'e' || chars[i] == 'E') && i + 1 < chars.len() {
+                } else if current == 'e' || current == 'E' {
+                    if seen_exponent {
+                        return Err(LexError {
+                            message: "عدد دارای توان تکراری است".into(),
+                            line,
+                            column,
+                        });
+                    }
+                    seen_exponent = true;
+                    advance(current, &mut line, &mut column);
                     i += 1;
-                    advance(chars[i - 1], &mut line, &mut column);
                     if i < chars.len() && (chars[i] == '+' || chars[i] == '-') {
                         advance(chars[i], &mut line, &mut column);
                         i += 1;
                     }
-                    while i < chars.len() && digit_value(chars[i]).is_some() {
-                        advance(chars[i], &mut line, &mut column);
-                        i += 1;
+                    if i >= chars.len() || digit_value(chars[i]).is_none() {
+                        return Err(LexError {
+                            message: "توان عدد باید دست‌کم یک رقم داشته باشد".into(),
+                            line,
+                            column,
+                        });
                     }
-                } else { break; }
+                } else {
+                    break;
+                }
             }
+            let suffix_start = i;
             while i < chars.len() && matches!(chars[i], 'f' | 'F' | 'd' | 'D' | 'u' | 'U' | 'l' | 'L') {
                 advance(chars[i], &mut line, &mut column);
                 i += 1;
+            }
+            let suffix: String = chars[suffix_start..i].iter().collect();
+            let lower_suffix = suffix.to_ascii_lowercase();
+            let valid_suffix = if lower_suffix.is_empty() {
+                true
+            } else if lower_suffix == "f" || lower_suffix == "d" {
+                !lower_suffix.is_empty()
+            } else {
+                !seen_decimal && !seen_exponent &&
+                    matches!(lower_suffix.as_str(), "u" | "l" | "ul" | "lu")
+            };
+            if !valid_suffix {
+                return Err(LexError {
+                    message: "پسوند عددی تکراری یا ناسازگار است".into(),
+                    line: start_line,
+                    column: start_column,
+                });
             }
             kind = TokenKind::Number;
         } else if ident_start(c) {
@@ -257,6 +325,47 @@ mod tests {
         let tokens = lex("رده بازیکن\n{ عدد جان = ۱۲; }").unwrap();
         assert_eq!(tokens[1].lexeme, "بازیکن");
         assert_eq!(tokens[2].line, 2);
+    }
+
+    #[test]
+    fn rejects_malformed_decimal_and_exponent_literals() {
+        for source in ["1.2.3", "1e", "1e+", "1e2e3", "1_", "1__2"] {
+            assert!(lex(source).is_err(), "accepted malformed number: {source}");
+        }
+    }
+
+    #[test]
+    fn accepts_valid_exponents_and_digit_separators() {
+        assert!(lex("1_000.25e-2 ۱۲٫۵e+۲").is_ok());
+    }
+
+    #[test]
+    fn accepts_supported_numeric_suffixes() {
+        assert!(lex("12u 12L 12UL 12lu 1.5f 2e3D").is_ok());
+    }
+
+    #[test]
+    fn rejects_repeated_or_incompatible_numeric_suffixes() {
+        for source in ["12uu", "12ll", "12ulul", "1.5u", "2e3L", "1.0fd", "3ff"] {
+            assert!(lex(source).is_err(), "accepted invalid numeric suffix: {source}");
+        }
+    }
+
+    #[test]
+    fn accepts_single_scalar_and_escaped_character_literals() {
+        assert!(lex("'a' 'ش' '\\n' '\\\\'").is_ok());
+    }
+
+    #[test]
+    fn rejects_empty_and_multi_character_literals() {
+        for source in ["''", "'ab'", "'سلام'"] {
+            assert!(lex(source).is_err(), "accepted invalid character literal: {source}");
+        }
+    }
+
+    #[test]
+    fn rejects_escaped_newline_in_character_literals() {
+        assert!(lex("'\\\n'").is_err());
     }
 
     #[test]

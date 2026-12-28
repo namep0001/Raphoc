@@ -99,6 +99,18 @@ fn validate_inheritance(classes: &HashMap<String, ClassInfo>, allow_external: bo
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TypeError {
     pub message: String,
+    pub line: usize,
+    pub column: usize,
+}
+
+impl TypeError {
+    fn at(mut self, line: usize, column: usize) -> Self {
+        if self.line == 1 && self.column == 1 {
+            self.line = line;
+            self.column = column;
+        }
+        self
+    }
 }
 
 struct Context<'a> {
@@ -108,6 +120,7 @@ struct Context<'a> {
     scopes: Vec<HashMap<String, Type>>,
     expected_return: Type,
     allow_unresolved_external: bool,
+    loop_depth: usize,
 }
 
 impl<'a> Context<'a> {
@@ -124,6 +137,7 @@ impl<'a> Context<'a> {
             scopes: vec![HashMap::new()],
             expected_return,
             allow_unresolved_external: true,
+            loop_depth: 0,
         }
     }
 
@@ -238,12 +252,20 @@ fn number_type(value: &str) -> Type {
     else { Type::Int }
 }
 
+fn unlocated(mut expression: &Expr) -> &Expr {
+    while let Expr::Located { expression: inner, .. } = expression {
+        expression = inner;
+    }
+    expression
+}
+
 fn type_error(message: impl Into<String>) -> TypeError {
-    TypeError { message: message.into() }
+    TypeError { message: message.into(), line: 1, column: 1 }
 }
 
 fn contains_empty_array_literal(expression: &Expr) -> bool {
     match expression {
+        Expr::Located { expression, .. } => contains_empty_array_literal(expression),
         Expr::Array(values) => values.is_empty() || values.iter().any(contains_empty_array_literal),
         Expr::Group(inner) => contains_empty_array_literal(inner),
         _ => false,
@@ -252,6 +274,7 @@ fn contains_empty_array_literal(expression: &Expr) -> bool {
 
 fn is_assignable(expression: &Expr) -> bool {
     match expression {
+        Expr::Located { expression, .. } => is_assignable(expression),
         Expr::Name(_) | Expr::Member { .. } | Expr::Index { .. } => true,
         Expr::Group(inner) => is_assignable(inner),
         _ => false,
@@ -260,6 +283,7 @@ fn is_assignable(expression: &Expr) -> bool {
 
 fn infer(expression: &Expr, context: &mut Context<'_>) -> Result<Type, TypeError> {
     match expression {
+        Expr::Located { expression, line, column } => infer(expression, context).map_err(|error| error.at(*line, *column)),
         Expr::Name(name) => {
             let ty = context.lookup(name);
             if ty == Type::Unknown && !context.allow_unresolved_external {
@@ -328,7 +352,7 @@ fn infer(expression: &Expr, context: &mut Context<'_>) -> Result<Type, TypeError
             Ok(Type::Unknown)
         }
         Expr::Call { callee, arguments } => {
-            let method = match callee.as_ref() {
+            let method = match unlocated(callee) {
                 Expr::Name(name) => lookup_method(context.classes, context.class_name, name, &mut HashSet::new())
                     .or_else(|| context.functions.get(name).cloned()),
                 Expr::Member { object, name } => {
@@ -341,11 +365,11 @@ fn infer(expression: &Expr, context: &mut Context<'_>) -> Result<Type, TypeError
             };
             if let Some(methods) = method {
                 Ok(resolve_overload(&methods, arguments, context)?.return_type)
-            } else if matches!(callee.as_ref(), Expr::Name(name) if matches!(name.as_str(), "Print" | "print" | "println" | "چاپ")) {
+            } else if matches!(unlocated(callee), Expr::Name(name) if matches!(name.as_str(), "Print" | "print" | "println" | "چاپ")) {
                 for argument in arguments { let _ = infer(argument, context)?; }
                 Ok(Type::Void)
             } else if !context.allow_unresolved_external {
-                let name = match callee.as_ref() {
+                let name = match unlocated(callee) {
                     Expr::Name(name) => name.clone(),
                     Expr::Member { name, .. } => name.clone(),
                     _ => "فراخوانی".into(),
@@ -396,7 +420,7 @@ fn expression_compatible(
     context: &mut Context<'_>,
 ) -> Result<bool, TypeError> {
     if let (Type::Array(expected_element), Expr::Array(values), Type::Array(_)) =
-        (expected, expression, actual)
+        (expected, unlocated(expression), actual)
     {
         if values.is_empty() { return Ok(true); }
         for value in values {
@@ -417,7 +441,7 @@ fn expression_conversion_cost(
     context: &mut Context<'_>,
 ) -> Result<Option<u32>, TypeError> {
     if let (Type::Array(expected_element), Expr::Array(values), Type::Array(_)) =
-        (expected, expression, actual)
+        (expected, unlocated(expression), actual)
     {
         if values.is_empty() { return Ok(Some(1)); }
         let mut total = 0;
@@ -489,6 +513,7 @@ fn resolve_overload(candidates: &[MethodInfo], arguments: &[Expr], context: &mut
 
 fn guarantees_return(statement: &Statement) -> bool {
     match statement {
+        Statement::Located { statement, .. } => guarantees_return(statement),
         Statement::Return(_) => true,
         Statement::Block(statements) => statements.iter().any(guarantees_return),
         Statement::If { then_branch, else_branch: Some(else_branch), .. } => {
@@ -517,6 +542,9 @@ fn check_return_coverage(
 fn check_statements(statements: &[Statement], context: &mut Context<'_>) -> Result<(), TypeError> {
     for statement in statements {
         match statement {
+            Statement::Located { statement, line, column } => {
+                check_statement(statement, context).map_err(|error| error.at(*line, *column))?;
+            }
             Statement::Block(inner) => {
                 context.push_scope();
                 check_statements(inner, context)?;
@@ -568,7 +596,10 @@ fn check_statements(statements: &[Statement], context: &mut Context<'_>) -> Resu
                 if condition_type != Type::Boolean && condition_type != Type::Unknown {
                     return Err(type_error("شرط حلقه باید از گونهٔ درست‌نما باشد"));
                 }
-                check_scoped_statement(body, context)?;
+                context.loop_depth += 1;
+                let result = check_scoped_statement(body, context);
+                context.loop_depth -= 1;
+                result?;
             }
             Statement::For { initializer, condition, increment, body } => {
                 context.push_scope();
@@ -580,10 +611,17 @@ fn check_statements(statements: &[Statement], context: &mut Context<'_>) -> Resu
                     }
                 }
                 if let Some(increment) = increment { let _ = infer(increment, context)?; }
-                check_scoped_statement(body, context)?;
+                context.loop_depth += 1;
+                let result = check_scoped_statement(body, context);
+                context.loop_depth -= 1;
+                result?;
                 context.pop_scope();
             }
-            Statement::Break | Statement::Continue => {}
+            Statement::Break | Statement::Continue => {
+                if context.loop_depth == 0 {
+                    return Err(type_error("دستورهای شکستن و ادامه فقط درون حلقه مجاز هستند"));
+                }
+            }
             Statement::Expression(expression) => { let _ = infer(expression, context)?; }
         }
     }
@@ -594,8 +632,16 @@ fn check_statement(statement: &Statement, context: &mut Context<'_>) -> Result<(
     check_statements(std::slice::from_ref(statement), context)
 }
 
+fn is_block_statement(statement: &Statement) -> bool {
+    match statement {
+        Statement::Located { statement, .. } => is_block_statement(statement),
+        Statement::Block(_) => true,
+        _ => false,
+    }
+}
+
 fn check_scoped_statement(statement: &Statement, context: &mut Context<'_>) -> Result<(), TypeError> {
-    if matches!(statement, Statement::Block(_)) {
+    if is_block_statement(statement) {
         check_statement(statement, context)
     } else {
         context.push_scope();
@@ -640,7 +686,11 @@ impl AssignmentState {
 }
 
 fn check_expression_assignment(expression: &Expr, state: &mut AssignmentState) -> Result<(), TypeError> {
+    if let Expr::Located { expression, line, column } = expression {
+        return check_expression_assignment(expression, state).map_err(|error| error.at(*line, *column));
+    }
     match expression {
+        Expr::Located { .. } => unreachable!("located expressions are handled before traversal"),
         Expr::Name(name) => {
             if state.initialized(name) == Some(false) {
                 return Err(type_error(format!("متغیر «{name}» پیش از مقداردهی خوانده شده است")));
@@ -650,7 +700,7 @@ fn check_expression_assignment(expression: &Expr, state: &mut AssignmentState) -
             if operator != "=" {
                 check_expression_assignment(left, state)?;
             } else {
-                match left.as_ref() {
+                match unlocated(left) {
                     Expr::Name(_) => {}
                     Expr::Member { object, .. } => check_expression_assignment(object, state)?,
                     Expr::Index { target, index } => {
@@ -663,9 +713,9 @@ fn check_expression_assignment(expression: &Expr, state: &mut AssignmentState) -
             }
             check_expression_assignment(right, state)?;
             if operator == "=" {
-                if let Expr::Name(name) = left.as_ref() { state.assign(name); }
-                if let Expr::Group(inner) = left.as_ref() {
-                    if let Expr::Name(name) = inner.as_ref() { state.assign(name); }
+                if let Expr::Name(name) = unlocated(left) { state.assign(name); }
+                if let Expr::Group(inner) = unlocated(left) {
+                    if let Expr::Name(name) = unlocated(inner) { state.assign(name); }
                 }
             }
         }
@@ -694,6 +744,9 @@ fn check_expression_assignment(expression: &Expr, state: &mut AssignmentState) -
 fn check_assignment_statements(statements: &[Statement], state: &mut AssignmentState) -> Result<(), TypeError> {
     for statement in statements {
         match statement {
+            Statement::Located { statement, line, column } => {
+                check_assignment_statement(statement, state).map_err(|error| error.at(*line, *column))?;
+            }
             Statement::Block(inner) => {
                 state.push();
                 check_assignment_statements(inner, state)?;
@@ -831,13 +884,13 @@ pub fn check(program: &Program) -> Result<(), TypeError> {
                             }
                             let return_type = type_from_name(&function.return_type);
                             if !function.body.is_empty() {
-                                check_return_coverage(&function.name, &return_type, &function.body)?;
+                                check_return_coverage(&function.name, &return_type, &function.body).map_err(|error| error.at(function.line, function.column))?;
                             }
                             let mut context = Context::new(name, &classes, &functions, return_type);
                             context.allow_unresolved_external = allow_unresolved_external;
                             for parameter in &function.parameters { context.declare(&parameter.name, type_from_name(&parameter.ty)); }
-                            check_statements(&function.body, &mut context)?;
-                            check_definite_assignment(&function.parameters, &function.body)?;
+                            check_statements(&function.body, &mut context).map_err(|error| error.at(function.line, function.column))?;
+                            check_definite_assignment(&function.parameters, &function.body).map_err(|error| error.at(function.line, function.column))?;
                         }
                         Member::Constructor { parameters, body } => {
                             let mut context = Context::new(name, &classes, &functions, Type::Void);
@@ -880,6 +933,22 @@ mod tests {
     fn compile_check(source: &str) -> Result<(), super::TypeError> {
         let program = Parser::new(lex(source).unwrap()).parse_program().unwrap();
         check(&program)
+    }
+
+    #[test]
+    fn reports_type_errors_at_the_failing_expression() {
+        let source = "رده برنامه {\n  تهی آغاز() {\n    چاپ(شناسه_گمشده)؛\n  }\n}";
+        let error = compile_check(source).unwrap_err();
+        assert_eq!((error.line, error.column), (3, 9));
+        assert!(error.message.contains("شناسهٔ"));
+    }
+
+    #[test]
+    fn reports_binary_type_errors_at_the_operator() {
+        let source = "رده برنامه {\n  تهی آغاز() {\n    چاپ(۱ + درست)؛\n  }\n}";
+        let error = compile_check(source).unwrap_err();
+        assert_eq!((error.line, error.column), (3, 11));
+        assert!(error.message.contains("عمل ریاضی"));
     }
 
     #[test]
@@ -978,7 +1047,7 @@ mod tests {
 
     #[test]
     fn supports_persian_character_type_and_literal() {
-        let source = "رده برنامه { تهی آغاز() { نویسه حرف = 'الف'؛ } }";
+        let source = "رده برنامه { تهی آغاز() { نویسه حرف = 'ا'؛ } }";
         assert!(compile_check(source).is_ok());
     }
 
@@ -1211,6 +1280,24 @@ mod tests {
     fn rejects_inheritance_cycles() {
         let source = "رده الف: ب {} رده ب: الف {}";
         assert!(compile_check(source).is_err());
+    }
+
+    #[test]
+    fn rejects_break_outside_loop() {
+        let source = "رده برنامه { تهی آغاز() { بشکن؛ } }";
+        assert!(compile_check(source).is_err());
+    }
+
+    #[test]
+    fn rejects_continue_outside_loop() {
+        let source = "رده برنامه { تهی آغاز() { ادامه؛ } }";
+        assert!(compile_check(source).is_err());
+    }
+
+    #[test]
+    fn accepts_break_and_continue_inside_nested_loops() {
+        let source = "رده برنامه { تهی آغاز() { تاوقتی (درست) { برای (;;) { بشکن؛ ادامه؛ } } } }";
+        assert!(compile_check(source).is_ok());
     }
 
     #[test]

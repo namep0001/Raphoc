@@ -20,6 +20,15 @@ fn validate_statements(statements: &[Statement], is_void: bool, loop_depth: usiz
     let mut locals = HashSet::new();
     for statement in statements {
         match statement {
+            Statement::Located { statement, .. } => {
+                if let Statement::Variable { name, .. } = statement.as_ref() {
+                    if !locals.insert(name.as_str()) {
+                        return Err(SemanticError { message: format!("نام متغیر «{name}» در این بخش تکرار شده است") });
+                    }
+                } else {
+                    validate_statement(statement, is_void, loop_depth)?;
+                }
+            }
             Statement::Variable { name, .. } => {
                 if !locals.insert(name.as_str()) {
                     return Err(SemanticError { message: format!("نام متغیر «{name}» در این بخش تکرار شده است") });
@@ -57,6 +66,7 @@ fn validate_return(value: &Option<crate::parser::Expr>, is_void: bool) -> Result
 
 fn validate_statement(statement: &Statement, is_void: bool, loop_depth: usize) -> Result<(), SemanticError> {
     match statement {
+        Statement::Located { statement, .. } => validate_statement(statement, is_void, loop_depth),
         Statement::Block(inner) => validate_statements(inner, is_void, loop_depth),
         Statement::Return(value) => validate_return(value, is_void),
         Statement::If { then_branch, else_branch, .. } => {
@@ -140,6 +150,8 @@ pub fn validate(program: &Program) -> Result<(), SemanticError> {
                                 return_type: "void".into(),
                                 parameters: parameters.clone(),
                                 body: body.clone(),
+                                line: 1,
+                                column: 1,
                             };
                             validate_function(&constructor)?;
                         }
@@ -184,6 +196,13 @@ mod tests {
     #[test]
     fn rejects_duplicate_overload_signatures() {
         let source = "عدد گزینش(عدد مقدار) { بازگردان مقدار؛ } عدد گزینش(عدد دیگر) { بازگردان دیگر؛ }";
+        let program = Parser::new(lex(source).unwrap()).parse_program().unwrap();
+        assert!(validate(&program).is_err());
+    }
+
+    #[test]
+    fn rejects_duplicate_local_variables_with_statement_locations() {
+        let source = "رده برنامه { تهی آغاز() { عدد شمار = ۱؛ عدد شمار = ۲؛ } }";
         let program = Parser::new(lex(source).unwrap()).parse_program().unwrap();
         assert!(validate(&program).is_err());
     }

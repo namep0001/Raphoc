@@ -28,6 +28,8 @@ pub struct Function {
     pub return_type: String,
     pub parameters: Vec<Parameter>,
     pub body: Vec<Statement>,
+    pub line: usize,
+    pub column: usize,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -47,6 +49,7 @@ pub enum Statement {
     Break,
     Continue,
     Expression(Expr),
+    Located { statement: Box<Statement>, line: usize, column: usize },
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -66,6 +69,7 @@ pub enum Expr {
     Group(Box<Expr>),
     Array(Vec<Expr>),
     Index { target: Box<Expr>, index: Box<Expr> },
+    Located { expression: Box<Expr>, line: usize, column: usize },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -184,12 +188,15 @@ impl Parser {
             } else if self.take_keyword("interface") {
                 items.push(self.parse_type_declaration("interface")?);
             } else {
+                let (line, column) = self.peek()
+                    .map(|token| (token.line, token.column))
+                    .unwrap_or((1, 1));
                 let return_type = self.parse_type()?;
                 let name = self.expect_identifier()?;
                 self.expect_symbol("(")?;
                 let parameters = self.parse_parameters_after_open()?;
                 let body = self.parse_block()?;
-                items.push(Item::Function(Function { name, return_type, parameters, body }));
+                items.push(Item::Function(Function { name, return_type, parameters, body, line, column }));
             }
         }
         Ok(Program { items })
@@ -213,12 +220,15 @@ impl Parser {
                 members.push(Member::Constructor { parameters, body });
                 continue;
             }
+            let (line, column) = self.peek()
+                .map(|token| (token.line, token.column))
+                .unwrap_or((1, 1));
             let ty = self.parse_type()?;
             let member_name = self.expect_identifier()?;
             if self.take_symbol("(") {
                 let parameters = self.parse_parameters_after_open()?;
                 let body = if self.take_symbol(";") { Vec::new() } else { self.parse_block()? };
-                members.push(Member::Method(Function { name: member_name, return_type: ty, parameters, body }));
+                members.push(Member::Method(Function { name: member_name, return_type: ty, parameters, body, line, column }));
             } else if self.take_symbol("{") {
                 let mut has_get = false;
                 let mut has_set = false;
@@ -297,6 +307,12 @@ impl Parser {
     }
 
     fn parse_statement(&mut self) -> Result<Statement, ParseError> {
+        let (line, column) = self.peek().map(|token| (token.line, token.column)).unwrap_or((1, 1));
+        let statement = self.parse_statement_inner()?;
+        Ok(Statement::Located { statement: Box::new(statement), line, column })
+    }
+
+    fn parse_statement_inner(&mut self) -> Result<Statement, ParseError> {
         if self.looks_like_variable_declaration() {
             let ty = self.parse_type()?;
             let name = self.expect_identifier()?;
@@ -354,6 +370,12 @@ impl Parser {
     }
 
     fn parse_for_initializer(&mut self) -> Result<Statement, ParseError> {
+        let (line, column) = self.peek().map(|token| (token.line, token.column)).unwrap_or((1, 1));
+        let statement = self.parse_for_initializer_inner()?;
+        Ok(Statement::Located { statement: Box::new(statement), line, column })
+    }
+
+    fn parse_for_initializer_inner(&mut self) -> Result<Statement, ParseError> {
         if self.looks_like_variable_declaration() {
             let ty = self.parse_type()?;
             let name = self.expect_identifier()?;
@@ -378,6 +400,12 @@ impl Parser {
     }
 
     fn parse_expression(&mut self, minimum: u8) -> Result<Expr, ParseError> {
+        let (line, column) = self.peek().map(|token| (token.line, token.column)).unwrap_or((1, 1));
+        let expression = self.parse_expression_inner(minimum)?;
+        Ok(Expr::Located { expression: Box::new(expression), line, column })
+    }
+
+    fn parse_expression_inner(&mut self, minimum: u8) -> Result<Expr, ParseError> {
         let mut left = self.parse_prefix()?;
         loop {
             if self.take_symbol("[") {
@@ -409,10 +437,21 @@ impl Parser {
             };
             let precedence = Self::precedence(&operator);
             if precedence < minimum || precedence == 0 { break; }
+            let (operator_line, operator_column) = self.peek()
+                .map(|token| (token.line, token.column))
+                .unwrap_or((1, 1));
             self.advance();
             let next_minimum = if precedence == 1 { precedence } else { precedence + 1 };
             let right = self.parse_expression(next_minimum)?;
-            left = Expr::Binary { left: Box::new(left), operator, right: Box::new(right) };
+            left = Expr::Located {
+                expression: Box::new(Expr::Binary {
+                    left: Box::new(left),
+                    operator,
+                    right: Box::new(right),
+                }),
+                line: operator_line,
+                column: operator_column,
+            };
         }
         Ok(left)
     }
@@ -521,7 +560,7 @@ mod tests {
     fn parses_array_literals_and_index_access() {
         let source = "رده برنامه { تهی آغاز() { عدد شمار = [۱, ۲, ۳][۰]; } }";
         let program = Parser::new(lex(source).unwrap()).parse_program().unwrap();
-        assert!(matches!(&program.items[0], Item::Class { members, .. } if matches!(&members[0], Member::Method(function) if matches!(function.body[0], Statement::Variable { .. }))));
+        assert!(matches!(&program.items[0], Item::Class { members, .. } if matches!(&members[0], Member::Method(function) if matches!(&function.body[0], Statement::Located { statement, .. } if matches!(statement.as_ref(), Statement::Variable { .. })))));
     }
 
     #[test]
@@ -550,7 +589,7 @@ mod tests {
         let program = Parser::new(lex(source).unwrap()).parse_program().unwrap();
         match &program.items[0] {
             Item::Class { members, .. } => match &members[0] {
-                Member::Method(function) => assert!(matches!(function.body[0], Statement::For { .. })),
+                Member::Method(function) => assert!(matches!(&function.body[0], Statement::Located { statement, .. } if matches!(statement.as_ref(), Statement::For { .. }))),
                 _ => panic!("expected method"),
             },
             _ => panic!("expected class"),

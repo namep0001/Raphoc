@@ -114,7 +114,14 @@ fn normalize(source: &str) -> String {
     out
 }
 
-fn check_delimiters(source: &str) -> Result<(), String> {
+fn source_position(source: &str, byte_offset: usize) -> (usize, usize) {
+    let prefix = &source[..byte_offset.min(source.len())];
+    let line = prefix.bytes().filter(|byte| *byte == b'\n').count() + 1;
+    let column = prefix.rsplit('\n').next().unwrap_or("").chars().count() + 1;
+    (line, column)
+}
+
+fn check_delimiters(source: &str) -> Result<(), (String, usize, usize)> {
     let mut stack: Vec<(char, usize)> = Vec::new();
     let mut chars = source.char_indices().peekable();
     let mut quote: Option<char> = None;
@@ -158,16 +165,24 @@ fn check_delimiters(source: &str) -> Result<(), String> {
             let expected = match c { ')' => '(', '}' => '{', ']' => '[', _ => unreachable!() };
             match stack.pop() {
                 Some((open, _)) if open == expected => {},
-                Some((open, pos)) => return Err(format!("نشان پایانی در جایگاه {byte} با نشان آغازین «{open}» در جایگاه {pos} سازگار نیست")),
-                None => return Err(format!("نشان پایانی «{c}» در جایگاه {byte} بی‌آغازگر است")),
+                Some((open, pos)) => {
+                    let (line, column) = source_position(source, byte);
+                    let (open_line, open_column) = source_position(source, pos);
+                    return Err((format!("نشان پایانی با نشان آغازین «{open}» در خط {open_line}، ستون {open_column} سازگار نیست"), line, column));
+                }
+                None => {
+                    let (line, column) = source_position(source, byte);
+                    return Err((format!("نشان پایانی «{c}» آغازگر ندارد"), line, column));
+                },
             }
         }
     }
     if let Some((open, pos)) = stack.pop() {
-        return Err(format!("نشان آغازین «{open}» در جایگاه {pos} بسته نشده است"));
+        let (line, column) = source_position(source, pos);
+        return Err((format!("نشان آغازین «{open}» بسته نشده است"), line, column));
     }
-    if quote.is_some() { return Err("رشته یا نویسهٔ متنی بسته نشده است".into()); }
-    if block_comment { return Err("دیدگاه چندخطی بسته نشده است".into()); }
+    if quote.is_some() { return Err(("رشته یا نویسهٔ متنی بسته نشده است".into(), 1, 1)); }
+    if block_comment { return Err(("دیدگاه چندخطی بسته نشده است".into(), 1, 1)); }
     Ok(())
 }
 
@@ -232,7 +247,7 @@ fn main() {
             }
         },
         "ir" | "میانی" => match lexer::lex(&source).and_then(|tokens| {
-            check_delimiters(&source).map_err(|message| lexer::LexError { message, line: 1, column: 1 })?;
+            check_delimiters(&source).map_err(|(message, line, column)| lexer::LexError { message, line, column })?;
             let program = parser::Parser::new(tokens).parse_program().map_err(|error| lexer::LexError {
                 message: error.message, line: error.line, column: error.column
             })?;
@@ -240,7 +255,7 @@ fn main() {
                 message: error.message, line: 1, column: 1
             })?;
             typecheck::check(&program).map_err(|error| lexer::LexError {
-                message: error.message, line: 1, column: 1
+                message: error.message, line: error.line, column: error.column
             })?;
             Ok(program)
         }) {
@@ -255,7 +270,7 @@ fn main() {
             Err(e) => { eprintln!("{}:{}:{}: {}", args[2], e.line, e.column, e.message); process::exit(1); }
         },
         "opt" | "بهینه" => match lexer::lex(&source).and_then(|tokens| {
-            check_delimiters(&source).map_err(|message| lexer::LexError { message, line: 1, column: 1 })?;
+            check_delimiters(&source).map_err(|(message, line, column)| lexer::LexError { message, line, column })?;
             let program = parser::Parser::new(tokens).parse_program().map_err(|error| lexer::LexError {
                 message: error.message, line: error.line, column: error.column
             })?;
@@ -263,7 +278,7 @@ fn main() {
                 message: error.message, line: 1, column: 1
             })?;
             typecheck::check(&program).map_err(|error| lexer::LexError {
-                message: error.message, line: 1, column: 1
+                message: error.message, line: error.line, column: error.column
             })?;
             Ok(program)
         }) {
@@ -283,7 +298,7 @@ fn main() {
             Err(e) => { eprintln!("{}:{}:{}: {}", args[2], e.line, e.column, e.message); process::exit(1); }
         },
         "check" | "بررسی" => match lexer::lex(&source).and_then(|tokens| {
-            check_delimiters(&source).map_err(|message| lexer::LexError { message, line: 1, column: 1 })?;
+            check_delimiters(&source).map_err(|(message, line, column)| lexer::LexError { message, line, column })?;
             let program = parser::Parser::new(tokens).parse_program().map_err(|error| lexer::LexError {
                 message: error.message, line: error.line, column: error.column
             })?;
@@ -291,7 +306,7 @@ fn main() {
                 message: error.message, line: 1, column: 1
             })?;
             typecheck::check(&program).map_err(|error| lexer::LexError {
-                message: error.message, line: 1, column: 1
+                message: error.message, line: error.line, column: error.column
             })?;
             Ok(program)
         }) {
@@ -311,7 +326,7 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
-    use super::{check_delimiters, is_persian_source, normalize, token_label};
+    use super::{check_delimiters, is_persian_source, normalize, source_position, token_label};
 
     #[test]
     fn detects_persian_source_and_localizes_token_labels() {
@@ -350,6 +365,25 @@ mod tests {
     #[test]
     fn accepts_balanced_delimiters_and_ignores_literals() {
         assert!(check_delimiters(r#"تابع() { چاپ("}"); /* ] */ }"#).is_ok());
+    }
+
+    #[test]
+    fn reports_delimiter_errors_with_line_and_unicode_column() {
+        let error = check_delimiters("\n  رده(]").unwrap_err();
+        assert_eq!((error.1, error.2), (2, 7));
+    }
+
+    #[test]
+    fn reports_unclosed_delimiter_at_its_opening_position() {
+        let error = check_delimiters("\n  رده {").unwrap_err();
+        assert_eq!((error.1, error.2), (2, 7));
+    }
+
+    #[test]
+    fn converts_byte_offsets_to_unicode_character_columns() {
+        let source = "الف\n  رده";
+        let offset = source.find("رده").unwrap();
+        assert_eq!(source_position(source, offset), (2, 3));
     }
 
     #[test]

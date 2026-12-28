@@ -69,6 +69,7 @@ pub enum Expr {
     Group(Box<Expr>),
     Array(Vec<Expr>),
     Index { target: Box<Expr>, index: Box<Expr> },
+    Located { expression: Box<Expr>, line: usize, column: usize },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -399,6 +400,12 @@ impl Parser {
     }
 
     fn parse_expression(&mut self, minimum: u8) -> Result<Expr, ParseError> {
+        let (line, column) = self.peek().map(|token| (token.line, token.column)).unwrap_or((1, 1));
+        let expression = self.parse_expression_inner(minimum)?;
+        Ok(Expr::Located { expression: Box::new(expression), line, column })
+    }
+
+    fn parse_expression_inner(&mut self, minimum: u8) -> Result<Expr, ParseError> {
         let mut left = self.parse_prefix()?;
         loop {
             if self.take_symbol("[") {

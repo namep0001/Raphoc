@@ -593,7 +593,7 @@ pub fn lower(program: &Program) -> IrModule {
                             line: 1,
                             column: 1,
                         };
-                        module.functions.push(lower_function(&function, format!("{name}::new")));
+                        module.functions.push(lower_function(&function, format!("{name}::new"), fields.clone()));
                     }
                 }
             }

@@ -271,13 +271,46 @@ fn normalize_number(s: &str) -> String {
     }).collect()
 }
 fn decode(s: &str, quote: char) -> Result<String, RuntimeError> {
-    let body = s.strip_prefix(quote).and_then(|x| x.strip_suffix(quote)).ok_or_else(|| RuntimeError::new("رشته قالب معتبری ندارد"))?;
+    let body = s.strip_prefix(quote).and_then(|x| x.strip_suffix(quote))
+        .ok_or_else(|| RuntimeError::new("رشته قالب معتبری ندارد"))?;
     let mut out = String::new();
     let mut chars = body.chars();
     while let Some(c) = chars.next() {
-        if c != '\\' { out.push(c); continue; }
-        let c = chars.next().ok_or_else(|| RuntimeError::new("دنبالهٔ گریز ناقص است"))?;
-        out.push(match c { 'n' => '\n', 'r' => '\r', 't' => '\t', '0' => '\0', '\\' => '\\', '"' => '"', '\'' => '\'', _ => return Err(RuntimeError::new("دنبالهٔ گریز ناشناخته است")) });
+        if c != '\\' {
+            out.push(c);
+            continue;
+        }
+        let escape = chars.next().ok_or_else(|| RuntimeError::new("دنبالهٔ گریز ناقص است"))?;
+        match escape {
+            'n' => out.push('\n'),
+            'r' => out.push('\r'),
+            't' => out.push('\t'),
+            '0' => out.push('\0'),
+            '\\' => out.push('\\'),
+            '"' => out.push('"'),
+            '\'' => out.push('\''),
+            'u' => {
+                if chars.next() != Some('{') {
+                    return Err(RuntimeError::new("دنبالهٔ یونیکد باید به شکل \\\\u{...} باشد"));
+                }
+                let mut digits = String::new();
+                loop {
+                    match chars.next() {
+                        Some('}') => break,
+                        Some(c) if c.is_ascii_hexdigit() && digits.len() < 6 => digits.push(c),
+                        _ => return Err(RuntimeError::new("کد یونیکد نامعتبر است")),
+                    }
+                }
+                if digits.is_empty() {
+                    return Err(RuntimeError::new("کد یونیکد نمی‌تواند تهی باشد"));
+                }
+                let scalar = u32::from_str_radix(&digits, 16)
+                    .ok().and_then(char::from_u32)
+                    .ok_or_else(|| RuntimeError::new("کد یونیکد نویسهٔ معتبری نیست"))?;
+                out.push(scalar);
+            }
+            _ => return Err(RuntimeError::new("دنبالهٔ گریز ناشناخته است")),
+        }
     }
     Ok(out)
 }
@@ -463,6 +496,14 @@ mod tests {
     #[test] fn concatenates_strings_and_characters() {
         let s = "تهی آغاز() { رشته پیام = \"رافوک\"؛ پیام += \"!\"؛ چاپ(پیام)؛ }";
         assert_eq!(execute(s).unwrap(), "رافوک!\n");
+    }
+    #[test] fn decodes_unicode_scalar_escapes_in_strings_and_characters() {
+        let s = "تهی آغاز() { چاپ(\"\\\\u{1F600}\")؛ چاپ('\\\\u{6D4})؛ }";
+        assert_eq!(execute(s).unwrap(), "😀\n۔\n");
+    }
+    #[test] fn rejects_invalid_unicode_scalar_escapes() {
+        assert!(execute("تهی آغاز() { چاپ(\"\\\\u{D800}\")؛ }").unwrap_err().contains("یونیکد"));
+        assert!(execute("تهی آغاز() { چاپ(\"\\\\u{}\")؛ }").unwrap_err().contains("یونیکد"));
     }
     #[test] fn rejects_division_by_zero() {
         assert!(execute("تهی آغاز() { چاپ(۱ / ۰)؛ }").unwrap_err().contains("صفر"));

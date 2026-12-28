@@ -998,7 +998,7 @@ fn validate_unique_declarations(program: &Program) -> Result<(), TypeError> {
             _ => continue,
         };
         let mut member_kinds: HashMap<&str, &'static str> = HashMap::new();
-        let mut method_signatures: HashMap<&str, HashSet<Vec<&str>>> = HashMap::new();
+        let mut method_signatures: HashMap<&str, HashSet<Vec<String>>> = HashMap::new();
         let mut constructor_signatures: HashSet<Vec<&str>> = HashSet::new();
 
         for member in members {
@@ -1016,7 +1016,7 @@ fn validate_unique_declarations(program: &Program) -> Result<(), TypeError> {
                             .at(function.line, function.column));
                     }
                     member_kinds.insert(&function.name, "method");
-                    let signature: Vec<&str> = function.parameters.iter().map(|parameter| parameter.ty.as_str()).collect();
+                    let signature: Vec<String> = function.parameters.iter().map(|parameter| canonical_type_name(&parameter.ty)).collect();
                     if !method_signatures.entry(&function.name).or_default().insert(signature) {
                         return Err(type_error(format!("روش «{}» در ردهٔ «{class_name}» با همین گونه‌های ورودی دوباره تعریف شده است", function.name))
                             .at(function.line, function.column));

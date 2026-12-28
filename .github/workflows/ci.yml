@@ -47,3 +47,5 @@ jobs:
           python -m json.tool visual/locales/en.json > /dev/null
       - name: Build
         run: cargo build --workspace --release
+      - name: Benchmark interpreter
+        run: cargo run --release -p raphoc-compiler -- bench examples/run-en.raphoc 1000

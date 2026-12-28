@@ -256,6 +256,8 @@ mod tests {
             functions: vec![crate::ir::IrFunction {
                 name: "cross_block".into(),
                 parameters: vec![],
+
+                parameter_types: vec![],
                 return_type: "void".into(),
                 entry: 0,
                 blocks: vec![

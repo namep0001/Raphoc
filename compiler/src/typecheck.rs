@@ -690,6 +690,7 @@ fn check_expression_assignment(expression: &Expr, state: &mut AssignmentState) -
         return check_expression_assignment(expression, state).map_err(|error| error.at(*line, *column));
     }
     match expression {
+        Expr::Located { .. } => unreachable!("located expressions are handled before traversal"),
         Expr::Name(name) => {
             if state.initialized(name) == Some(false) {
                 return Err(type_error(format!("متغیر «{name}» پیش از مقداردهی خوانده شده است")));

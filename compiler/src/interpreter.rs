@@ -342,7 +342,7 @@ mod tests {
         assert_eq!(execute(s).unwrap(), "720\n");
     }
     #[test] fn concatenates_strings_and_characters() {
-        let s = "تهی آغاز() { رشته پیام = \"رافوک\"؛ پیام += "!"؛ چاپ(پیام)؛ }";
+        let s = "تهی آغاز() { رشته پیام = \"رافوک\"؛ پیام += \"!\"؛ چاپ(پیام)؛ }";
         assert_eq!(execute(s).unwrap(), "رافوک!\n");
     }
     #[test] fn rejects_division_by_zero() {

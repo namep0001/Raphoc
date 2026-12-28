@@ -323,6 +323,11 @@ fn infer(expression: &Expr, context: &mut Context<'_>) -> Result<Type, TypeError
                     if !is_assignable(left) {
                         return Err(type_error("سمت چپ انتساب باید یک متغیر، ویژگی یا خانهٔ آرایه باشد"));
                     }
+                    if let Expr::Index { target, .. } = unlocated(left) {
+                        if infer(target, context)? == Type::String {
+                            return Err(type_error("رشته تغییرناپذیر است و نمی‌توان نویسهٔ آن را مستقیماً تغییر داد"));
+                        }
+                    }
                     if !expression_compatible(&left_type, right, &right_type, context)? {
                         return Err(type_error(format!("نمی‌توان مقدار {:?} را به {:?} نسبت داد", right_type, left_type)));
                     }
@@ -406,8 +411,9 @@ fn infer(expression: &Expr, context: &mut Context<'_>) -> Result<Type, TypeError
             }
             match target_type {
                 Type::Array(element) => Ok(*element),
+                Type::String => Ok(Type::Character),
                 Type::Unknown => Ok(Type::Unknown),
-                _ => Err(type_error("فقط آرایه را می‌توان با نمایه خواند")),
+                _ => Err(type_error("فقط آرایه یا رشته را می‌توان با نمایه خواند")),
             }
         }
     }

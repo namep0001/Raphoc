@@ -26,6 +26,7 @@ struct MethodInfo {
 struct ClassInfo {
     base: Option<String>,
     fields: HashMap<String, Type>,
+    properties: HashMap<String, (bool, bool)>,
     methods: HashMap<String, Vec<MethodInfo>>,
 }
 
@@ -39,6 +40,19 @@ fn lookup_field(
     let info = classes.get(class_name)?;
     info.fields.get(name).cloned().or_else(|| {
         info.base.as_deref().and_then(|base| lookup_field(classes, base, name, visited))
+    })
+}
+
+fn lookup_property_access(
+    classes: &HashMap<String, ClassInfo>,
+    class_name: &str,
+    name: &str,
+    visited: &mut HashSet<String>,
+) -> Option<(bool, bool)> {
+    if !visited.insert(class_name.to_string()) { return None; }
+    let info = classes.get(class_name)?;
+    info.properties.get(name).copied().or_else(|| {
+        info.base.as_deref().and_then(|base| lookup_property_access(classes, base, name, visited))
     })
 }
 
@@ -148,6 +162,10 @@ impl<'a> Context<'a> {
         if let Some(scope) = self.scopes.last_mut() {
             scope.insert(name.to_string(), ty);
         }
+    }
+
+    fn is_local(&self, name: &str) -> bool {
+        self.scopes.iter().rev().any(|scope| scope.contains_key(name))
     }
 
     fn lookup(&self, name: &str) -> Type {
@@ -326,6 +344,13 @@ fn infer(expression: &Expr, context: &mut Context<'_>) -> Result<Type, TypeError
                     if let Expr::Index { target, .. } = unlocated(left) {
                         if infer(target, context)? == Type::String {
                             return Err(type_error("رشته تغییرناپذیر است و نمی‌توان نویسهٔ آن را مستقیماً تغییر داد"));
+                        }
+                    }
+                    if let Some((class_name, property_name)) = property_assignment_target(left, context)? {
+                        if lookup_property_access(context.classes, &class_name, &property_name, &mut HashSet::new())
+                            .is_some_and(|(_, has_set)| !has_set)
+                        {
+                            return Err(type_error(format!("ویژگی «{property_name}» فقط خواندنی است")));
                         }
                     }
                     if !expression_compatible(&left_type, right, &right_type, context)? {
@@ -831,8 +856,12 @@ pub fn check(program: &Program) -> Result<(), TypeError> {
                 info.base = base;
                 for member in members {
                     match member {
-                        Member::Field { name, ty, .. } | Member::Property { name, ty, .. } => {
+                        Member::Field { name, ty, .. } => {
                             info.fields.insert(name.clone(), type_from_name(ty));
+                        }
+                        Member::Property { name, ty, has_get, has_set } => {
+                            info.fields.insert(name.clone(), type_from_name(ty));
+                            info.properties.insert(name.clone(), (*has_get, *has_set));
                         }
                         Member::Method(function) => { info.methods.entry(function.name.clone()).or_default().push(signature(function)); }
                         Member::Constructor { parameters, .. } => {

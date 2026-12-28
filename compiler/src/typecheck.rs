@@ -686,8 +686,10 @@ impl AssignmentState {
 }
 
 fn check_expression_assignment(expression: &Expr, state: &mut AssignmentState) -> Result<(), TypeError> {
+    if let Expr::Located { expression, line, column } = expression {
+        return check_expression_assignment(expression, state).map_err(|error| error.at(*line, *column));
+    }
     match expression {
-        Expr::Located { expression, line, column } => check_expression_assignment(expression, state).map_err(|error| error.at(*line, *column)),
         Expr::Name(name) => {
             if state.initialized(name) == Some(false) {
                 return Err(type_error(format!("متغیر «{name}» پیش از مقداردهی خوانده شده است")));
@@ -741,9 +743,6 @@ fn check_expression_assignment(expression: &Expr, state: &mut AssignmentState) -
 fn check_assignment_statements(statements: &[Statement], state: &mut AssignmentState) -> Result<(), TypeError> {
     for statement in statements {
         match statement {
-            Statement::Located { statement, line, column } => {
-                check_assignment_statement(statement, state).map_err(|error| error.at(*line, *column))?;
-            }
             Statement::Located { statement, line, column } => {
                 check_assignment_statement(statement, state).map_err(|error| error.at(*line, *column))?;
             }

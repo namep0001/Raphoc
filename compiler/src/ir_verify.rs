@@ -439,6 +439,12 @@ fn verify_function(
     if function.parameters.iter().any(|parameter| parameter.is_empty()) {
         return Err(fail("function has an empty parameter name".into()));
     }
+    if !function.parameter_types.is_empty() && function.parameter_types.len() != function.parameters.len() {
+        return Err(fail("parameter type count does not match parameter count".into()));
+    }
+    if function.parameter_types.iter().any(|parameter_type| parameter_type.trim().is_empty()) {
+        return Err(fail("function has an empty parameter type".into()));
+    }
 
     let mut blocks = HashMap::<BlockId, &BasicBlock>::new();
     for block in &function.blocks {
@@ -604,6 +610,22 @@ mod tests {
 
     fn block(id: usize, instructions: Vec<Instruction>, terminator: Terminator) -> BasicBlock {
         BasicBlock { id, instructions, terminator: Some(terminator) }
+    }
+
+    #[test]
+    fn rejects_parameter_type_count_mismatch() {
+        let mut module = module_from_source("عدد جمع(عدد مقدار) { بازگردان مقدار؛ }");
+        module.functions[0].parameter_types.clear();
+        module.functions[0].parameter_types.push("int".into());
+        module.functions[0].parameters.push("$extra".into());
+        assert!(verify(&module).unwrap_err().message.contains("parameter type count"));
+    }
+
+    #[test]
+    fn rejects_empty_parameter_types() {
+        let mut module = module_from_source("عدد جمع(عدد مقدار) { بازگردان مقدار؛ }");
+        module.functions[0].parameter_types[0].clear();
+        assert!(verify(&module).unwrap_err().message.contains("empty parameter type"));
     }
 
     #[test]

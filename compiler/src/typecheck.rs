@@ -969,7 +969,7 @@ fn validate_unique_parameters(
 
 fn validate_unique_declarations(program: &Program) -> Result<(), TypeError> {
     let mut type_names = HashSet::new();
-    let mut function_signatures: HashMap<&str, HashSet<Vec<&str>>> = HashMap::new();
+    let mut function_signatures: HashMap<&str, HashSet<Vec<String>>> = HashMap::new();
 
     for item in &program.items {
         match item {

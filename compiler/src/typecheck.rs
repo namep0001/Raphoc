@@ -1087,7 +1087,7 @@ mod tests {
 
     #[test]
     fn rejects_reading_setter_only_properties() {
-        let source = "رده نمونه { عدد داده { تنظیم؛ } } تهی آغاز() { نمونه مورد = نو نمونه()؛ چاپ(مورد.داده)؛ }";
+        let source = "رده نمونه { عدد داده { گماردن؛ } } تهی آغاز() { نمونه مورد = نو نمونه()؛ چاپ(مورد.داده)؛ }";
         assert!(compile_check(source).unwrap_err().message.contains("فقط نوشتنی"));
     }
 

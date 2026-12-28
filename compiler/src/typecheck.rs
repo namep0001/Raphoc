@@ -357,9 +357,11 @@ fn infer(expression: &Expr, context: &mut Context<'_>) -> Result<Type, TypeError
                 return Err(type_error(format!("ویژگی «{name}» فقط نوشتنی است و امکان خواندن ندارد")));
             }
             let ty = context.lookup(name);
-            if ty == Type::Unknown && !context.allow_unresolved_external {
+            if ty == Type::Unknown {
                 Err(type_error(format!("شناسهٔ «{name}» تعریف نشده است")))
-            } else { Ok(ty) }
+            } else {
+                Ok(ty)
+            }
         },
         Expr::Number(value) => Ok(number_type(value)),
         Expr::String(_) => Ok(Type::String),
@@ -1251,6 +1253,13 @@ mod tests {
     fn rejects_unresolved_calls_without_imports() {
         let source = "رده برنامه { تهی آغاز() { اجرا_نشده()؛ } }";
         assert!(compile_check(source).is_err());
+    }
+
+    #[test]
+    fn imports_do_not_hide_unresolved_local_identifiers() {
+        let source = "استفاده از engine؛ رده برنامه { تهی آغاز() { چاپ(مقدار_گمشده)؛ } }";
+        let error = compile_check(source).unwrap_err();
+        assert!(error.message.contains("شناسهٔ"));
     }
 
     #[test]

@@ -333,6 +333,18 @@ mod tests {
         let s = "رده شمارنده { عدد مقدار؛ شمارنده(عدد آغازین) { این.مقدار = آغازین؛ } عدد دریافت() { بازگردان این.مقدار؛ } } تهی آغاز() { شمارنده مورد = نو شمارنده(۴۲)؛ چاپ(مورد.دریافت())؛ }";
         assert_eq!(execute(s).unwrap(), "42\n");
     }
+    #[test] fn preserves_short_circuit_evaluation() {
+        let s = "درست‌نما جانبی() { چاپ(\"نباید چاپ شود\")؛ بازگردان درست؛ } تهی آغاز() { درست‌نما الف = نادرست && جانبی()؛ درست‌نما ب = درست || جانبی()؛ چاپ(\"درست\")؛ }";
+        assert_eq!(execute(s).unwrap(), "درست\n");
+    }
+    #[test] fn supports_recursive_function_calls() {
+        let s = "عدد فاکتوریل(عدد مقدار) { اگر (مقدار <= ۱) { بازگردان ۱؛ } بازگردان مقدار * فاکتوریل(مقدار - ۱)؛ } تهی آغاز() { چاپ(فاکتوریل(۶))؛ }";
+        assert_eq!(execute(s).unwrap(), "720\n");
+    }
+    #[test] fn concatenates_strings_and_characters() {
+        let s = "تهی آغاز() { رشته پیام = \"رافوک\"؛ پیام += '!'؛ چاپ(پیام)؛ }";
+        assert_eq!(execute(s).unwrap(), "رافوک!\n");
+    }
     #[test] fn rejects_division_by_zero() {
         assert!(execute("تهی آغاز() { چاپ(۱ / ۰)؛ }").unwrap_err().contains("صفر"));
     }

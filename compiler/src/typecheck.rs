@@ -733,6 +733,9 @@ fn check_assignment_statements(statements: &[Statement], state: &mut AssignmentS
             Statement::Located { statement, line, column } => {
                 check_assignment_statement(statement, state).map_err(|error| error.at(*line, *column))?;
             }
+            Statement::Located { statement, line, column } => {
+                check_assignment_statement(statement, state).map_err(|error| error.at(*line, *column))?;
+            }
             Statement::Block(inner) => {
                 state.push();
                 check_assignment_statements(inner, state)?;

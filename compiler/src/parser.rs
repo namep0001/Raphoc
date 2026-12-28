@@ -542,7 +542,7 @@ mod tests {
     fn parses_array_literals_and_index_access() {
         let source = "رده برنامه { تهی آغاز() { عدد شمار = [۱, ۲, ۳][۰]; } }";
         let program = Parser::new(lex(source).unwrap()).parse_program().unwrap();
-        assert!(matches!(&program.items[0], Item::Class { members, .. } if matches!(&members[0], Member::Method(function) if matches!(function.body[0], Statement::Variable { .. }))));
+        assert!(matches!(&program.items[0], Item::Class { members, .. } if matches!(&members[0], Member::Method(function) if matches!(&function.body[0], Statement::Located { statement, .. } if matches!(statement.as_ref(), Statement::Variable { .. })))));
     }
 
     #[test]
@@ -571,7 +571,7 @@ mod tests {
         let program = Parser::new(lex(source).unwrap()).parse_program().unwrap();
         match &program.items[0] {
             Item::Class { members, .. } => match &members[0] {
-                Member::Method(function) => assert!(matches!(function.body[0], Statement::For { .. })),
+                Member::Method(function) => assert!(matches!(&function.body[0], Statement::Located { statement, .. } if matches!(statement.as_ref(), Statement::For { .. }))),
                 _ => panic!("expected method"),
             },
             _ => panic!("expected class"),

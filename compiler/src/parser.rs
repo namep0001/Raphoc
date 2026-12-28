@@ -437,10 +437,21 @@ impl Parser {
             };
             let precedence = Self::precedence(&operator);
             if precedence < minimum || precedence == 0 { break; }
+            let (operator_line, operator_column) = self.peek()
+                .map(|token| (token.line, token.column))
+                .unwrap_or((1, 1));
             self.advance();
             let next_minimum = if precedence == 1 { precedence } else { precedence + 1 };
             let right = self.parse_expression(next_minimum)?;
-            left = Expr::Binary { left: Box::new(left), operator, right: Box::new(right) };
+            left = Expr::Located {
+                expression: Box::new(Expr::Binary {
+                    left: Box::new(left),
+                    operator,
+                    right: Box::new(right),
+                }),
+                line: operator_line,
+                column: operator_column,
+            };
         }
         Ok(left)
     }

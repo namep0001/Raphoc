@@ -252,12 +252,20 @@ fn number_type(value: &str) -> Type {
     else { Type::Int }
 }
 
+fn unlocated(mut expression: &Expr) -> &Expr {
+    while let Expr::Located { expression: inner, .. } = expression {
+        expression = inner;
+    }
+    expression
+}
+
 fn type_error(message: impl Into<String>) -> TypeError {
     TypeError { message: message.into(), line: 1, column: 1 }
 }
 
 fn contains_empty_array_literal(expression: &Expr) -> bool {
     match expression {
+        Expr::Located { expression, .. } => contains_empty_array_literal(expression),
         Expr::Array(values) => values.is_empty() || values.iter().any(contains_empty_array_literal),
         Expr::Group(inner) => contains_empty_array_literal(inner),
         _ => false,
@@ -266,6 +274,7 @@ fn contains_empty_array_literal(expression: &Expr) -> bool {
 
 fn is_assignable(expression: &Expr) -> bool {
     match expression {
+        Expr::Located { expression, .. } => is_assignable(expression),
         Expr::Name(_) | Expr::Member { .. } | Expr::Index { .. } => true,
         Expr::Group(inner) => is_assignable(inner),
         _ => false,
@@ -274,6 +283,7 @@ fn is_assignable(expression: &Expr) -> bool {
 
 fn infer(expression: &Expr, context: &mut Context<'_>) -> Result<Type, TypeError> {
     match expression {
+        Expr::Located { expression, line, column } => infer(expression, context).map_err(|error| error.at(*line, *column)),
         Expr::Name(name) => {
             let ty = context.lookup(name);
             if ty == Type::Unknown && !context.allow_unresolved_external {
@@ -342,7 +352,7 @@ fn infer(expression: &Expr, context: &mut Context<'_>) -> Result<Type, TypeError
             Ok(Type::Unknown)
         }
         Expr::Call { callee, arguments } => {
-            let method = match callee.as_ref() {
+            let method = match unlocated(callee) {
                 Expr::Name(name) => lookup_method(context.classes, context.class_name, name, &mut HashSet::new())
                     .or_else(|| context.functions.get(name).cloned()),
                 Expr::Member { object, name } => {
@@ -355,11 +365,11 @@ fn infer(expression: &Expr, context: &mut Context<'_>) -> Result<Type, TypeError
             };
             if let Some(methods) = method {
                 Ok(resolve_overload(&methods, arguments, context)?.return_type)
-            } else if matches!(callee.as_ref(), Expr::Name(name) if matches!(name.as_str(), "Print" | "print" | "println" | "چاپ")) {
+            } else if matches!(unlocated(callee), Expr::Name(name) if matches!(name.as_str(), "Print" | "print" | "println" | "چاپ")) {
                 for argument in arguments { let _ = infer(argument, context)?; }
                 Ok(Type::Void)
             } else if !context.allow_unresolved_external {
-                let name = match callee.as_ref() {
+                let name = match unlocated(callee) {
                     Expr::Name(name) => name.clone(),
                     Expr::Member { name, .. } => name.clone(),
                     _ => "فراخوانی".into(),
@@ -410,7 +420,7 @@ fn expression_compatible(
     context: &mut Context<'_>,
 ) -> Result<bool, TypeError> {
     if let (Type::Array(expected_element), Expr::Array(values), Type::Array(_)) =
-        (expected, expression, actual)
+        (expected, unlocated(expression), actual)
     {
         if values.is_empty() { return Ok(true); }
         for value in values {
@@ -431,7 +441,7 @@ fn expression_conversion_cost(
     context: &mut Context<'_>,
 ) -> Result<Option<u32>, TypeError> {
     if let (Type::Array(expected_element), Expr::Array(values), Type::Array(_)) =
-        (expected, expression, actual)
+        (expected, unlocated(expression), actual)
     {
         if values.is_empty() { return Ok(Some(1)); }
         let mut total = 0;
@@ -677,6 +687,7 @@ impl AssignmentState {
 
 fn check_expression_assignment(expression: &Expr, state: &mut AssignmentState) -> Result<(), TypeError> {
     match expression {
+        Expr::Located { expression, line, column } => check_expression_assignment(expression, state).map_err(|error| error.at(*line, *column)),
         Expr::Name(name) => {
             if state.initialized(name) == Some(false) {
                 return Err(type_error(format!("متغیر «{name}» پیش از مقداردهی خوانده شده است")));
@@ -686,7 +697,7 @@ fn check_expression_assignment(expression: &Expr, state: &mut AssignmentState) -
             if operator != "=" {
                 check_expression_assignment(left, state)?;
             } else {
-                match left.as_ref() {
+                match unlocated(left) {
                     Expr::Name(_) => {}
                     Expr::Member { object, .. } => check_expression_assignment(object, state)?,
                     Expr::Index { target, index } => {
@@ -699,9 +710,9 @@ fn check_expression_assignment(expression: &Expr, state: &mut AssignmentState) -
             }
             check_expression_assignment(right, state)?;
             if operator == "=" {
-                if let Expr::Name(name) = left.as_ref() { state.assign(name); }
-                if let Expr::Group(inner) = left.as_ref() {
-                    if let Expr::Name(name) = inner.as_ref() { state.assign(name); }
+                if let Expr::Name(name) = unlocated(left) { state.assign(name); }
+                if let Expr::Group(inner) = unlocated(left) {
+                    if let Expr::Name(name) = unlocated(inner) { state.assign(name); }
                 }
             }
         }

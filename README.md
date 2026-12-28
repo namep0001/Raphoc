@@ -65,6 +65,7 @@ Array declarations, nested arrays, indexing, contextual empty literals and mutab
 - `docs/` — guides, tutorials, compiler usage, package design and reference material.
 - `examples/` — example programs.
 - `visual/` — visual graph format, editor prototype and localized node labels.
+- `benchmarks/` — reproducible interpreter benchmark methodology and CI baseline records.
 - `branding/` and `assets/` — identity, logo and project artwork.
 
 ## Getting started

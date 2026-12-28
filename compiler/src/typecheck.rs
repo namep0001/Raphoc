@@ -324,6 +324,28 @@ fn property_assignment_target(
     }
 }
 
+fn infer_assignment_target(expression: &Expr, context: &mut Context<'_>) -> Result<Type, TypeError> {
+    match unlocated(expression) {
+        Expr::Name(name) if !context.is_local(name)
+            && lookup_property_access(context.classes, context.class_name, name, &mut HashSet::new()).is_some() =>
+        {
+            lookup_field(context.classes, context.class_name, name, &mut HashSet::new())
+                .ok_or_else(|| type_error(format!("ویژگی «{name}» تعریف نشده است")))
+        }
+        Expr::Member { object, name } => {
+            if let Type::Named(class_name) = infer(object, context)? {
+                if lookup_property_access(context.classes, &class_name, name, &mut HashSet::new()).is_some() {
+                    return lookup_field(context.classes, &class_name, name, &mut HashSet::new())
+                        .ok_or_else(|| type_error(format!("ویژگی «{name}» در ردهٔ «{class_name}» تعریف نشده است")));
+                }
+            }
+            infer(expression, context)
+        }
+        Expr::Group(inner) => infer_assignment_target(inner, context),
+        _ => infer(expression, context),
+    }
+}
+
 fn infer(expression: &Expr, context: &mut Context<'_>) -> Result<Type, TypeError> {
     match expression {
         Expr::Located { expression, line, column } => infer(expression, context).map_err(|error| error.at(*line, *column)),
@@ -365,7 +387,11 @@ fn infer(expression: &Expr, context: &mut Context<'_>) -> Result<Type, TypeError
             }
         }
         Expr::Binary { left, operator, right } => {
-            let left_type = infer(left, context)?;
+            let left_type = if operator == "=" {
+                infer_assignment_target(left, context)?
+            } else {
+                infer(left, context)?
+            };
             let right_type = infer(right, context)?;
             match operator.as_str() {
                 "=" | "+=" | "-=" | "*=" | "/=" => {

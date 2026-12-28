@@ -50,6 +50,7 @@ pub struct BasicBlock {
 pub struct IrFunction {
     pub name: String,
     pub parameters: Vec<String>,
+    pub parameter_types: Vec<String>,
     pub return_type: String,
     pub entry: BlockId,
     pub blocks: Vec<BasicBlock>,
@@ -515,6 +516,7 @@ impl FunctionLowerer {
         IrFunction {
             name,
             parameters: self.parameter_names,
+            parameter_types: function.parameters.iter().map(|parameter| parameter.ty.clone()).collect(),
             return_type: function.return_type.clone(),
             entry: 0,
             blocks: self.blocks,

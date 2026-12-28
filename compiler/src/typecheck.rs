@@ -922,10 +922,10 @@ mod tests {
     }
 
     #[test]
-    fn reports_type_errors_at_the_containing_function_declaration() {
+    fn reports_type_errors_at_the_failing_statement() {
         let source = "رده برنامه {\n  تهی آغاز() {\n    چاپ(شناسه_گمشده)؛\n  }\n}";
         let error = compile_check(source).unwrap_err();
-        assert_eq!((error.line, error.column), (2, 3));
+        assert_eq!((error.line, error.column), (3, 5));
         assert!(error.message.contains("شناسهٔ"));
     }
 

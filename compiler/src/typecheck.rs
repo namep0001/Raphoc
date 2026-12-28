@@ -905,6 +905,14 @@ mod tests {
     }
 
     #[test]
+    fn reports_type_errors_at_the_containing_function_declaration() {
+        let source = "رده برنامه {\n  تهی آغاز() {\n    چاپ(شناسه_گمشده)؛\n  }\n}";
+        let error = compile_check(source).unwrap_err();
+        assert_eq!((error.line, error.column), (2, 3));
+        assert!(error.message.contains("شناسهٔ"));
+    }
+
+    #[test]
     fn checks_top_level_function_parameter_and_return_types() {
         let valid = "همگانی عدد جمع(عدد راست، عدد چپ) { بازگردان راست + چپ؛ }";
         let invalid = "همگانی رشته جمع(عدد راست، عدد چپ) { بازگردان راست + چپ؛ }";

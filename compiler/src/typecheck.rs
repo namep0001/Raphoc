@@ -400,6 +400,11 @@ fn infer(expression: &Expr, context: &mut Context<'_>) -> Result<Type, TypeError
             let object_type = infer(object, context)?;
             if let Type::Named(class_name) = object_type {
                 if context.classes.contains_key(&class_name) {
+                    if let Some((has_get, _)) = lookup_property_access(context.classes, &class_name, name, &mut HashSet::new()) {
+                        if !has_get {
+                            return Err(type_error(format!("ویژگی «{name}» فقط نوشتنی است و امکان خواندن ندارد")));
+                        }
+                    }
                     return lookup_field(context.classes, &class_name, name, &mut HashSet::new())
                         .ok_or_else(|| type_error(format!("ویژگی «{name}» در ردهٔ «{class_name}» تعریف نشده است")));
                 }
@@ -1078,6 +1083,18 @@ mod tests {
     fn rejects_assignment_to_string_index() {
         let source = "رده برنامه { تهی آغاز() { رشته پیام = \"سلام\"؛ پیام[۰] = 'ب'؛ } }";
         assert!(compile_check(source).is_err());
+    }
+
+    #[test]
+    fn rejects_reading_setter_only_properties() {
+        let source = "رده نمونه { عدد داده { تنظیم؛ } } تهی آغاز() { نمونه مورد = نو نمونه()؛ چاپ(مورد.داده)؛ }";
+        assert!(compile_check(source).unwrap_err().message.contains("فقط نوشتنی"));
+    }
+
+    #[test]
+    fn accepts_reading_getter_only_properties() {
+        let source = "رده نمونه { عدد داده { دریافت؛ } } تهی آغاز() { نمونه مورد = نو نمونه()؛ چاپ(مورد.داده)؛ }";
+        assert!(compile_check(source).is_ok());
     }
 
     #[test]

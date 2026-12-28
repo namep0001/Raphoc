@@ -159,7 +159,7 @@ fn check_delimiters(source: &str) -> Result<(), (String, usize, usize)> {
             block_comment = Some(byte);
             continue;
         }
-        if c == '"' || c == '\'' { quote = Some(c); continue; }
+        if c == '"' || c == '\'' { quote = Some((c, byte)); continue; }
         if c == '(' || c == '{' || c == '[' {
             stack.push((c, byte));
         } else if c == ')' || c == '}' || c == ']' {

@@ -328,6 +328,12 @@ fn infer(expression: &Expr, context: &mut Context<'_>) -> Result<Type, TypeError
     match expression {
         Expr::Located { expression, line, column } => infer(expression, context).map_err(|error| error.at(*line, *column)),
         Expr::Name(name) => {
+            if !context.is_local(name)
+                && lookup_property_access(context.classes, context.class_name, name, &mut HashSet::new())
+                    .is_some_and(|(has_get, _)| !has_get)
+            {
+                return Err(type_error(format!("ویژگی «{name}» فقط نوشتنی است و امکان خواندن ندارد")));
+            }
             let ty = context.lookup(name);
             if ty == Type::Unknown && !context.allow_unresolved_external {
                 Err(type_error(format!("شناسهٔ «{name}» تعریف نشده است")))
@@ -1083,6 +1089,12 @@ mod tests {
     fn rejects_assignment_to_string_index() {
         let source = "رده برنامه { تهی آغاز() { رشته پیام = \"سلام\"؛ پیام[۰] = 'ب'؛ } }";
         assert!(compile_check(source).is_err());
+    }
+
+    #[test]
+    fn rejects_reading_setter_only_property_without_qualification() {
+        let source = "رده نمونه { عدد داده { set؛ } عدد دریافت() { بازگردان داده؛ } }";
+        assert!(compile_check(source).unwrap_err().message.contains("فقط نوشتنی"));
     }
 
     #[test]

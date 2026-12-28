@@ -936,10 +936,10 @@ mod tests {
     }
 
     #[test]
-    fn reports_type_errors_at_the_failing_statement() {
+    fn reports_type_errors_at_the_failing_expression() {
         let source = "رده برنامه {\n  تهی آغاز() {\n    چاپ(شناسه_گمشده)؛\n  }\n}";
         let error = compile_check(source).unwrap_err();
-        assert_eq!((error.line, error.column), (3, 5));
+        assert_eq!((error.line, error.column), (3, 9));
         assert!(error.message.contains("شناسهٔ"));
     }
 

@@ -29,6 +29,8 @@ This roadmap distinguishes implemented work from design goals. A feature is not 
 ## Milestone 3 — Native compiler
 
 - [x] Initial control-flow IR, AST lowering, structural verification and conservative constant optimization (dominance, return contracts, cross-block constant propagation and unreachable-block pruning).
+- [x] Initial verified-IR interpreter for scalar expressions, function calls, branches, loops, arrays and console output; bounded execution prevents runaway programs.
+- [ ] Complete interpreter semantics, overload target binding, object initialization, runtime diagnostics and test harness.
 - [ ] Fully typed IR with type information for every value and instruction.
 - [ ] Complete instruction, call-signature, return-type and control-flow type verification (current checks cover known constants, conservatively inferred locals, unique direct-call arity and primitive call results, array indices, and known array element categories).
 - [ ] LLVM backend and optimization pipeline.
@@ -71,4 +73,4 @@ This roadmap distinguishes implemented work from design goals. A feature is not 
 
 ## Current truth
 
-Raphoc remains in early front-end, type-system, control-flow IR and visual-editor development. The IR has limited constant-derived operand validation but is not fully typed and has no execution backend. Native code generation, complete language semantics, ownership checking, Python interoperability and production tooling remain unfinished.
+Raphoc remains in early front-end, type-system, control-flow IR and visual-editor development. The IR has limited constant-derived operand validation and is not fully typed. An initial bounded interpreter now executes a useful subset of verified IR, but it is not a native backend and does not yet support all language constructs. Native code generation, complete language semantics, ownership checking, Python interoperability and production tooling remain unfinished.

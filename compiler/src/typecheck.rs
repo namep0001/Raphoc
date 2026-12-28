@@ -299,6 +299,31 @@ fn is_assignable(expression: &Expr) -> bool {
     }
 }
 
+fn property_assignment_target(
+    expression: &Expr,
+    context: &mut Context<'_>,
+) -> Result<Option<(String, String)>, TypeError> {
+    match unlocated(expression) {
+        Expr::Name(name) if !context.is_local(name) => {
+            if lookup_property_access(context.classes, context.class_name, name, &mut HashSet::new()).is_some() {
+                Ok(Some((context.class_name.to_string(), name.clone())))
+            } else {
+                Ok(None)
+            }
+        }
+        Expr::Member { object, name } => {
+            if let Type::Named(class_name) = infer(object, context)? {
+                if lookup_property_access(context.classes, &class_name, name, &mut HashSet::new()).is_some() {
+                    return Ok(Some((class_name, name.clone())));
+                }
+            }
+            Ok(None)
+        }
+        Expr::Group(inner) => property_assignment_target(inner, context),
+        _ => Ok(None),
+    }
+}
+
 fn infer(expression: &Expr, context: &mut Context<'_>) -> Result<Type, TypeError> {
     match expression {
         Expr::Located { expression, line, column } => infer(expression, context).map_err(|error| error.at(*line, *column)),

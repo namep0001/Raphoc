@@ -341,6 +341,10 @@ mod tests {
         let s = "عدد فاکتوریل(عدد مقدار) { اگر (مقدار <= ۱) { بازگردان ۱؛ } بازگردان مقدار * فاکتوریل(مقدار - ۱)؛ } تهی آغاز() { چاپ(فاکتوریل(۶))؛ }";
         assert_eq!(execute(s).unwrap(), "720\n");
     }
+    #[test] fn indexes_unicode_strings_by_character() {
+        let s = "تهی آغاز() { رشته پیام = \"سلام\"؛ چاپ(پیام[۰])؛ }";
+        assert_eq!(execute(s).unwrap(), "س\n");
+    }
     #[test] fn concatenates_strings_and_characters() {
         let s = "تهی آغاز() { رشته پیام = \"رافوک\"؛ پیام += \"!\"؛ چاپ(پیام)؛ }";
         assert_eq!(execute(s).unwrap(), "رافوک!\n");

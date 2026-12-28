@@ -125,17 +125,21 @@ impl FunctionLowerer {
     }
 
     fn load_name(&mut self, name: &str) -> ValueId {
-        let result = self.new_value();
         if let Some(local) = self.resolve_local(name) {
+            let result = self.new_value();
             self.emit(Instruction::Load { result, name: local });
+            result
         } else if self.fields.contains(name) {
             let object = self.new_value();
             self.emit(Instruction::LoadThis { result: object });
+            let result = self.new_value();
             self.emit(Instruction::GetField { result, object, name: name.to_string() });
+            result
         } else {
+            let result = self.new_value();
             self.emit(Instruction::Load { result, name: name.to_string() });
+            result
         }
-        result
     }
 
     fn new_value(&mut self) -> ValueId {
@@ -319,22 +323,30 @@ impl FunctionLowerer {
     }
 
     fn load_prepared_target(&mut self, target: &PreparedTarget) -> ValueId {
-        let result = self.new_value();
         match target {
-            PreparedTarget::Name(name) => self.emit(Instruction::Load { result, name: name.clone() }),
+            PreparedTarget::Name(name) => {
+                let result = self.new_value();
+                self.emit(Instruction::Load { result, name: name.clone() });
+                result
+            }
             PreparedTarget::ThisField(name) => {
                 let object = self.new_value();
                 self.emit(Instruction::LoadThis { result: object });
+                let result = self.new_value();
                 self.emit(Instruction::GetField { result, object, name: name.clone() });
+                result
             }
-            PreparedTarget::Field { object, name } => self.emit(Instruction::GetField {
-                result, object: *object, name: name.clone(),
-            }),
-            PreparedTarget::Index { target, index } => self.emit(Instruction::GetIndex {
-                result, target: *target, index: *index,
-            }),
+            PreparedTarget::Field { object, name } => {
+                let result = self.new_value();
+                self.emit(Instruction::GetField { result, object: *object, name: name.clone() });
+                result
+            }
+            PreparedTarget::Index { target, index } => {
+                let result = self.new_value();
+                self.emit(Instruction::GetIndex { result, target: *target, index: *index });
+                result
+            }
         }
-        result
     }
 
     fn store_prepared_target(&mut self, target: PreparedTarget, value: ValueId) {
@@ -533,19 +545,21 @@ fn default_field_value(ty: &str) -> Expr {
 
 fn field_initializers(members: &[Member]) -> Vec<Statement> {
     members.iter().filter_map(|member| {
-        if let Member::Field { name, ty, initializer } = member {
-            let value = initializer.clone().unwrap_or_else(|| default_field_value(ty));
-            Some(Statement::Expression(Expr::Binary {
-                left: Box::new(Expr::Member {
-                    object: Box::new(Expr::This),
-                    name: name.clone(),
-                }),
-                operator: "=".into(),
-                right: Box::new(value),
-            }))
-        } else {
-            None
-        }
+        let (name, value) = match member {
+            Member::Field { name, ty, initializer } => {
+                (name, initializer.clone().unwrap_or_else(|| default_field_value(ty)))
+            }
+            Member::Property { name, ty, .. } => (name, default_field_value(ty)),
+            _ => return None,
+        };
+        Some(Statement::Expression(Expr::Binary {
+            left: Box::new(Expr::Member {
+                object: Box::new(Expr::This),
+                name: name.clone(),
+            }),
+            operator: "=".into(),
+            right: Box::new(value),
+        }))
     }).collect()
 }
 

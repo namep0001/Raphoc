@@ -446,6 +446,13 @@ fn infer(expression: &Expr, context: &mut Context<'_>) -> Result<Type, TypeError
             Ok(Type::Unknown)
         }
         Expr::Call { callee, arguments } => {
+            let known_receiver = match unlocated(callee) {
+                Expr::Member { object, .. } => match infer(object, context)? {
+                    Type::Named(class_name) => context.classes.contains_key(&class_name),
+                    _ => false,
+                },
+                _ => false,
+            };
             let method = match unlocated(callee) {
                 Expr::Name(name) => lookup_method(context.classes, context.class_name, name, &mut HashSet::new())
                     .or_else(|| context.functions.get(name).cloned()),
@@ -462,7 +469,7 @@ fn infer(expression: &Expr, context: &mut Context<'_>) -> Result<Type, TypeError
             } else if matches!(unlocated(callee), Expr::Name(name) if matches!(name.as_str(), "Print" | "print" | "println" | "چاپ")) {
                 for argument in arguments { let _ = infer(argument, context)?; }
                 Ok(Type::Void)
-            } else if !context.allow_unresolved_external {
+            } else if known_receiver || !context.allow_unresolved_external {
                 let name = match unlocated(callee) {
                     Expr::Name(name) => name.clone(),
                     Expr::Member { name, .. } => name.clone(),
@@ -1260,6 +1267,13 @@ mod tests {
         let source = "استفاده از engine؛ رده برنامه { تهی آغاز() { چاپ(مقدار_گمشده)؛ } }";
         let error = compile_check(source).unwrap_err();
         assert!(error.message.contains("شناسهٔ"));
+    }
+
+    #[test]
+    fn imports_do_not_hide_unknown_methods_on_known_types() {
+        let source = "استفاده از engine؛ رده Widget {} رده برنامه { تهی آغاز() { Widget item = new Widget(); item.Missing(); } }";
+        let error = compile_check(source).unwrap_err();
+        assert!(error.message.contains("Missing"));
     }
 
     #[test]

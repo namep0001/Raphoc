@@ -302,7 +302,45 @@ fn constant(c: &Constant) -> Result<Value, RuntimeError> {
         Constant::Boolean(v) => Ok(Value::Bool(*v)), Constant::Null => Ok(Value::Null),
     }
 }
+fn compare_numeric(a: &Value, b: &Value) -> Option<std::cmp::Ordering> {
+    use std::cmp::Ordering;
+    fn int_float(integer: i64, float: f64) -> Option<Ordering> {
+        if float.is_nan() { return None; }
+        if float >= 9_223_372_036_854_775_808.0 { return Some(Ordering::Less); }
+        if float < -9_223_372_036_854_775_808.0 { return Some(Ordering::Greater); }
+        let truncated = float.trunc() as i64;
+        match integer.cmp(&truncated) {
+            Ordering::Equal if float.fract() > 0.0 => Some(Ordering::Less),
+            Ordering::Equal if float.fract() < 0.0 => Some(Ordering::Greater),
+            ordering => Some(ordering),
+        }
+    }
+    match (a, b) {
+        (Value::Int(x), Value::Int(y)) => Some(x.cmp(y)),
+        (Value::Float(x), Value::Float(y)) => x.partial_cmp(y),
+        (Value::Int(x), Value::Float(y)) => int_float(*x, *y),
+        (Value::Float(x), Value::Int(y)) => int_float(*y, *x).map(Ordering::reverse),
+        _ => None,
+    }
+}
+
 fn binary(op: &str, a: Value, b: Value) -> Result<Value, RuntimeError> {
+    if matches!(op, "<" | ">" | "<=" | ">=") {
+        if let Some(ordering) = compare_numeric(&a, &b) {
+            use std::cmp::Ordering;
+            let result = match op {
+                "<" => ordering == Ordering::Less,
+                ">" => ordering == Ordering::Greater,
+                "<=" => ordering != Ordering::Greater,
+                ">=" => ordering != Ordering::Less,
+                _ => unreachable!(),
+            };
+            return Ok(Value::Bool(result));
+        }
+        if matches!((&a, &b), (Value::Int(_) | Value::Float(_), Value::Int(_) | Value::Float(_))) {
+            return Ok(Value::Bool(false));
+        }
+    }
     match op {
         "==" => return Ok(Value::Bool(a.equals(&b))), "!=" => return Ok(Value::Bool(!a.equals(&b))),
         "&&" => return Ok(Value::Bool(a.boolean()? && b.boolean()?)),
@@ -320,17 +358,10 @@ fn binary(op: &str, a: Value, b: Value) -> Result<Value, RuntimeError> {
         if matches!(op, "+" | "-" | "*" | "/" | "%") {
             return result.map(Value::Int).ok_or_else(|| RuntimeError::new("سرریز عدد صحیح یا تقسیم بر صفر"));
         }
-        let comparison = match op {
-            "<" => Some(*i < *j), ">" => Some(*i > *j),
-            "<=" => Some(*i <= *j), ">=" => Some(*i >= *j),
-            _ => None,
-        };
-        if let Some(value) = comparison { return Ok(Value::Bool(value)); }
     }
     match op {
         "+" => Ok(Value::Float(x+y)), "-" => Ok(Value::Float(x-y)), "*" => Ok(Value::Float(x*y)),
         "/" => Ok(Value::Float(x/y)), "%" => Ok(Value::Float(x%y)),
-        "<" => Ok(Value::Bool(x<y)), ">" => Ok(Value::Bool(x>y)), "<=" => Ok(Value::Bool(x<=y)), ">=" => Ok(Value::Bool(x>=y)),
         _ => Err(RuntimeError::new(format!("عملگر «{op}» پشتیبانی نمی‌شود"))),
     }
 }
@@ -442,6 +473,10 @@ mod tests {
     #[test] fn compares_large_integers_without_float_precision_loss() {
         let s = "تهی آغاز() { چاپ(۹۰۰۷۱۹۹۲۵۴۷۴۰۹۹۳ > ۹۰۰۷۱۹۹۲۵۴۷۴۰۹۹۲)؛ چاپ(۹۰۰۷۱۹۹۲۵۴۷۴۰۹۹۲ < ۹۰۰۷۱۹۹۲۵۴۷۴۰۹۹۳)؛ }";
         assert_eq!(execute(s).unwrap(), "درست\nدرست\n");
+    }
+    #[test] fn compares_mixed_numeric_values_without_rounding_integers() {
+        let s = "تهی آغاز() { چاپ(۹۰۰۷۱۹۹۲۵۴۷۴۰۹۹۳ > ۹۰۰۷۱۹۹۲۵۴۷۴۰۹۹۲٫۰)؛ چاپ(۹۰۰۷۱۹۹۲۵۴۷۴۰۹۹۲ < ۹۰۰۷۱۹۹۲۵۴۷۴۰۹۹۳٫۰)؛ چاپ(۱ < ۱٫۵)؛ چاپ(۱٫۵ > ۱)؛ }";
+        assert_eq!(execute(s).unwrap(), "درست\nدرست\nدرست\nدرست\n");
     }
     #[test] fn compares_mixed_integer_and_float_values_exactly() {
         let s = "تهی آغاز() { چاپ(۱ == ۱٫۰)؛ چاپ(۹۰۰۷۱۹۹۲۵۴۷۴۰۹۹۳ == ۹۰۰۷۱۹۹۲۵۴۷۴۰۹۹۲٫۰)؛ چاپ(۹۲۲۳۳۷۲۰۳۶۸۵۴۷۷۵۸۰۷ == ۹۲۲۳۳۷۲۰۳۶۸۵۴۷۷۵۸۰۸٫۰)؛ }";

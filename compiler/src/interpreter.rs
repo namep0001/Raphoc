@@ -322,6 +322,13 @@ mod tests {
         let s = "تهی آغاز() { عدد[] داده = [۱، ۲]؛ داده[۱] = ۹؛ چاپ(داده[۰] + داده[۱])؛ }";
         assert_eq!(execute(s).unwrap(), "10\n");
     }
+    #[test] fn initializes_default_and_explicit_fields() {
+        let s = "رده بازیکن { عدد جان = ۱۰۰؛ درست‌نما زنده؛ عدد دریافت() { بازگردان جان؛ } } تهی آغاز() { بازیکن مورد = نو بازیکن()؛ چاپ(مورد.دریافت())؛ }";
+        assert_eq!(run(&{
+            let program = Parser::new(lex(s).unwrap()).parse_program().unwrap();
+            ir::lower(&program)
+        }).unwrap(), "100\n");
+    }
     #[test] fn runs_constructor_and_instance_method() {
         let s = "رده شمارنده { عدد مقدار؛ شمارنده(عدد آغازین) { این.مقدار = آغازین؛ } عدد دریافت() { بازگردان این.مقدار؛ } } تهی آغاز() { شمارنده مورد = نو شمارنده(۴۲)؛ چاپ(مورد.دریافت())؛ }";
         assert_eq!(execute(s).unwrap(), "42\n");

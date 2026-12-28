@@ -235,7 +235,8 @@ fn constant(c: &Constant) -> Result<Value, RuntimeError> {
         }
         Constant::String(s) => Ok(Value::String(decode(s, '"')?)),
         Constant::Character(s) => {
-            let mut chars = decode(s, '\'')?.chars();
+            let decoded = decode(s, '\'')?;
+            let mut chars = decoded.chars();
             let c = chars.next().ok_or_else(|| RuntimeError::new("نویسه تهی است"))?;
             if chars.next().is_some() { return Err(RuntimeError::new("نویسه باید یک نویسه باشد")); }
             Ok(Value::Character(c))

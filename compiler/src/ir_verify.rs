@@ -593,6 +593,8 @@ mod tests {
             functions: vec![IrFunction {
                 name: "test".into(),
                 parameters: vec![],
+
+                parameter_types: vec![],
                 return_type: "void".into(),
                 entry: 0,
                 blocks,
@@ -628,6 +630,8 @@ mod tests {
             IrFunction {
                 name: "target".into(),
                 parameters: vec!["value".into()],
+
+                parameter_types: vec![],
                 return_type: "int".into(),
                 entry: 0,
                 blocks: vec![block(0, vec![
@@ -637,6 +641,8 @@ mod tests {
             IrFunction {
                 name: "caller".into(),
                 parameters: vec![],
+
+                parameter_types: vec![],
                 return_type: "void".into(),
                 entry: 0,
                 blocks: vec![block(0, vec![
@@ -653,6 +659,8 @@ mod tests {
             IrFunction {
                 name: "Print".into(),
                 parameters: vec!["value".into()],
+
+                parameter_types: vec![],
                 return_type: "int".into(),
                 entry: 0,
                 blocks: vec![block(0, vec![
@@ -662,6 +670,8 @@ mod tests {
             IrFunction {
                 name: "caller".into(),
                 parameters: vec![],
+
+                parameter_types: vec![],
                 return_type: "void".into(),
                 entry: 0,
                 blocks: vec![block(0, vec![
@@ -678,6 +688,8 @@ mod tests {
             IrFunction {
                 name: "do_work".into(),
                 parameters: vec![],
+
+                parameter_types: vec![],
                 return_type: "void".into(),
                 entry: 0,
                 blocks: vec![block(0, vec![], Terminator::Return(None))],
@@ -685,6 +697,8 @@ mod tests {
             IrFunction {
                 name: "caller".into(),
                 parameters: vec![],
+
+                parameter_types: vec![],
                 return_type: "void".into(),
                 entry: 0,
                 blocks: vec![block(0, vec![
@@ -703,6 +717,8 @@ mod tests {
             IrFunction {
                 name: "text_value".into(),
                 parameters: vec![],
+
+                parameter_types: vec![],
                 return_type: "string".into(),
                 entry: 0,
                 blocks: vec![block(0, vec![
@@ -712,6 +728,8 @@ mod tests {
             IrFunction {
                 name: "caller".into(),
                 parameters: vec![],
+
+                parameter_types: vec![],
                 return_type: "int".into(),
                 entry: 0,
                 blocks: vec![block(0, vec![

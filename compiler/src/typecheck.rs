@@ -1004,6 +1004,18 @@ mod tests {
     }
 
     #[test]
+    fn supports_unicode_string_indexing_as_character() {
+        let source = "رده برنامه { تهی آغاز() { رشته پیام = \"سلام\"؛ نویسه نخست = پیام[۰]؛ چاپ(نخست)؛ } }";
+        assert!(compile_check(source).is_ok());
+    }
+
+    #[test]
+    fn rejects_assignment_to_string_index() {
+        let source = "رده برنامه { تهی آغاز() { رشته پیام = \"سلام\"؛ پیام[۰] = 'ب'؛ } }";
+        assert!(compile_check(source).is_err());
+    }
+
+    #[test]
     fn checks_array_inference_and_indexing() {
         let source = "رده برنامه { تهی آغاز() { خودکار داده‌ها = [۱، ۲، ۳]؛ خودکار نخست = داده‌ها[۰]؛ چاپ(نخست)؛ } }";
         assert!(compile_check(source).is_ok());

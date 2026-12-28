@@ -303,6 +303,7 @@ impl FunctionLowerer {
     fn lower_statement(&mut self, statement: &Statement) {
         if self.current.is_none() { return; }
         match statement {
+            Statement::Located { statement, .. } => self.lower_statement(statement),
             Statement::Block(statements) => {
                 for statement in statements { self.lower_statement(statement); }
             }

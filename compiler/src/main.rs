@@ -444,13 +444,13 @@ mod tests {
 
     #[test]
     fn locates_unterminated_string_at_its_opening_quote() {
-        let error = check_delimiters("\\n  چاپ(\\\"متن").unwrap_err();
+        let error = check_delimiters("\n  چاپ(\"متن").unwrap_err();
         assert_eq!((error.1, error.2), (2, 7));
     }
 
     #[test]
     fn locates_unterminated_block_comment_at_its_opening_delimiter() {
-        let error = check_delimiters("\\n  /* دیدگاه").unwrap_err();
+        let error = check_delimiters("\n  /* دیدگاه").unwrap_err();
         assert_eq!((error.1, error.2), (2, 3));
     }
 }

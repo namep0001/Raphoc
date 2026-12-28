@@ -965,6 +965,16 @@ mod tests {
     }
 
     #[test]
+    fn accepts_equality_between_numeric_types() {
+        let module = function(vec![block(0, vec![
+            Instruction::Constant { result: 0, value: Constant::Number("1".into()) },
+            Instruction::Constant { result: 1, value: Constant::Number("1.0".into()) },
+            Instruction::Binary { result: 2, operator: "==".into(), left: 0, right: 1 },
+        ], Terminator::Return(None))]);
+        assert!(verify(&module).is_ok());
+    }
+
+    #[test]
     fn accepts_known_string_concatenation() {
         let module = function(vec![block(0, vec![
             Instruction::Constant { result: 0, value: Constant::String("hello".into()) },

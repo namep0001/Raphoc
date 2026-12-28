@@ -934,6 +934,23 @@ fn signature(function: &Function) -> MethodInfo {
     }
 }
 
+fn canonical_type_name(name: &str) -> String {
+    if let Some(element) = name.strip_suffix("[]") {
+        return format!("{}[]", canonical_type_name(element));
+    }
+    match name {
+        "int" | "عدد" => "int".into(),
+        "float" | "اعشاری" => "float".into(),
+        "double" | "دوریز" => "double".into(),
+        "string" | "رشته" => "string".into(),
+        "char" | "نویسه" => "char".into(),
+        "bool" | "درست‌نما" => "bool".into(),
+        "void" | "تهی" => "void".into(),
+        "var" | "خودکار" => "var".into(),
+        other => other.to_string(),
+    }
+}
+
 fn validate_unique_parameters(
     parameters: &[crate::parser::Parameter],
     owner: &str,
@@ -963,7 +980,7 @@ fn validate_unique_declarations(program: &Program) -> Result<(), TypeError> {
             }
             Item::Function(function) => {
                 validate_unique_parameters(&function.parameters, &function.name)?;
-                let signature: Vec<&str> = function.parameters.iter().map(|parameter| parameter.ty.as_str()).collect();
+                let signature: Vec<String> = function.parameters.iter().map(|parameter| canonical_type_name(&parameter.ty)).collect();
                 if !function_signatures.entry(&function.name).or_default().insert(signature) {
                     return Err(type_error(format!("تابع «{}» با همین گونه‌های ورودی دوباره تعریف شده است", function.name))
                         .at(function.line, function.column));
@@ -1007,7 +1024,7 @@ fn validate_unique_declarations(program: &Program) -> Result<(), TypeError> {
                 }
                 Member::Constructor { parameters, .. } => {
                     validate_unique_parameters(parameters, &format!("{class_name} constructor"))?;
-                    let signature: Vec<&str> = parameters.iter().map(|parameter| parameter.ty.as_str()).collect();
+                    let signature: Vec<String> = parameters.iter().map(|parameter| canonical_type_name(&parameter.ty)).collect();
                     if !constructor_signatures.insert(signature) {
                         return Err(type_error(format!("سازندهٔ ردهٔ «{class_name}» با همین گونه‌های ورودی دوباره تعریف شده است")));
                     }
@@ -1176,6 +1193,12 @@ mod tests {
         let collision = "رده بازیکن { عدد جان؛ عدد جان() { بازگردان ۱؛ } }";
         assert!(compile_check(duplicate).unwrap_err().message.contains("تکراری"));
         assert!(compile_check(collision).unwrap_err().message.contains("تداخل"));
+    }
+
+    #[test]
+    fn rejects_duplicate_signatures_across_english_and_persian_type_aliases() {
+        let source = "عدد جمع(عدد مقدار) { بازگردان مقدار؛ } عدد جمع(int value) { بازگردان value؛ }";
+        assert!(compile_check(source).unwrap_err().message.contains("دوباره تعریف"));
     }
 
     #[test]

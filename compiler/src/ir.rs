@@ -440,6 +440,8 @@ pub fn lower(program: &Program) -> IrModule {
                                 return_type: "void".into(),
                                 parameters: parameters.clone(),
                                 body: body.clone(),
+                                line: 1,
+                                column: 1,
                             };
                             module.functions.push(lower_function(&function, format!("{name}::new")));
                         }

@@ -252,7 +252,7 @@ fn main() {
                 message: error.message, line: error.line, column: error.column
             })?;
             semantic::validate(&program).map_err(|error| lexer::LexError {
-                message: error.message, line: 1, column: 1
+                message: error.message, line: error.line, column: error.column
             })?;
             typecheck::check(&program).map_err(|error| lexer::LexError {
                 message: error.message, line: error.line, column: error.column
@@ -275,7 +275,7 @@ fn main() {
                 message: error.message, line: error.line, column: error.column
             })?;
             semantic::validate(&program).map_err(|error| lexer::LexError {
-                message: error.message, line: 1, column: 1
+                message: error.message, line: error.line, column: error.column
             })?;
             typecheck::check(&program).map_err(|error| lexer::LexError {
                 message: error.message, line: error.line, column: error.column
@@ -303,7 +303,7 @@ fn main() {
                 message: error.message, line: error.line, column: error.column
             })?;
             semantic::validate(&program).map_err(|error| lexer::LexError {
-                message: error.message, line: 1, column: 1
+                message: error.message, line: error.line, column: error.column
             })?;
             typecheck::check(&program).map_err(|error| lexer::LexError {
                 message: error.message, line: error.line, column: error.column

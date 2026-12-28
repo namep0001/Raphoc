@@ -29,8 +29,21 @@ fn fold_unary(operator: &str, operand: &Constant) -> Option<Constant> {
             Constant::Boolean(value) => Some(Constant::Boolean(!value)),
             _ => None,
         },
-        "+" => numeric(operand).map(|value| Constant::Number(value.to_string())),
-        "-" => numeric(operand).map(|value| Constant::Number((-value).to_string())),
+        "+" | "-" => {
+            if let Constant::Number(text) = operand {
+                let normalized = canonical_number(text);
+                if let Ok(integer) = normalized.parse::<i64>() {
+                    return match operator {
+                        "+" => Some(Constant::Number(integer.to_string())),
+                        "-" => integer.checked_neg().map(|value| Constant::Number(value.to_string())),
+                        _ => None,
+                    };
+                }
+            }
+            numeric(operand).map(|value| Constant::Number(
+                if operator == "-" { -value } else { value }.to_string()
+            ))
+        }
         _ => None,
     }
 }
@@ -354,6 +367,20 @@ mod tests {
             .any(|i| matches!(i, Instruction::Binary { operator, .. } if operator == "/")));
     }
 
+
+
+    #[test]
+    fn folds_integer_unary_operations_without_f64_rounding() {
+        let large = Constant::Number("9007199254740993".into());
+        assert_eq!(super::fold_unary("+", &large), Some(Constant::Number("9007199254740993".into())));
+        assert_eq!(super::fold_unary("-", &large), Some(Constant::Number("-9007199254740993".into())));
+    }
+
+    #[test]
+    fn does_not_fold_negation_of_minimum_integer_as_a_float() {
+        let minimum = Constant::Number("-9223372036854775808".into());
+        assert_eq!(super::fold_unary("-", &minimum), None);
+    }
 
     #[test]
     fn folds_large_integer_comparisons_without_f64_rounding() {

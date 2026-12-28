@@ -460,7 +460,7 @@ fn infer(expression: &Expr, context: &mut Context<'_>) -> Result<Type, TypeError
         }
         Expr::Call { callee, arguments } => {
             let known_receiver = match unlocated(callee) {
-                Expr::Member { object, .. } => match infer(object, context)? {
+                Expr::Member { object, .. } => match infer_member_receiver(object, context)? {
                     Type::Named(class_name) => context.classes.contains_key(&class_name),
                     _ => false,
                 },

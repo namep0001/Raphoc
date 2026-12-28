@@ -60,6 +60,26 @@ impl fmt::Display for RuntimeError {
 }
 impl std::error::Error for RuntimeError {}
 
+fn argument_conversion_cost(value: &Value, target_type: &str) -> Option<u32> {
+    let target_type = target_type.trim();
+    if target_type.ends_with("[]") {
+        return if matches!(value, Value::Array(_)) { Some(0) } else if matches!(value, Value::Null) { Some(4) } else { None };
+    }
+    match target_type {
+        "int" | "عدد" => if matches!(value, Value::Int(_)) { Some(0) } else { None },
+        "float" | "اعشاری" => match value { Value::Float(_) => Some(0), Value::Int(_) => Some(1), _ => None },
+        "double" | "دوریز" => match value { Value::Float(_) => Some(1), Value::Int(_) => Some(2), _ => None },
+        "bool" | "درست‌نما" => if matches!(value, Value::Bool(_)) { Some(0) } else { None },
+        "string" | "رشته" => if matches!(value, Value::String(_)) { Some(0) } else if matches!(value, Value::Null) { Some(4) } else { None },
+        "char" | "نویسه" => if matches!(value, Value::Character(_)) { Some(0) } else { None },
+        _ => match value {
+            Value::Object(object) if object.borrow().0 == target_type => Some(0),
+            Value::Null => Some(4),
+            _ => None,
+        },
+    }
+}
+
 struct Interpreter<'a> {
     functions: HashMap<&'a str, Vec<&'a IrFunction>>,
     steps: usize,
@@ -88,24 +108,44 @@ impl<'a> Interpreter<'a> {
         result
     }
     fn call(&mut self, name: &str, receiver: Option<Value>, args: Vec<Value>) -> Result<Value, RuntimeError> {
-        if matches!(name, "print" | "println" | "Print" | "چاپ") {
-            self.output.push_str(&args.iter().map(Value::display).collect::<Vec<_>>().join(" "));
-            if name != "print" { self.output.push('\n'); }
-            return Ok(Value::Null);
-        }
         let qualified = match &receiver {
             Some(Value::Object(o)) => format!("{}::{name}", o.borrow().0),
             _ => name.to_string(),
         };
-        let candidates = self.functions.get(qualified.as_str()).or_else(|| self.functions.get(name))
-            .ok_or_else(|| RuntimeError::new(format!("تابع «{qualified}» پیدا نشد")))?;
-        let matches: Vec<_> = candidates.iter().copied().filter(|f| f.parameters.len() == args.len()).collect();
-        if matches.len() != 1 {
-            return Err(RuntimeError::new(if matches.is_empty() {
-                format!("تابع «{qualified}» با این تعداد ورودی وجود ندارد")
-            } else { format!("فراخوانی «{qualified}» مبهم است؛ هدف سربار در IR تثبیت نشده است") }));
+        let candidates = if receiver.is_some() {
+            self.functions.get(qualified.as_str())
+        } else {
+            self.functions.get(name)
+        };
+
+        if candidates.is_none() && receiver.is_none() && matches!(name, "print" | "println" | "Print" | "چاپ") {
+            self.output.push_str(&args.iter().map(Value::display).collect::<Vec<_>>().join(" "));
+            if name != "print" { self.output.push('\n'); }
+            return Ok(Value::Null);
         }
-        self.invoke(matches[0], args, receiver)
+
+        let candidates = candidates.ok_or_else(|| RuntimeError::new(format!("تابع «{qualified}» پیدا نشد")))?;
+        let mut matches: Vec<(&IrFunction, u32)> = candidates.iter().copied().filter_map(|function| {
+            if function.parameters.len() != args.len() { return None; }
+            if function.parameter_types.len() != args.len() {
+                return Some((function, u32::MAX / 2));
+            }
+            let mut score = 0u32;
+            for (argument, parameter_type) in args.iter().zip(&function.parameter_types) {
+                score = score.checked_add(argument_conversion_cost(argument, parameter_type)?)?;
+            }
+            Some((function, score))
+        }).collect();
+
+        if matches.is_empty() {
+            return Err(RuntimeError::new(format!("هیچ سربار سازگاری برای «{qualified}» با {} ورودی پیدا نشد", args.len())));
+        }
+        let best_score = matches.iter().map(|(_, score)| *score).min().unwrap_or(u32::MAX);
+        matches.retain(|(_, score)| *score == best_score);
+        if matches.len() != 1 {
+            return Err(RuntimeError::new(format!("فراخوانی «{qualified}» با این گونه‌های ورودی مبهم است")));
+        }
+        self.invoke(matches[0].0, args, receiver)
     }
     fn execute(&mut self, f: &'a IrFunction, args: Vec<Value>, receiver: Option<Value>) -> Result<Value, RuntimeError> {
         let mut locals: HashMap<String, Value> = f.parameters.iter().cloned().zip(args).collect();
@@ -336,6 +376,14 @@ mod tests {
     #[test] fn preserves_short_circuit_evaluation() {
         let s = "درست‌نما جانبی() { چاپ(\"نباید چاپ شود\")؛ بازگردان درست؛ } تهی آغاز() { درست‌نما الف = نادرست && جانبی()؛ درست‌نما ب = درست || جانبی()؛ چاپ(\"درست\")؛ }";
         assert_eq!(execute(s).unwrap(), "درست\n");
+    }
+    #[test] fn dispatches_overloads_using_runtime_argument_types() {
+        let s = "عدد گزینش(عدد مقدار) { بازگردان ۱؛ } عدد گزینش(رشته مقدار) { بازگردان ۲؛ } تهی آغاز() { چاپ(گزینش(۷))؛ چاپ(گزینش(\"هفت\"))؛ }";
+        assert_eq!(execute(s).unwrap(), "1\n2\n");
+    }
+    #[test] fn prefers_exact_overloads_before_numeric_widening() {
+        let s = "عدد گزینش(اعشاری مقدار) { بازگردان ۱؛ } عدد گزینش(دوریز مقدار) { بازگردان ۲؛ } تهی آغاز() { چاپ(گزینش(۷))؛ }";
+        assert_eq!(execute(s).unwrap(), "1\n");
     }
     #[test] fn supports_recursive_function_calls() {
         let s = "عدد فاکتوریل(عدد مقدار) { اگر (مقدار <= ۱) { بازگردان ۱؛ } بازگردان مقدار * فاکتوریل(مقدار - ۱)؛ } تهی آغاز() { چاپ(فاکتوریل(۶))؛ }";

@@ -201,6 +201,13 @@ mod tests {
     }
 
     #[test]
+    fn rejects_duplicate_local_variables_with_statement_locations() {
+        let source = "رده برنامه { تهی آغاز() { عدد شمار = ۱؛ عدد شمار = ۲؛ } }";
+        let program = Parser::new(lex(source).unwrap()).parse_program().unwrap();
+        assert!(validate(&program).is_err());
+    }
+
+    #[test]
     fn rejects_duplicate_parameters() {
         let source = "رده بازیکن { تهی جابه‌جا(عدد مقدار, عدد مقدار) {} }";
         let program = Parser::new(lex(source).unwrap()).parse_program().unwrap();

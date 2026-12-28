@@ -20,6 +20,7 @@ fn validate_statements(statements: &[Statement], is_void: bool, loop_depth: usiz
     let mut locals = HashSet::new();
     for statement in statements {
         match statement {
+            Statement::Located { statement, .. } => validate_statement(statement, is_void, loop_depth)?,
             Statement::Variable { name, .. } => {
                 if !locals.insert(name.as_str()) {
                     return Err(SemanticError { message: format!("نام متغیر «{name}» در این بخش تکرار شده است") });
@@ -57,6 +58,7 @@ fn validate_return(value: &Option<crate::parser::Expr>, is_void: bool) -> Result
 
 fn validate_statement(statement: &Statement, is_void: bool, loop_depth: usize) -> Result<(), SemanticError> {
     match statement {
+        Statement::Located { statement, .. } => validate_statement(statement, is_void, loop_depth),
         Statement::Block(inner) => validate_statements(inner, is_void, loop_depth),
         Statement::Return(value) => validate_return(value, is_void),
         Statement::If { then_branch, else_branch, .. } => {

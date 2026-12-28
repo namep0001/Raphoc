@@ -23,6 +23,8 @@ jobs:
           cargo run -p raphoc-compiler -- check examples/arrays-en.raphoc
           cargo run -p raphoc-compiler -- check examples/run-en.raphoc
           cargo run -p raphoc-compiler -- run examples/run-en.raphoc
+          cargo run -p raphoc-compiler -- check examples/benchmark-arrays.raphoc
+          cargo run -p raphoc-compiler -- run examples/benchmark-arrays.raphoc
       - name: Validate Persian examples
         run: |
           cargo run -p raphoc-compiler -- check examples/hello-fa.raphoc
@@ -53,3 +55,4 @@ jobs:
           uname -a
           grep -m1 'model name' /proc/cpuinfo || true
           cargo run --release -p raphoc-compiler -- bench examples/run-en.raphoc 1000
+          cargo run --release -p raphoc-compiler -- bench examples/benchmark-arrays.raphoc 1000

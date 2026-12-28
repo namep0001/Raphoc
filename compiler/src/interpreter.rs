@@ -476,7 +476,7 @@ mod tests {
     }
     #[test] fn compares_mixed_numeric_values_without_rounding_integers() {
         let s = "تهی آغاز() { چاپ(۹۰۰۷۱۹۹۲۵۴۷۴۰۹۹۳ > ۹۰۰۷۱۹۹۲۵۴۷۴۰۹۹۲٫۰)؛ چاپ(۹۰۰۷۱۹۹۲۵۴۷۴۰۹۹۲ < ۹۰۰۷۱۹۹۲۵۴۷۴۰۹۹۳٫۰)؛ چاپ(۱ < ۱٫۵)؛ چاپ(۱٫۵ > ۱)؛ }";
-        assert_eq!(execute(s).unwrap(), "درست\nدرست\nدرست\nدرست\n");
+        assert_eq!(execute(s).unwrap(), "درست\nنادرست\nدرست\nدرست\n");
     }
     #[test] fn compares_mixed_integer_and_float_values_exactly() {
         let s = "تهی آغاز() { چاپ(۱ == ۱٫۰)؛ چاپ(۹۰۰۷۱۹۹۲۵۴۷۴۰۹۹۳ == ۹۰۰۷۱۹۹۲۵۴۷۴۰۹۹۲٫۰)؛ چاپ(۹۲۲۳۳۷۲۰۳۶۸۵۴۷۷۵۸۰۷ == ۹۲۲۳۳۷۲۰۳۶۸۵۴۷۷۵۸۰۸٫۰)؛ }";

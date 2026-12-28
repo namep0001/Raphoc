@@ -22,9 +22,11 @@ jobs:
           cargo run -p raphoc-compiler -- check examples/hello-en.raphoc
           cargo run -p raphoc-compiler -- check examples/arrays-en.raphoc
           cargo run -p raphoc-compiler -- check examples/run-en.raphoc
-          cargo run -p raphoc-compiler -- run examples/run-en.raphoc
+          output="$(cargo run -p raphoc-compiler -- run examples/run-en.raphoc)"
+          test "$output" = "Sum: 55"
           cargo run -p raphoc-compiler -- check examples/benchmark-arrays.raphoc
-          cargo run -p raphoc-compiler -- run examples/benchmark-arrays.raphoc
+          output="$(cargo run -p raphoc-compiler -- run examples/benchmark-arrays.raphoc)"
+          test "$output" = "Array sum: 55"
       - name: Validate Persian examples
         run: |
           cargo run -p raphoc-compiler -- check examples/hello-fa.raphoc
@@ -38,7 +40,9 @@ jobs:
           cargo run -p raphoc-compiler -- بررسی examples/hello-fa.raphoc
           cargo run -p raphoc-compiler -- واژه‌ها examples/hello-fa.raphoc
       - name: Execute Persian hello-world program
-        run: cargo run -p raphoc-compiler -- run examples/hello-fa.raphoc
+        run: |
+          output="$(cargo run -p raphoc-compiler -- run examples/hello-fa.raphoc)"
+          test "$output" = "درود، جهان!"
       - name: Check visual editor JavaScript
         run: node --check visual/editor/app.js
       - name: Validate visual graph and locale JSON

@@ -1,0 +1,14 @@
+int sum_values(int[] values) {
+    int total = 0;
+    int index = 0;
+    while (index < 10) {
+        total += values[index];
+        index += 1;
+    }
+    return total;
+}
+
+void main() {
+    int[] values = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+    Print("Array sum:", sum_values(values));
+}

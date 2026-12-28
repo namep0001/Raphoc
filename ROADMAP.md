@@ -16,6 +16,7 @@ This roadmap distinguishes implemented work from design goals. A feature is not 
 - [x] Initial parser and syntax tree for imports, classes, fields, methods, parameters, blocks, variables, return, if, while and basic expressions (not complete).
 - [x] Initial English and Persian keywords mapped to the same syntax tree.
 - [ ] Complete diagnostic localization and source-span reporting.
+- [x] Delimiter diagnostics report Unicode-aware positions for mismatched and unclosed delimiters, unterminated quoted literals and block comments.
 - [ ] Complete imports, namespaces, functions, variables and control flow.
 
 ## Milestone 2 — Type system

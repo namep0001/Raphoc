@@ -65,6 +65,13 @@ enum PreparedTarget {
     Index { target: ValueId, index: ValueId },
 }
 
+fn unlocated(mut expression: &Expr) -> &Expr {
+    while let Expr::Located { expression: inner, .. } = expression {
+        expression = inner;
+    }
+    expression
+}
+
 struct FunctionLowerer {
     blocks: Vec<BasicBlock>,
     current: Option<BlockId>,
@@ -111,6 +118,7 @@ impl FunctionLowerer {
 
     fn lower_expression(&mut self, expression: &Expr) -> ValueId {
         match expression {
+            Expr::Located { expression, .. } => self.lower_expression(expression),
             Expr::Number(value) => self.constant(Constant::Number(value.clone())),
             Expr::String(value) => self.constant(Constant::String(value.clone())),
             Expr::Character(value) => self.constant(Constant::Character(value.clone())),
@@ -158,7 +166,7 @@ impl FunctionLowerer {
                 result
             }
             Expr::Call { callee, arguments } => {
-                match callee.as_ref() {
+                match unlocated(callee) {
                     Expr::Name(name) => {
                         let arguments = arguments.iter().map(|arg| self.lower_expression(arg)).collect();
                         let result = self.new_value();
@@ -242,6 +250,7 @@ impl FunctionLowerer {
 
     fn prepare_target(&mut self, target: &Expr) -> PreparedTarget {
         match target {
+            Expr::Located { expression, .. } => self.prepare_target(expression),
             Expr::Name(name) => PreparedTarget::Name(name.clone()),
             Expr::Member { object, name } => PreparedTarget::Field {
                 object: self.lower_expression(object),

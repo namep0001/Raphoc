@@ -824,7 +824,18 @@ fn check_assignment_statements(statements: &[Statement], state: &mut AssignmentS
                 if let Some(branch) = else_branch {
                     check_assignment_statement(branch, &mut else_state)?;
                 }
-                state.merge_branches(&then_state, &else_state);
+                match else_branch {
+                    Some(branch) if guarantees_return(then_branch) && !guarantees_return(branch) => {
+                        // The then path cannot reach the following statement. Only
+                        // the else path contributes to definite assignment.
+                        *state = else_state;
+                    }
+                    Some(branch) if !guarantees_return(then_branch) && guarantees_return(branch) => {
+                        // The else path returns, so only the then path continues.
+                        *state = then_state;
+                    }
+                    _ => state.merge_branches(&then_state, &else_state),
+                }
             }
             Statement::While { condition, body } => {
                 check_expression_assignment(condition, state)?;
@@ -1491,4 +1502,16 @@ mod tests {
         let source = "رده برنامه { تهی آغاز() { اگر (۱۲) { چاپ(۱)؛ } } }";
         assert!(compile_check(source).is_err());
     }
+    #[test]
+    fn ignores_returning_if_branch_when_checking_definite_assignment() {
+        let source = "رده برنامه { تهی آغاز() { عدد شمار؛ اگر (درست) { بازگردان؛ } وگرنه { شمار = ۱؛ } چاپ(شمار)؛ } }";
+        assert!(compile_check(source).is_ok());
+    }
+
+    #[test]
+    fn ignores_returning_else_branch_when_checking_definite_assignment() {
+        let source = "رده برنامه { تهی آغاز() { عدد شمار؛ اگر (درست) { شمار = ۱؛ } وگرنه { بازگردان؛ } چاپ(شمار)؛ } }";
+        assert!(compile_check(source).is_ok());
+    }
+
 }

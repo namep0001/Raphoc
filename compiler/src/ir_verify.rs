@@ -574,7 +574,45 @@ fn verify_direct_call_arities(
     Ok(())
 }
 
+fn verify_unique_function_signatures(module: &IrModule) -> Result<(), IrVerificationError> {
+    let mut signatures = HashSet::<(String, Vec<String>)>::new();
+    for function in &module.functions {
+        let parameter_types = if function.parameter_types.is_empty() {
+            // Compatibility for hand-built legacy IR fixtures that predate
+            // parameter type metadata. Arity is the strongest available key.
+            vec![format!("#{}", function.parameters.len())]
+        } else {
+            function.parameter_types.iter().map(|name| canonical_ir_type(name)).collect()
+        };
+        let key = (function.name.clone(), parameter_types);
+        if !signatures.insert(key) {
+            return Err(IrVerificationError {
+                function: function.name.clone(),
+                message: "duplicate function signature in IR module".into(),
+            });
+        }
+    }
+    Ok(())
+}
+
+fn canonical_ir_type(name: &str) -> String {
+    if let Some(element) = name.strip_suffix("[]") {
+        return format!("{}[]", canonical_ir_type(element));
+    }
+    match name.trim() {
+        "int" | "عدد" => "int".into(),
+        "float" | "اعشاری" => "float".into(),
+        "double" | "دوریز" => "double".into(),
+        "string" | "رشته" => "string".into(),
+        "char" | "نویسه" => "char".into(),
+        "bool" | "درست‌نما" => "bool".into(),
+        "void" | "تهی" => "void".into(),
+        other => other.to_string(),
+    }
+}
+
 pub fn verify(module: &IrModule) -> Result<(), IrVerificationError> {
+    verify_unique_function_signatures(module)?;
     let mut signatures = HashMap::<String, Vec<(usize, String)>>::new();
     for function in &module.functions {
         if !function.name.contains("::") {
@@ -614,6 +652,40 @@ mod tests {
 
     fn block(id: usize, instructions: Vec<Instruction>, terminator: Terminator) -> BasicBlock {
         BasicBlock { id, instructions, terminator: Some(terminator) }
+    }
+
+    #[test]
+    fn rejects_duplicate_ir_function_signatures() {
+        let module = IrModule { functions: vec![
+            IrFunction {
+                name: "sum".into(), parameters: vec!["a".into()], parameter_types: vec!["int".into()],
+                return_type: "int".into(), entry: 0,
+                blocks: vec![block(0, vec![Instruction::Constant { result: 0, value: Constant::Number("1".into()) }], Terminator::Return(Some(0)))],
+            },
+            IrFunction {
+                name: "sum".into(), parameters: vec!["b".into()], parameter_types: vec!["عدد".into()],
+                return_type: "int".into(), entry: 0,
+                blocks: vec![block(0, vec![Instruction::Constant { result: 0, value: Constant::Number("2".into()) }], Terminator::Return(Some(0)))],
+            },
+        ]};
+        assert!(verify(&module).unwrap_err().message.contains("duplicate function signature"));
+    }
+
+    #[test]
+    fn accepts_distinct_ir_overload_signatures() {
+        let module = IrModule { functions: vec![
+            IrFunction {
+                name: "select".into(), parameters: vec!["a".into()], parameter_types: vec!["int".into()],
+                return_type: "int".into(), entry: 0,
+                blocks: vec![block(0, vec![Instruction::Constant { result: 0, value: Constant::Number("1".into()) }], Terminator::Return(Some(0)))],
+            },
+            IrFunction {
+                name: "select".into(), parameters: vec!["a".into()], parameter_types: vec!["string".into()],
+                return_type: "int".into(), entry: 0,
+                blocks: vec![block(0, vec![Instruction::Constant { result: 0, value: Constant::Number("2".into()) }], Terminator::Return(Some(0)))],
+            },
+        ]};
+        assert!(verify(&module).is_ok());
     }
 
     #[test]

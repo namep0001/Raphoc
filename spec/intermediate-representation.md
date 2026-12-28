@@ -2,11 +2,11 @@
 
 ## Status
 
-Raphoc has an initial control-flow intermediate representation (IR), an AST lowering pass, a structural verifier, and a conservative constant optimizer. This is a compiler-internal prototype. It is not LLVM IR, machine code, bytecode, or an executable format. There is no register allocator, runtime ABI, or backend yet.
+Raphoc has an initial control-flow intermediate representation (IR), an AST lowering pass, a structural verifier, a conservative constant optimizer, and a bounded interpreter for a supported subset of verified IR. The IR remains a compiler-internal prototype. It is not LLVM IR, machine code, bytecode, or a stable executable format. There is no register allocator, stable runtime ABI, or native backend yet.
 
 ## Function model
 
-The current IR module contains top-level functions, class methods, and constructors. Methods use a qualified display name such as `Player::Move`; constructors use `Player::new`. Function parameters and return types are retained as source-level names.
+The current IR module contains top-level functions, class methods, and constructors. Methods use a qualified display name such as `Player::Move`; constructors use `Player::new`. Field initializers and language-defined default field values are lowered into constructor assignments. Classes without explicit constructors receive a synthetic zero-argument constructor. Function parameters and return types are retained as source-level names.
 
 Each function contains numbered basic blocks. Block zero is the entry block. A block contains an ordered instruction sequence and a terminator.
 
@@ -43,7 +43,7 @@ The conservative optimizer folds supported constant unary and binary expressions
 
 ## Current limitations
 
-The IR is not typed or in SSA form. It does not yet model lexical scopes, destructors, ownership, exceptions, async suspension, or debug locations. Class field declarations and property accessors are not emitted as data layout or accessor functions. Overload resolution exists in static checking, but IR call targets retain source-level names rather than unique function symbols. No interpreter, bytecode emitter, LLVM backend, C backend, or native executable generation exists.
+The IR is not typed or in SSA form. It does not yet model lexical scopes, destructors, ownership, exceptions, async suspension, or debug locations. Class field declarations are not retained as a typed data layout; supported field defaults and initializers are emitted as constructor assignments. Property accessors are not lowered. Overload resolution exists in static checking, but IR call targets retain source-level names rather than unique function symbols. The interpreter executes scalar operations, direct unambiguous calls, branches, loops, arrays, supported constructors and instance methods, with bounded steps and call depth. Indirect calls, overload binding in IR, virtual dispatch, property accessors, bytecode emission, LLVM/C backends and native executable generation are not implemented.
 
 ## CLI
 

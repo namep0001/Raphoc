@@ -498,12 +498,12 @@ mod tests {
         assert_eq!(execute(s).unwrap(), "رافوک!\n");
     }
     #[test] fn decodes_unicode_scalar_escapes_in_strings_and_characters() {
-        let s = "تهی آغاز() { چاپ(\"\\\\u{1F600}\")؛ چاپ('\\\\u{6D4})؛ }";
+        let s = r#"تهی آغاز() { چاپ("\u{1F600}")؛ چاپ('\u{6D4}')؛ }"#;
         assert_eq!(execute(s).unwrap(), "😀\n۔\n");
     }
     #[test] fn rejects_invalid_unicode_scalar_escapes() {
-        assert!(execute("تهی آغاز() { چاپ(\"\\\\u{D800}\")؛ }").unwrap_err().contains("یونیکد"));
-        assert!(execute("تهی آغاز() { چاپ(\"\\\\u{}\")؛ }").unwrap_err().contains("یونیکد"));
+        assert!(execute(r#"تهی آغاز() { چاپ("\u{D800}")؛ }"#).unwrap_err().contains("یونیکد"));
+        assert!(execute(r#"تهی آغاز() { چاپ("\u{}")؛ }"#).unwrap_err().contains("یونیکد"));
     }
     #[test] fn rejects_division_by_zero() {
         assert!(execute("تهی آغاز() { چاپ(۱ / ۰)؛ }").unwrap_err().contains("صفر"));

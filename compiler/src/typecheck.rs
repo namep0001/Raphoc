@@ -1092,6 +1092,12 @@ mod tests {
     }
 
     #[test]
+    fn accepts_assignment_to_setter_only_properties() {
+        let source = "رده نمونه { عدد داده { گماردن؛ } } تهی آغاز() { نمونه مورد = نو نمونه()؛ مورد.داده = ۱؛ }";
+        assert!(compile_check(source).is_ok());
+    }
+
+    #[test]
     fn accepts_reading_getter_only_properties() {
         let source = "رده نمونه { عدد داده { دریافت؛ } } تهی آغاز() { نمونه مورد = نو نمونه()؛ چاپ(مورد.داده)؛ }";
         assert!(compile_check(source).is_ok());

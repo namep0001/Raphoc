@@ -36,11 +36,21 @@ impl Value {
         }
     }
     fn equals(&self, other: &Self) -> bool {
+        fn integer_equals_float(integer: i64, float: f64) -> bool {
+            // A cast alone can round large integers or saturate at i64 bounds.
+            // Require an exact, finite, integral round-trip instead.
+            float.is_finite()
+                && float.fract() == 0.0
+                && float >= i64::MIN as f64
+                && float < 9_223_372_036_854_775_808.0
+                && integer == float as i64
+                && (float as i64) as f64 == float
+        }
         match (self, other) {
             (Self::Int(a), Self::Int(b)) => a == b,
             (Self::Float(a), Self::Float(b)) => a == b,
-            (Self::Int(a), Self::Float(b)) => *a as f64 == *b,
-            (Self::Float(a), Self::Int(b)) => *a == *b as f64,
+            (Self::Int(a), Self::Float(b)) => integer_equals_float(*a, *b),
+            (Self::Float(a), Self::Int(b)) => integer_equals_float(*b, *a),
             (Self::Bool(a), Self::Bool(b)) => a == b,
             (Self::String(a), Self::String(b)) => a == b,
             (Self::Character(a), Self::Character(b)) => a == b,
@@ -432,5 +442,9 @@ mod tests {
     #[test] fn compares_large_integers_without_float_precision_loss() {
         let s = "تهی آغاز() { چاپ(۹۰۰۷۱۹۹۲۵۴۷۴۰۹۹۳ > ۹۰۰۷۱۹۹۲۵۴۷۴۰۹۹۲)؛ چاپ(۹۰۰۷۱۹۹۲۵۴۷۴۰۹۹۲ < ۹۰۰۷۱۹۹۲۵۴۷۴۰۹۹۳)؛ }";
         assert_eq!(execute(s).unwrap(), "true\ntrue\n");
+    }
+    #[test] fn compares_mixed_integer_and_float_values_exactly() {
+        let s = "تهی آغاز() { چاپ(۱ == ۱٫۰)؛ چاپ(۹۰۰۷۱۹۹۲۵۴۷۴۰۹۹۳ == ۹۰۰۷۱۹۹۲۵۴۷۴۰۹۹۲٫۰)؛ چاپ(۹۲۲۳۳۷۲۰۳۶۸۵۴۷۷۵۸۰۷ == ۹۲۲۳۳۷۲۰۳۶۸۵۴۷۷۵۸۰۸٫۰)؛ }";
+        assert_eq!(execute(s).unwrap(), "true\nfalse\nfalse\n");
     }
 }

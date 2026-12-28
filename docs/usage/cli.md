@@ -26,6 +26,16 @@ Validate lexical structure, delimiters, the implemented grammar subset, structur
 cargo run -p raphoc-compiler -- check examples/hello-fa.raphoc
 ```
 
+Run a verified IR program using the interpreter:
+
+```sh
+cargo run -p raphoc-compiler -- run examples/hello-fa.raphoc
+```
+
+Persian alias: `اجرا`. The interpreter supports scalar values, arithmetic and comparisons, function calls with unambiguous targets, branches, loops, arrays, array mutation and the built-in `چاپ` / `print` output functions. It enforces a one-million-step execution budget and a maximum call depth of 256.
+
+The interpreter is an execution path for the current IR subset. It is not native code generation, and it does not yet support indirect calls, overload dispatch after lowering, full object construction/field initializers, external libraries or package imports. Programs that depend on those features must not be treated as supported runtime workloads.
+
 Print the validated control-flow intermediate representation:
 
 ```sh
@@ -75,6 +85,7 @@ The aliases run the same compiler stages as their English counterparts.
 | `tokens` | Print tokens and source positions |
 | `parse` | Print the initial syntax tree |
 | `check` | Run lexer, parser, delimiter, semantic and initial type checks |
+| `run` | Validate, lower, verify and execute a supported IR program |
 | `ir` | Validate a source file and print its control-flow IR |
 | `opt` | Validate, propagate and fold constants, simplify constant branches, remove unreachable blocks, verify again, and print optimized IR |
 

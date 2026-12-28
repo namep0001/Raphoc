@@ -20,7 +20,15 @@ fn validate_statements(statements: &[Statement], is_void: bool, loop_depth: usiz
     let mut locals = HashSet::new();
     for statement in statements {
         match statement {
-            Statement::Located { statement, .. } => validate_statement(statement, is_void, loop_depth)?,
+            Statement::Located { statement, .. } => {
+                if let Statement::Variable { name, .. } = statement.as_ref() {
+                    if !locals.insert(name.as_str()) {
+                        return Err(SemanticError { message: format!("نام متغیر «{name}» در این بخش تکرار شده است") });
+                    }
+                } else {
+                    validate_statement(statement, is_void, loop_depth)?;
+                }
+            }
             Statement::Variable { name, .. } => {
                 if !locals.insert(name.as_str()) {
                     return Err(SemanticError { message: format!("نام متغیر «{name}» در این بخش تکرار شده است") });

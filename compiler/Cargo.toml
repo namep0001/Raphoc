@@ -2,7 +2,7 @@
 name = "raphoc-compiler"
 version = "0.1.0"
 edition = "2021"
-description = "Early compiler front-end foundation for the Raphoc programming language"
+description = "Bilingual Raphoc compiler front end, verified control-flow IR, and bounded interpreter"
 license = "Apache-2.0"
 
 [[bin]]

@@ -999,7 +999,7 @@ fn validate_unique_declarations(program: &Program) -> Result<(), TypeError> {
         };
         let mut member_kinds: HashMap<&str, &'static str> = HashMap::new();
         let mut method_signatures: HashMap<&str, HashSet<Vec<String>>> = HashMap::new();
-        let mut constructor_signatures: HashSet<Vec<&str>> = HashSet::new();
+        let mut constructor_signatures: HashSet<Vec<String>> = HashSet::new();
 
         for member in members {
             match member {

@@ -934,7 +934,92 @@ fn signature(function: &Function) -> MethodInfo {
     }
 }
 
+fn validate_unique_parameters(
+    parameters: &[crate::parser::Parameter],
+    owner: &str,
+) -> Result<(), TypeError> {
+    let mut names = HashSet::new();
+    for parameter in parameters {
+        if !names.insert(parameter.name.as_str()) {
+            return Err(type_error(format!(
+                "نام ورودی «{}» در «{}» تکراری است",
+                parameter.name, owner
+            )));
+        }
+    }
+    Ok(())
+}
+
+fn validate_unique_declarations(program: &Program) -> Result<(), TypeError> {
+    let mut type_names = HashSet::new();
+    let mut function_signatures: HashMap<&str, HashSet<Vec<&str>>> = HashMap::new();
+
+    for item in &program.items {
+        match item {
+            Item::Class { name, .. } | Item::Struct { name, .. } | Item::Interface { name, .. } => {
+                if !type_names.insert(name.as_str()) {
+                    return Err(type_error(format!("گونهٔ «{name}» بیش از یک بار تعریف شده است")));
+                }
+            }
+            Item::Function(function) => {
+                validate_unique_parameters(&function.parameters, &function.name)?;
+                let signature: Vec<&str> = function.parameters.iter().map(|parameter| parameter.ty.as_str()).collect();
+                if !function_signatures.entry(&function.name).or_default().insert(signature) {
+                    return Err(type_error(format!("تابع «{}» با همین گونه‌های ورودی دوباره تعریف شده است", function.name))
+                        .at(function.line, function.column));
+                }
+            }
+            Item::Import(_) => {}
+        }
+    }
+
+    for item in &program.items {
+        let (class_name, members) = match item {
+            Item::Class { name, members, .. }
+            | Item::Struct { name, members }
+            | Item::Interface { name, members } => (name, members),
+            _ => continue,
+        };
+        let mut member_kinds: HashMap<&str, &'static str> = HashMap::new();
+        let mut method_signatures: HashMap<&str, HashSet<Vec<&str>>> = HashMap::new();
+        let mut constructor_signatures: HashSet<Vec<&str>> = HashSet::new();
+
+        for member in members {
+            match member {
+                Member::Field { name, .. } | Member::Property { name, .. } => {
+                    let kind = if matches!(member, Member::Field { .. }) { "field" } else { "property" };
+                    if member_kinds.insert(name, kind).is_some() {
+                        return Err(type_error(format!("عضو «{name}» در ردهٔ «{class_name}» تکراری یا هم‌نام با عضو دیگری است")));
+                    }
+                }
+                Member::Method(function) => {
+                    validate_unique_parameters(&function.parameters, &format!("{class_name}::{}", function.name))?;
+                    if member_kinds.get(function.name.as_str()).is_some_and(|kind| *kind != "method") {
+                        return Err(type_error(format!("نام روش «{}» با یک ویژگی یا ویژگی‌داده در ردهٔ «{class_name}» تداخل دارد", function.name))
+                            .at(function.line, function.column));
+                    }
+                    member_kinds.insert(&function.name, "method");
+                    let signature: Vec<&str> = function.parameters.iter().map(|parameter| parameter.ty.as_str()).collect();
+                    if !method_signatures.entry(&function.name).or_default().insert(signature) {
+                        return Err(type_error(format!("روش «{}» در ردهٔ «{class_name}» با همین گونه‌های ورودی دوباره تعریف شده است", function.name))
+                            .at(function.line, function.column));
+                    }
+                }
+                Member::Constructor { parameters, .. } => {
+                    validate_unique_parameters(parameters, &format!("{class_name} constructor"))?;
+                    let signature: Vec<&str> = parameters.iter().map(|parameter| parameter.ty.as_str()).collect();
+                    if !constructor_signatures.insert(signature) {
+                        return Err(type_error(format!("سازندهٔ ردهٔ «{class_name}» با همین گونه‌های ورودی دوباره تعریف شده است")));
+                    }
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 pub fn check(program: &Program) -> Result<(), TypeError> {
+    validate_unique_declarations(program)?;
     let mut functions: HashMap<String, Vec<MethodInfo>> = HashMap::new();
     for item in &program.items {
         if let Item::Function(function) = item {
@@ -1063,6 +1148,40 @@ mod tests {
     fn compile_check(source: &str) -> Result<(), super::TypeError> {
         let program = Parser::new(lex(source).unwrap()).parse_program().unwrap();
         check(&program)
+    }
+
+    #[test]
+    fn rejects_duplicate_type_declarations() {
+        let source = "رده بازیکن {} ساختار بازیکن {}";
+        assert!(compile_check(source).unwrap_err().message.contains("بیش از یک بار"));
+    }
+
+    #[test]
+    fn rejects_duplicate_top_level_function_signatures() {
+        let source = "عدد جمع(عدد الف) { بازگردان الف؛ } عدد جمع(عدد ب) { بازگردان ب؛ }";
+        assert!(compile_check(source).unwrap_err().message.contains("دوباره تعریف"));
+    }
+
+    #[test]
+    fn permits_distinct_overloads_but_rejects_duplicate_method_signatures() {
+        let valid = "رده مبدل { عدد تبدیل(عدد مقدار) { بازگردان مقدار؛ } رشته تبدیل(رشته مقدار) { بازگردان مقدار؛ } }";
+        let invalid = "رده مبدل { عدد تبدیل(عدد مقدار) { بازگردان مقدار؛ } عدد تبدیل(عدد ورودی) { بازگردان ورودی؛ } }";
+        assert!(compile_check(valid).is_ok());
+        assert!(compile_check(invalid).unwrap_err().message.contains("دوباره تعریف"));
+    }
+
+    #[test]
+    fn rejects_duplicate_fields_and_field_method_name_collisions() {
+        let duplicate = "رده بازیکن { عدد جان؛ رشته جان؛ }";
+        let collision = "رده بازیکن { عدد جان؛ عدد جان() { بازگردان ۱؛ } }";
+        assert!(compile_check(duplicate).unwrap_err().message.contains("تکراری"));
+        assert!(compile_check(collision).unwrap_err().message.contains("تداخل"));
+    }
+
+    #[test]
+    fn rejects_duplicate_parameter_names() {
+        let source = "عدد جمع(عدد مقدار، عدد مقدار) { بازگردان مقدار؛ }";
+        assert!(compile_check(source).unwrap_err().message.contains("ورودی"));
     }
 
     #[test]

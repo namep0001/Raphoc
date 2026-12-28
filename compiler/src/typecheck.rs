@@ -105,8 +105,10 @@ pub struct TypeError {
 
 impl TypeError {
     fn at(mut self, line: usize, column: usize) -> Self {
-        self.line = line;
-        self.column = column;
+        if self.line == 1 && self.column == 1 {
+            self.line = line;
+            self.column = column;
+        }
         self
     }
 }
@@ -501,6 +503,7 @@ fn resolve_overload(candidates: &[MethodInfo], arguments: &[Expr], context: &mut
 
 fn guarantees_return(statement: &Statement) -> bool {
     match statement {
+        Statement::Located { statement, .. } => guarantees_return(statement),
         Statement::Return(_) => true,
         Statement::Block(statements) => statements.iter().any(guarantees_return),
         Statement::If { then_branch, else_branch: Some(else_branch), .. } => {
@@ -529,6 +532,9 @@ fn check_return_coverage(
 fn check_statements(statements: &[Statement], context: &mut Context<'_>) -> Result<(), TypeError> {
     for statement in statements {
         match statement {
+            Statement::Located { statement, line, column } => {
+                check_statement(statement, context).map_err(|error| error.at(*line, *column))?;
+            }
             Statement::Block(inner) => {
                 context.push_scope();
                 check_statements(inner, context)?;
@@ -616,8 +622,16 @@ fn check_statement(statement: &Statement, context: &mut Context<'_>) -> Result<(
     check_statements(std::slice::from_ref(statement), context)
 }
 
+fn is_block_statement(statement: &Statement) -> bool {
+    match statement {
+        Statement::Located { statement, .. } => is_block_statement(statement),
+        Statement::Block(_) => true,
+        _ => false,
+    }
+}
+
 fn check_scoped_statement(statement: &Statement, context: &mut Context<'_>) -> Result<(), TypeError> {
-    if matches!(statement, Statement::Block(_)) {
+    if is_block_statement(statement) {
         check_statement(statement, context)
     } else {
         context.push_scope();
@@ -716,6 +730,9 @@ fn check_expression_assignment(expression: &Expr, state: &mut AssignmentState) -
 fn check_assignment_statements(statements: &[Statement], state: &mut AssignmentState) -> Result<(), TypeError> {
     for statement in statements {
         match statement {
+            Statement::Located { statement, line, column } => {
+                check_assignment_statement(statement, state).map_err(|error| error.at(*line, *column))?;
+            }
             Statement::Block(inner) => {
                 state.push();
                 check_assignment_statements(inner, state)?;

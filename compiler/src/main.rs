@@ -187,6 +187,23 @@ fn check_delimiters(source: &str) -> Result<(), (String, usize, usize)> {
     Ok(())
 }
 
+fn compile_source(source: &str) -> Result<parser::Program, lexer::LexError> {
+    let tokens = lexer::lex(source)?;
+    check_delimiters(source).map_err(|(message, line, column)| lexer::LexError {
+        message, line, column,
+    })?;
+    let program = parser::Parser::new(tokens).parse_program().map_err(|error| lexer::LexError {
+        message: error.message, line: error.line, column: error.column,
+    })?;
+    semantic::validate(&program).map_err(|error| lexer::LexError {
+        message: error.message, line: error.line, column: error.column,
+    })?;
+    typecheck::check(&program).map_err(|error| lexer::LexError {
+        message: error.message, line: error.line, column: error.column,
+    })?;
+    Ok(program)
+}
+
 fn is_persian_source(source: &str) -> bool {
     source.chars().any(|c| ('\u{0600}'..='\u{06FF}').contains(&c))
 }
@@ -253,19 +270,7 @@ fn main() {
                 process::exit(1);
             }
         },
-        "run" | "اجرا" => match lexer::lex(&source).and_then(|tokens| {
-            check_delimiters(&source).map_err(|(message, line, column)| lexer::LexError { message, line, column })?;
-            let program = parser::Parser::new(tokens).parse_program().map_err(|error| lexer::LexError {
-                message: error.message, line: error.line, column: error.column
-            })?;
-            semantic::validate(&program).map_err(|error| lexer::LexError {
-                message: error.message, line: error.line, column: error.column
-            })?;
-            typecheck::check(&program).map_err(|error| lexer::LexError {
-                message: error.message, line: error.line, column: error.column
-            })?;
-            Ok(program)
-        }) {
+        "run" | "اجرا" => match compile_source(&source) {
             Ok(program) => {
                 let module = ir::lower(&program);
                 if let Err(error) = ir_verify::verify(&module) {
@@ -279,19 +284,7 @@ fn main() {
             },
             Err(e) => { eprintln!("{}:{}:{}: {}", args[2], e.line, e.column, e.message); process::exit(1); }
         },
-        "bench" | "بنچمارک" => match lexer::lex(&source).and_then(|tokens| {
-            check_delimiters(&source).map_err(|(message, line, column)| lexer::LexError { message, line, column })?;
-            let program = parser::Parser::new(tokens).parse_program().map_err(|error| lexer::LexError {
-                message: error.message, line: error.line, column: error.column
-            })?;
-            semantic::validate(&program).map_err(|error| lexer::LexError {
-                message: error.message, line: error.line, column: error.column
-            })?;
-            typecheck::check(&program).map_err(|error| lexer::LexError {
-                message: error.message, line: error.line, column: error.column
-            })?;
-            Ok(program)
-        }) {
+        "bench" | "بنچمارک" => match compile_source(&source) {
             Ok(program) => {
                 let module = ir::lower(&program);
                 if let Err(error) = ir_verify::verify(&module) {
@@ -329,19 +322,7 @@ fn main() {
             },
             Err(e) => { eprintln!("{}:{}:{}: {}", args[2], e.line, e.column, e.message); process::exit(1); }
         },
-        "ir" | "میانی" => match lexer::lex(&source).and_then(|tokens| {
-            check_delimiters(&source).map_err(|(message, line, column)| lexer::LexError { message, line, column })?;
-            let program = parser::Parser::new(tokens).parse_program().map_err(|error| lexer::LexError {
-                message: error.message, line: error.line, column: error.column
-            })?;
-            semantic::validate(&program).map_err(|error| lexer::LexError {
-                message: error.message, line: error.line, column: error.column
-            })?;
-            typecheck::check(&program).map_err(|error| lexer::LexError {
-                message: error.message, line: error.line, column: error.column
-            })?;
-            Ok(program)
-        }) {
+        "ir" | "میانی" => match compile_source(&source) {
             Ok(program) => {
                 let module = ir::lower(&program);
                 if let Err(error) = ir_verify::verify(&module) {
@@ -352,19 +333,7 @@ fn main() {
             },
             Err(e) => { eprintln!("{}:{}:{}: {}", args[2], e.line, e.column, e.message); process::exit(1); }
         },
-        "opt" | "بهینه" => match lexer::lex(&source).and_then(|tokens| {
-            check_delimiters(&source).map_err(|(message, line, column)| lexer::LexError { message, line, column })?;
-            let program = parser::Parser::new(tokens).parse_program().map_err(|error| lexer::LexError {
-                message: error.message, line: error.line, column: error.column
-            })?;
-            semantic::validate(&program).map_err(|error| lexer::LexError {
-                message: error.message, line: error.line, column: error.column
-            })?;
-            typecheck::check(&program).map_err(|error| lexer::LexError {
-                message: error.message, line: error.line, column: error.column
-            })?;
-            Ok(program)
-        }) {
+        "opt" | "بهینه" => match compile_source(&source) {
             Ok(program) => {
                 let mut module = ir::lower(&program);
                 if let Err(error) = ir_verify::verify(&module) {
@@ -380,19 +349,7 @@ fn main() {
             },
             Err(e) => { eprintln!("{}:{}:{}: {}", args[2], e.line, e.column, e.message); process::exit(1); }
         },
-        "check" | "بررسی" => match lexer::lex(&source).and_then(|tokens| {
-            check_delimiters(&source).map_err(|(message, line, column)| lexer::LexError { message, line, column })?;
-            let program = parser::Parser::new(tokens).parse_program().map_err(|error| lexer::LexError {
-                message: error.message, line: error.line, column: error.column
-            })?;
-            semantic::validate(&program).map_err(|error| lexer::LexError {
-                message: error.message, line: error.line, column: error.column
-            })?;
-            typecheck::check(&program).map_err(|error| lexer::LexError {
-                message: error.message, line: error.line, column: error.column
-            })?;
-            Ok(program)
-        }) {
+        "check" | "بررسی" => match compile_source(&source) {
             Ok(_) => {
                 if is_persian_source(&source) {
                     println!("بررسی انجام شد: ساختار برنامه در بخش پیاده‌سازی‌شده درست است.");

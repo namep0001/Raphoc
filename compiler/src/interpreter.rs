@@ -310,6 +310,12 @@ fn binary(op: &str, a: Value, b: Value) -> Result<Value, RuntimeError> {
         if matches!(op, "+" | "-" | "*" | "/" | "%") {
             return result.map(Value::Int).ok_or_else(|| RuntimeError::new("سرریز عدد صحیح یا تقسیم بر صفر"));
         }
+        let comparison = match op {
+            "<" => Some(*i < *j), ">" => Some(*i > *j),
+            "<=" => Some(*i <= *j), ">=" => Some(*i >= *j),
+            _ => None,
+        };
+        if let Some(value) = comparison { return Ok(Value::Bool(value)); }
     }
     match op {
         "+" => Ok(Value::Float(x+y)), "-" => Ok(Value::Float(x-y)), "*" => Ok(Value::Float(x*y)),
@@ -422,5 +428,9 @@ mod tests {
     }
     #[test] fn stops_infinite_loops() {
         assert!(execute("تهی آغاز() { تاوقتی (درست) {} }").unwrap_err().contains("گام"));
+    }
+    #[test] fn compares_large_integers_without_float_precision_loss() {
+        let s = "تهی آغاز() { چاپ(۹۰۰۷۱۹۹۲۵۴۷۴۰۹۹۳ > ۹۰۰۷۱۹۹۲۵۴۷۴۰۹۹۲)؛ چاپ(۹۰۰۷۱۹۹۲۵۴۷۴۰۹۹۲ < ۹۰۰۷۱۹۹۲۵۴۷۴۰۹۹۳)؛ }";
+        assert_eq!(execute(s).unwrap(), "true\ntrue\n");
     }
 }

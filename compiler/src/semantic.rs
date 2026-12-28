@@ -140,6 +140,8 @@ pub fn validate(program: &Program) -> Result<(), SemanticError> {
                                 return_type: "void".into(),
                                 parameters: parameters.clone(),
                                 body: body.clone(),
+                                line: 1,
+                                column: 1,
                             };
                             validate_function(&constructor)?;
                         }

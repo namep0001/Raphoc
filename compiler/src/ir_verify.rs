@@ -311,7 +311,11 @@ fn verify_known_operand_types(
                         }
                     } else if matches!(operator.as_str(), "==" | "!=") {
                         if let (Some(left_type), Some(right_type)) = (left_type, right_type) {
-                            if left_type != right_type && *left_type != KnownType::Null && *right_type != KnownType::Null {
+                            let compatible = left_type == right_type
+                                || *left_type == KnownType::Null
+                                || *right_type == KnownType::Null
+                                || (is_numeric_type(*left_type) && is_numeric_type(*right_type));
+                            if !compatible {
                                 return Err(fail(format!("binary operator '{operator}' has incompatible known constant operands {left_type:?} and {right_type:?} in block {}", block.id)));
                             }
                         }

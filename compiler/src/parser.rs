@@ -49,6 +49,7 @@ pub enum Statement {
     Break,
     Continue,
     Expression(Expr),
+    Located { statement: Box<Statement>, line: usize, column: usize },
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -305,6 +306,12 @@ impl Parser {
     }
 
     fn parse_statement(&mut self) -> Result<Statement, ParseError> {
+        let (line, column) = self.peek().map(|token| (token.line, token.column)).unwrap_or((1, 1));
+        let statement = self.parse_statement_inner()?;
+        Ok(Statement::Located { statement: Box::new(statement), line, column })
+    }
+
+    fn parse_statement_inner(&mut self) -> Result<Statement, ParseError> {
         if self.looks_like_variable_declaration() {
             let ty = self.parse_type()?;
             let name = self.expect_identifier()?;
@@ -362,6 +369,12 @@ impl Parser {
     }
 
     fn parse_for_initializer(&mut self) -> Result<Statement, ParseError> {
+        let (line, column) = self.peek().map(|token| (token.line, token.column)).unwrap_or((1, 1));
+        let statement = self.parse_for_initializer_inner()?;
+        Ok(Statement::Located { statement: Box::new(statement), line, column })
+    }
+
+    fn parse_for_initializer_inner(&mut self) -> Result<Statement, ParseError> {
         if self.looks_like_variable_declaration() {
             let ty = self.parse_type()?;
             let name = self.expect_identifier()?;

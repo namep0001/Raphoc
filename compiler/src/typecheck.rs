@@ -99,6 +99,16 @@ fn validate_inheritance(classes: &HashMap<String, ClassInfo>, allow_external: bo
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TypeError {
     pub message: String,
+    pub line: usize,
+    pub column: usize,
+}
+
+impl TypeError {
+    fn at(mut self, line: usize, column: usize) -> Self {
+        self.line = line;
+        self.column = column;
+        self
+    }
 }
 
 struct Context<'a> {
@@ -241,7 +251,7 @@ fn number_type(value: &str) -> Type {
 }
 
 fn type_error(message: impl Into<String>) -> TypeError {
-    TypeError { message: message.into() }
+    TypeError { message: message.into(), line: 1, column: 1 }
 }
 
 fn contains_empty_array_literal(expression: &Expr) -> bool {
@@ -843,13 +853,13 @@ pub fn check(program: &Program) -> Result<(), TypeError> {
                             }
                             let return_type = type_from_name(&function.return_type);
                             if !function.body.is_empty() {
-                                check_return_coverage(&function.name, &return_type, &function.body)?;
+                                check_return_coverage(&function.name, &return_type, &function.body).map_err(|error| error.at(function.line, function.column))?;
                             }
                             let mut context = Context::new(name, &classes, &functions, return_type);
                             context.allow_unresolved_external = allow_unresolved_external;
                             for parameter in &function.parameters { context.declare(&parameter.name, type_from_name(&parameter.ty)); }
-                            check_statements(&function.body, &mut context)?;
-                            check_definite_assignment(&function.parameters, &function.body)?;
+                            check_statements(&function.body, &mut context).map_err(|error| error.at(function.line, function.column))?;
+                            check_definite_assignment(&function.parameters, &function.body).map_err(|error| error.at(function.line, function.column))?;
                         }
                         Member::Constructor { parameters, body } => {
                             let mut context = Context::new(name, &classes, &functions, Type::Void);

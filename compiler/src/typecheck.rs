@@ -346,6 +346,19 @@ fn infer_assignment_target(expression: &Expr, context: &mut Context<'_>) -> Resu
     }
 }
 
+fn infer_member_receiver(expression: &Expr, context: &mut Context<'_>) -> Result<Type, TypeError> {
+    if let Expr::Name(name) = unlocated(expression) {
+        if !context.is_local(name)
+            && context.lookup(name) == Type::Unknown
+            && context.allow_unresolved_external
+        {
+            // Imported static types and namespaces have no local symbol metadata yet.
+            return Ok(Type::Unknown);
+        }
+    }
+    infer(expression, context)
+}
+
 fn infer(expression: &Expr, context: &mut Context<'_>) -> Result<Type, TypeError> {
     match expression {
         Expr::Located { expression, line, column } => infer(expression, context).map_err(|error| error.at(*line, *column)),
@@ -431,7 +444,7 @@ fn infer(expression: &Expr, context: &mut Context<'_>) -> Result<Type, TypeError
             }
         }
         Expr::Member { object, name } => {
-            let object_type = infer(object, context)?;
+            let object_type = infer_member_receiver(object, context)?;
             if let Type::Named(class_name) = object_type {
                 if context.classes.contains_key(&class_name) {
                     if let Some((has_get, _)) = lookup_property_access(context.classes, &class_name, name, &mut HashSet::new()) {
@@ -457,7 +470,7 @@ fn infer(expression: &Expr, context: &mut Context<'_>) -> Result<Type, TypeError
                 Expr::Name(name) => lookup_method(context.classes, context.class_name, name, &mut HashSet::new())
                     .or_else(|| context.functions.get(name).cloned()),
                 Expr::Member { object, name } => {
-                    match infer(object, context)? {
+                    match infer_member_receiver(object, context)? {
                         Type::Named(class_name) => lookup_method(context.classes, &class_name, name, &mut HashSet::new()),
                         _ => None,
                     }
@@ -1267,6 +1280,12 @@ mod tests {
         let source = "استفاده از engine؛ رده برنامه { تهی آغاز() { چاپ(مقدار_گمشده)؛ } }";
         let error = compile_check(source).unwrap_err();
         assert!(error.message.contains("شناسهٔ"));
+    }
+
+    #[test]
+    fn imports_allow_unresolved_external_static_receivers() {
+        let source = "استفاده از engine؛ رده برنامه { تهی آغاز() { Log.Info(\"ready\"); } }";
+        assert!(compile_check(source).is_ok());
     }
 
     #[test]

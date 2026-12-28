@@ -152,8 +152,21 @@ pub fn lex(source: &str) -> Result<Vec<Token>, LexError> {
                     }
                     advance(x, &mut line, &mut column);
                     i += 1;
+                    let unicode_escape = chars[i] == 'u' && i + 1 < chars.len() && chars[i + 1] == '{';
                     advance(chars[i], &mut line, &mut column);
                     i += 1;
+                    if unicode_escape {
+                        advance(chars[i], &mut line, &mut column);
+                        i += 1;
+                        while i < chars.len() && chars[i] != '}' && chars[i] != quote && chars[i] != '\n' {
+                            advance(chars[i], &mut line, &mut column);
+                            i += 1;
+                        }
+                        if i < chars.len() && chars[i] == '}' {
+                            advance(chars[i], &mut line, &mut column);
+                            i += 1;
+                        }
+                    }
                 } else {
                     advance(x, &mut line, &mut column);
                     i += 1;

@@ -429,6 +429,34 @@ fn lower_function(function: &Function, name: String) -> IrFunction {
     FunctionLowerer::new().finish(function, name)
 }
 
+fn default_field_value(ty: &str) -> Expr {
+    match ty {
+        "int" | "عدد" => Expr::Number("0".into()),
+        "float" | "اعشاری" | "double" | "دوریز" => Expr::Number("0.0".into()),
+        "bool" | "درست‌نما" => Expr::Boolean(false),
+        "char" | "نویسه" => Expr::Character("'\\0'".into()),
+        _ => Expr::Null,
+    }
+}
+
+fn field_initializers(members: &[Member]) -> Vec<Statement> {
+    members.iter().filter_map(|member| {
+        if let Member::Field { name, ty, initializer } = member {
+            let value = initializer.clone().unwrap_or_else(|| default_field_value(ty));
+            Some(Statement::Expression(Expr::Binary {
+                left: Box::new(Expr::Member {
+                    object: Box::new(Expr::This),
+                    name: name.clone(),
+                }),
+                operator: "=".into(),
+                right: Box::new(value),
+            }))
+        } else {
+            None
+        }
+    }).collect()
+}
+
 pub fn lower(program: &Program) -> IrModule {
     let mut module = IrModule::default();
     for item in &program.items {
@@ -436,30 +464,47 @@ pub fn lower(program: &Program) -> IrModule {
             Item::Function(function) => {
                 module.functions.push(lower_function(function, function.name.clone()));
             }
-            Item::Class { name, members, .. }
-            | Item::Struct { name, members }
-            | Item::Interface { name, members } => {
+            Item::Class { name, members, .. } | Item::Struct { name, members } => {
+                let initializers = field_initializers(members);
+                let constructors: Vec<_> = members.iter().filter_map(|member| {
+                    if let Member::Constructor { parameters, body } = member {
+                        let mut combined = initializers.clone();
+                        combined.extend(body.clone());
+                        Some((parameters.clone(), combined))
+                    } else { None }
+                }).collect();
+
                 for member in members {
-                    match member {
-                        Member::Method(function) => {
-                            module.functions.push(lower_function(function, format!("{name}::{}", function.name)));
-                        }
-                        Member::Constructor { parameters, body } => {
-                            let function = Function {
-                                name: name.clone(),
-                                return_type: "void".into(),
-                                parameters: parameters.clone(),
-                                body: body.clone(),
-                                line: 1,
-                                column: 1,
-                            };
-                            module.functions.push(lower_function(&function, format!("{name}::new")));
-                        }
-                        Member::Field { .. } | Member::Property { .. } => {}
+                    if let Member::Method(function) = member {
+                        module.functions.push(lower_function(function, format!("{name}::{}", function.name)));
+                    }
+                }
+
+                if constructors.is_empty() {
+                    let function = Function {
+                        name: name.clone(),
+                        return_type: "void".into(),
+                        parameters: Vec::new(),
+                        body: initializers,
+                        line: 1,
+                        column: 1,
+                    };
+                    module.functions.push(lower_function(&function, format!("{name}::new")));
+                } else {
+                    for (parameters, body) in constructors {
+                        let function = Function {
+                            name: name.clone(),
+                            return_type: "void".into(),
+                            parameters,
+                            body,
+                            line: 1,
+                            column: 1,
+                        };
+                        module.functions.push(lower_function(&function, format!("{name}::new")));
                     }
                 }
             }
-            Item::Import(_) => {}
+            Item::Interface { .. } | Item::Import(_) => {}
         }
     }
     module
@@ -527,6 +572,21 @@ mod tests {
         let module = lower_source("تهی اجرا() { تاوقتی (درست) { اگر (نادرست) { ادامه؛ } بشکن؛ } }");
         let function = &module.functions[0];
         assert!(function.blocks.iter().filter(|block| matches!(block.terminator, Some(Terminator::Jump(_)))).count() >= 3);
+    }
+
+    #[test]
+    fn lowers_default_and_explicit_field_initializers_into_constructors() {
+        let source = "رده بازیکن { عدد جان = ۱۰۰؛ درست‌نما زنده؛ بازیکن(عدد آغازین) { این.جان = آغازین؛ } }";
+        let module = lower_source(source);
+        let constructor = module.functions.iter().find(|f| f.name == "بازیکن::new").unwrap();
+        assert!(constructor.blocks.iter().flat_map(|b| &b.instructions).any(|i| matches!(i, Instruction::SetField { name, .. } if name == "جان")));
+        assert!(constructor.blocks.iter().flat_map(|b| &b.instructions).any(|i| matches!(i, Instruction::SetField { name, .. } if name == "زنده")));
+    }
+
+    #[test]
+    fn does_not_emit_interface_signatures_as_executable_functions() {
+        let module = lower_source("پیمان قابل‌حرکت { تهی حرکت(); }");
+        assert!(module.functions.is_empty());
     }
 
     #[test]

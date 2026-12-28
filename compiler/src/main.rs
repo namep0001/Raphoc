@@ -214,8 +214,14 @@ fn usage() {
 
 fn main() {
     let args: Vec<String> = env::args().collect();
-    if args.len() != 3 { usage(); process::exit(2); }
+    if args.len() < 3 || args.len() > 4 || (args.len() == 4 && !matches!(args[1].as_str(), "bench" | "بنچمارک")) { usage(); process::exit(2); }
     let command = &args[1];
+    let iterations = if args.len() == 4 {
+        match args[3].parse::<usize>() {
+            Ok(value) if (1..=1_000_000).contains(&value) => value,
+            _ => { eprintln!("benchmark iterations must be between 1 and 1,000,000"); process::exit(2); }
+        }
+    } else { 1_000 };
     let source = match fs::read_to_string(&args[2]) {
         Ok(s) => s,
         Err(e) => { eprintln!("raphoc: cannot read {}: {e}", args[2]); process::exit(1); }

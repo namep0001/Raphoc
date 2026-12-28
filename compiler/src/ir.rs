@@ -173,7 +173,7 @@ impl FunctionLowerer {
             Expr::Character(value) => self.constant(Constant::Character(value.clone())),
             Expr::Boolean(value) => self.constant(Constant::Boolean(*value)),
             Expr::Null => self.constant(Constant::Null),
-            Expr::Name(name) => self.load_name(name)
+            Expr::Name(name) => self.load_name(name),
             Expr::This => {
                 let result = self.new_value();
                 self.emit(Instruction::LoadThis { result });

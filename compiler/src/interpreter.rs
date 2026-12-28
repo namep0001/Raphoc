@@ -377,6 +377,10 @@ mod tests {
         let s = "درست‌نما جانبی() { چاپ(\"نباید چاپ شود\")؛ بازگردان درست؛ } تهی آغاز() { درست‌نما الف = نادرست && جانبی()؛ درست‌نما ب = درست || جانبی()؛ چاپ(\"درست\")؛ }";
         assert_eq!(execute(s).unwrap(), "درست\n");
     }
+    #[test] fn user_defined_print_function_overrides_builtin() {
+        let s = "تهی Print(عدد مقدار) { چاپ(مقدار + ۱)؛ } تهی آغاز() { Print(۲)؛ }";
+        assert_eq!(execute(s).unwrap(), "3\n");
+    }
     #[test] fn dispatches_overloads_using_runtime_argument_types() {
         let s = "عدد گزینش(عدد مقدار) { بازگردان ۱؛ } عدد گزینش(رشته مقدار) { بازگردان ۲؛ } تهی آغاز() { چاپ(گزینش(۷))؛ چاپ(گزینش(\"هفت\"))؛ }";
         assert_eq!(execute(s).unwrap(), "1\n2\n");

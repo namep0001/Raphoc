@@ -7,7 +7,7 @@ mod semantic;
 mod typecheck;
 mod interpreter;
 
-use std::{env, fs, process};
+use std::{env, fs, process, time::Instant};
 
 fn keyword(word: &str) -> Option<&'static str> {
     Some(match word {
@@ -209,7 +209,7 @@ fn token_label(kind: lexer::TokenKind, persian: bool) -> &'static str {
 }
 
 fn usage() {
-    eprintln!("Raphoc compiler foundation / راهنمای مترجم رافوک\n\nEnglish commands:\n  raphoc normalize <source-file>\n  raphoc tokens <source-file>\n  raphoc parse <source-file>\n  raphoc check <source-file>\n  raphoc run <source-file>\n  raphoc ir <source-file>\n  raphoc opt <source-file>\n\nفرمان‌های فارسی:\n  raphoc همسان‌سازی <پرونده>\n  raphoc واژه‌ها <پرونده>\n  raphoc درخت <پرونده>\n  raphoc بررسی <پرونده>\n  raphoc اجرا <پرونده>\n  raphoc میانی <پرونده>\n  raphoc بهینه <پرونده>");
+    eprintln!("Raphoc compiler foundation / راهنمای مترجم رافوک\n\nEnglish commands:\n  raphoc normalize <source-file>\n  raphoc tokens <source-file>\n  raphoc parse <source-file>\n  raphoc check <source-file>\n  raphoc run <source-file>\n  raphoc bench <source-file> [iterations]\n  raphoc ir <source-file>\n  raphoc opt <source-file>\n\nفرمان‌های فارسی:\n  raphoc همسان‌سازی <پرونده>\n  raphoc واژه‌ها <پرونده>\n  raphoc درخت <پرونده>\n  raphoc بررسی <پرونده>\n  raphoc اجرا <پرونده>\n  raphoc بنچمارک <پرونده> [تکرارها]\n  raphoc میانی <پرونده>\n  raphoc بهینه <پرونده>");
 }
 
 fn main() {
@@ -270,6 +270,56 @@ fn main() {
                     Ok(output) => print!("{output}"),
                     Err(error) => { eprintln!("Runtime error: {}", error.message); process::exit(1); }
                 }
+            },
+            Err(e) => { eprintln!("{}:{}:{}: {}", args[2], e.line, e.column, e.message); process::exit(1); }
+        },
+        "bench" | "بنچمارک" => match lexer::lex(&source).and_then(|tokens| {
+            check_delimiters(&source).map_err(|(message, line, column)| lexer::LexError { message, line, column })?;
+            let program = parser::Parser::new(tokens).parse_program().map_err(|error| lexer::LexError {
+                message: error.message, line: error.line, column: error.column
+            })?;
+            semantic::validate(&program).map_err(|error| lexer::LexError {
+                message: error.message, line: error.line, column: error.column
+            })?;
+            typecheck::check(&program).map_err(|error| lexer::LexError {
+                message: error.message, line: error.line, column: error.column
+            })?;
+            Ok(program)
+        }) {
+            Ok(program) => {
+                let module = ir::lower(&program);
+                if let Err(error) = ir_verify::verify(&module) {
+                    eprintln!("IR verification failed in {}: {}", error.function, error.message);
+                    process::exit(1);
+                }
+                for _ in 0..10 {
+                    if let Err(error) = interpreter::run(&module) {
+                        eprintln!("Benchmark execution failed: {}", error.message);
+                        process::exit(1);
+                    }
+                }
+                let mut samples = Vec::with_capacity(5);
+                let mut output_bytes = 0usize;
+                for _ in 0..5 {
+                    let start = Instant::now();
+                    for _ in 0..iterations {
+                        match interpreter::run(&module) {
+                            Ok(output) => { output_bytes = output.len(); std::hint::black_box(output); }
+                            Err(error) => { eprintln!("Benchmark execution failed: {}", error.message); process::exit(1); }
+                        }
+                    }
+                    samples.push(start.elapsed().as_nanos() / iterations as u128);
+                }
+                samples.sort_unstable();
+                println!("benchmark,raphoc-ir-interpreter");
+                println!("source,{}", args[2]);
+                println!("iterations_per_sample,{iterations}");
+                println!("warmup_runs,10");
+                println!("samples,5");
+                println!("min_ns_per_run,{}", samples[0]);
+                println!("median_ns_per_run,{}", samples[2]);
+                println!("max_ns_per_run,{}", samples[4]);
+                println!("output_bytes,{output_bytes}");
             },
             Err(e) => { eprintln!("{}:{}:{}: {}", args[2], e.line, e.column, e.message); process::exit(1); }
         },

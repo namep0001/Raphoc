@@ -255,7 +255,7 @@ fn main() {
                 message: error.message, line: 1, column: 1
             })?;
             typecheck::check(&program).map_err(|error| lexer::LexError {
-                message: error.message, line: 1, column: 1
+                message: error.message, line: error.line, column: error.column
             })?;
             Ok(program)
         }) {
@@ -278,7 +278,7 @@ fn main() {
                 message: error.message, line: 1, column: 1
             })?;
             typecheck::check(&program).map_err(|error| lexer::LexError {
-                message: error.message, line: 1, column: 1
+                message: error.message, line: error.line, column: error.column
             })?;
             Ok(program)
         }) {
@@ -306,7 +306,7 @@ fn main() {
                 message: error.message, line: 1, column: 1
             })?;
             typecheck::check(&program).map_err(|error| lexer::LexError {
-                message: error.message, line: 1, column: 1
+                message: error.message, line: error.line, column: error.column
             })?;
             Ok(program)
         }) {

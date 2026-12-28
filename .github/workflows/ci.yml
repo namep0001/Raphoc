@@ -21,6 +21,8 @@ jobs:
         run: |
           cargo run -p raphoc-compiler -- check examples/hello-en.raphoc
           cargo run -p raphoc-compiler -- check examples/arrays-en.raphoc
+          cargo run -p raphoc-compiler -- check examples/run-en.raphoc
+          cargo run -p raphoc-compiler -- run examples/run-en.raphoc
       - name: Validate Persian examples
         run: |
           cargo run -p raphoc-compiler -- check examples/hello-fa.raphoc

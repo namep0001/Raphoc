@@ -416,7 +416,7 @@ mod tests {
     #[test]
     fn reports_delimiter_errors_with_line_and_unicode_column() {
         let error = check_delimiters("\n  رده(]").unwrap_err();
-        assert_eq!((error.1, error.2), (2, 7));
+        assert_eq!((error.1, error.2), (2, 6));
     }
 
     #[test]

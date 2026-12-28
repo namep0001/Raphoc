@@ -144,8 +144,16 @@ impl<'a> Interpreter<'a> {
                         let b = get(&values, *right)?.clone();
                         values.insert(*result, binary(operator, a, b)?);
                     }
-                    Instruction::NewObject { result, ty, .. } => {
-                        values.insert(*result, Value::Object(Rc::new(RefCell::new((ty.clone(), HashMap::new())))));
+                    Instruction::NewObject { result, ty, arguments } => {
+                        let args = arguments.iter().map(|id| get(&values, *id).cloned()).collect::<Result<Vec<_>, _>>()?;
+                        let object = Value::Object(Rc::new(RefCell::new((ty.clone(), HashMap::new()))));
+                        let constructor = format!("{ty}::new");
+                        if self.functions.contains_key(constructor.as_str()) {
+                            self.call("new", Some(object.clone()), args)?;
+                        } else if !args.is_empty() {
+                            return Err(RuntimeError::new(format!("سازندهٔ «{ty}» در زمان اجرا پیدا نشد")));
+                        }
+                        values.insert(*result, object);
                     }
                     Instruction::GetField { result, object, name } => {
                         let object = get(&values, *object)?;
@@ -304,6 +312,10 @@ mod tests {
     #[test] fn runs_arrays_and_mutation() {
         let s = "تهی آغاز() { عدد[] داده = [۱، ۲]؛ داده[۱] = ۹؛ چاپ(داده[۰] + داده[۱])؛ }";
         assert_eq!(execute(s).unwrap(), "10\n");
+    }
+    #[test] fn runs_constructor_and_instance_method() {
+        let s = "رده شمارنده { عدد مقدار؛ شمارنده(عدد آغازین) { این.مقدار = آغازین؛ } عدد دریافت() { بازگردان این.مقدار؛ } } تهی آغاز() { شمارنده مورد = نو شمارنده(۴۲)؛ چاپ(مورد.دریافت())؛ }";
+        assert_eq!(execute(s).unwrap(), "42\n");
     }
     #[test] fn rejects_division_by_zero() {
         assert!(execute("تهی آغاز() { چاپ(۱ / ۰)؛ }").unwrap_err().contains("صفر"));

@@ -35,34 +35,73 @@ fn fold_unary(operator: &str, operand: &Constant) -> Option<Constant> {
     }
 }
 
+fn compare_integer_float(integer: i64, float: f64) -> Option<std::cmp::Ordering> {
+    use std::cmp::Ordering;
+    if float.is_nan() { return None; }
+    if float >= 9_223_372_036_854_775_808.0 { return Some(Ordering::Less); }
+    if float < -9_223_372_036_854_775_808.0 { return Some(Ordering::Greater); }
+    let truncated = float.trunc() as i64;
+    match integer.cmp(&truncated) {
+        Ordering::Equal if float.fract() > 0.0 => Some(Ordering::Less),
+        Ordering::Equal if float.fract() < 0.0 => Some(Ordering::Greater),
+        ordering => Some(ordering),
+    }
+}
+
+fn compare_numeric_constants(left: &str, right: &str) -> Option<std::cmp::Ordering> {
+    use std::cmp::Ordering;
+    let left = canonical_number(left);
+    let right = canonical_number(right);
+    if let (Ok(a), Ok(b)) = (left.parse::<i64>(), right.parse::<i64>()) {
+        return Some(a.cmp(&b));
+    }
+    match (left.parse::<i64>(), right.parse::<i64>()) {
+        (Ok(a), Err(_)) => compare_integer_float(a, right.parse::<f64>().ok()?),
+        (Err(_), Ok(b)) => compare_integer_float(b, left.parse::<f64>().ok()?).map(Ordering::reverse),
+        (Err(_), Err(_)) => left.parse::<f64>().ok()?.partial_cmp(&right.parse::<f64>().ok()?),
+    }
+}
+
 fn fold_binary(operator: &str, left: &Constant, right: &Constant) -> Option<Constant> {
     if let (Constant::Number(a), Constant::Number(b)) = (left, right) {
-        if let (Ok(a_int), Ok(b_int)) = (canonical_number(a).parse::<i64>(), canonical_number(b).parse::<i64>()) {
-            let integer = match operator {
-                "+" => a_int.checked_add(b_int),
-                "-" => a_int.checked_sub(b_int),
-                "*" => a_int.checked_mul(b_int),
-                "/" => a_int.checked_div(b_int),
-                "%" => a_int.checked_rem(b_int),
-                _ => None,
-            };
-            if let Some(value) = integer {
+        let a_text = canonical_number(a);
+        let b_text = canonical_number(b);
+        let integer_operator = matches!(operator, "+" | "-" | "*" | "/" | "%");
+        if let (Ok(a_int), Ok(b_int)) = (a_text.parse::<i64>(), b_text.parse::<i64>()) {
+            if integer_operator {
+                let value = match operator {
+                    "+" => a_int.checked_add(b_int),
+                    "-" => a_int.checked_sub(b_int),
+                    "*" => a_int.checked_mul(b_int),
+                    "/" => a_int.checked_div(b_int),
+                    "%" => a_int.checked_rem(b_int),
+                    _ => None,
+                }?;
                 return Some(Constant::Number(value.to_string()));
             }
         }
-        let (a, b) = (canonical_number(a).parse::<f64>().ok()?, canonical_number(b).parse::<f64>().ok()?);
+
+        if matches!(operator, "<" | ">" | "<=" | ">=" | "==" | "!=") {
+            let ordering = compare_numeric_constants(&a_text, &b_text);
+            let result = match operator {
+                "<" => ordering == Some(std::cmp::Ordering::Less),
+                ">" => ordering == Some(std::cmp::Ordering::Greater),
+                "<=" => ordering != Some(std::cmp::Ordering::Greater) && ordering.is_some(),
+                ">=" => ordering != Some(std::cmp::Ordering::Less) && ordering.is_some(),
+                "==" => ordering == Some(std::cmp::Ordering::Equal),
+                "!=" => ordering != Some(std::cmp::Ordering::Equal),
+                _ => unreachable!(),
+            };
+            return Some(Constant::Boolean(result));
+        }
+
+        let (a, b) = (a_text.parse::<f64>().ok()?, b_text.parse::<f64>().ok()?);
         return match operator {
             "+" => Some(Constant::Number((a + b).to_string())),
             "-" => Some(Constant::Number((a - b).to_string())),
             "*" => Some(Constant::Number((a * b).to_string())),
             "/" if b != 0.0 => Some(Constant::Number((a / b).to_string())),
             "%" if b != 0.0 => Some(Constant::Number((a % b).to_string())),
-            "<" => Some(Constant::Boolean(a < b)),
-            ">" => Some(Constant::Boolean(a > b)),
-            "<=" => Some(Constant::Boolean(a <= b)),
-            ">=" => Some(Constant::Boolean(a >= b)),
-            "==" => Some(Constant::Boolean(a == b)),
-            "!=" => Some(Constant::Boolean(a != b)),
             _ => None,
         };
     }
@@ -313,6 +352,31 @@ mod tests {
         let module = optimized("عدد پاسخ() { بازگردان ۱ / ۰؛ }");
         assert!(module.functions[0].blocks.iter().flat_map(|b| &b.instructions)
             .any(|i| matches!(i, Instruction::Binary { operator, .. } if operator == "/")));
+    }
+
+
+    #[test]
+    fn folds_large_integer_comparisons_without_f64_rounding() {
+        let left = Constant::Number("9007199254740993".into());
+        let right = Constant::Number("9007199254740992".into());
+        assert_eq!(super::fold_binary(">", &left, &right), Some(Constant::Boolean(true)));
+        assert_eq!(super::fold_binary("==", &left, &right), Some(Constant::Boolean(false)));
+    }
+
+    #[test]
+    fn folds_mixed_integer_float_comparisons_exactly() {
+        let integer = Constant::Number("9007199254740993".into());
+        let rounded_float = Constant::Number("9007199254740992.0".into());
+        assert_eq!(super::fold_binary(">", &integer, &rounded_float), Some(Constant::Boolean(true)));
+        assert_eq!(super::fold_binary("==", &integer, &rounded_float), Some(Constant::Boolean(false)));
+        assert_eq!(super::fold_binary("<", &Constant::Number("1".into()), &Constant::Number("1.5".into())), Some(Constant::Boolean(true)));
+    }
+
+    #[test]
+    fn does_not_fold_overflowing_integer_arithmetic_through_float() {
+        let maximum = Constant::Number("9223372036854775807".into());
+        let one = Constant::Number("1".into());
+        assert_eq!(super::fold_binary("+", &maximum, &one), None);
     }
 
     #[test]

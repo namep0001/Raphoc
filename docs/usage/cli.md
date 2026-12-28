@@ -34,7 +34,7 @@ cargo run -p raphoc-compiler -- run examples/hello-fa.raphoc
 
 Persian alias: `اجرا`. The interpreter supports scalar values, arithmetic and comparisons, function calls with unambiguous targets, branches, loops, arrays, array mutation, class constructors, field initialization, instance methods and the built-in `چاپ` / `print` output functions. It enforces a one-million-step execution budget and a maximum call depth of 256.
 
-The interpreter is an execution path for the current IR subset. It is not native code generation, and it does not yet support indirect calls, generic overload binding, virtual dispatch across inheritance, custom property accessor bodies and setter-only read enforcement, static class state, external libraries or package imports. Programs that depend on those features must not be treated as supported runtime workloads.
+String and character literals support common escapes and Unicode scalar escapes such as `\\u{1F600}`. The interpreter is an execution path for the current IR subset. It is not native code generation, and it does not yet support indirect calls, generic overload binding, virtual dispatch across inheritance, custom property accessor bodies and static class state, external libraries or package imports. Programs that depend on those features must not be treated as supported runtime workloads.
 
 Benchmark repeated execution of an already compiled IR module:
 

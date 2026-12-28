@@ -1087,13 +1087,13 @@ mod tests {
 
     #[test]
     fn rejects_reading_setter_only_properties() {
-        let source = "رده نمونه { عدد داده { گماردن؛ } } تهی آغاز() { نمونه مورد = نو نمونه()؛ چاپ(مورد.داده)؛ }";
+        let source = "رده نمونه { عدد داده { set؛ } } تهی آغاز() { نمونه مورد = نو نمونه()؛ چاپ(مورد.داده)؛ }";
         assert!(compile_check(source).unwrap_err().message.contains("فقط نوشتنی"));
     }
 
     #[test]
     fn accepts_assignment_to_setter_only_properties() {
-        let source = "رده نمونه { عدد داده { گماردن؛ } } تهی آغاز() { نمونه مورد = نو نمونه()؛ مورد.داده = ۱؛ }";
+        let source = "رده نمونه { عدد داده { set؛ } } تهی آغاز() { نمونه مورد = نو نمونه()؛ مورد.داده = ۱؛ }";
         assert!(compile_check(source).is_ok());
     }
 

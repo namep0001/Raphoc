@@ -1250,7 +1250,7 @@ pub fn source_to_graph(program: &Program, source_language: &str) -> Result<Strin
 
 #[cfg(test)]
 mod tests {
-    use super::{lower_to_source, JsonParser};
+    use super::{lower_to_source, source_to_graph, JsonParser};
 
     fn validate_graph_pipeline(graph: &str) -> String {
         let source = lower_to_source(graph).unwrap();
@@ -1280,6 +1280,31 @@ mod tests {
       ],
       "variables":[{"name":"سرعت","type":"float","default":5.0}]
     }"#;
+
+    #[test]
+    fn converts_supported_source_to_graph_and_back_through_verified_ir() {
+        let source = r#"using Raphoc.Core;
+void Start() {
+    int score = 10;
+    score = score + 5;
+    if (score > 10) {
+        Print("win");
+    } else {
+        Print("retry");
+    }
+}"#;
+        let tokens = crate::lexer::lex(source).unwrap();
+        let program = crate::parser::Parser::new(tokens).parse_program().unwrap();
+        crate::semantic::validate(&program).unwrap();
+        crate::typecheck::check(&program).unwrap();
+
+        let graph = source_to_graph(&program, "en").unwrap();
+        let round_trip_source = validate_graph_pipeline(&graph);
+        assert!(round_trip_source.contains("int score = 10;"));
+        assert!(round_trip_source.contains("score = (score + 5);"));
+        assert!(round_trip_source.contains("if ((score > 10))"));
+        assert!(round_trip_source.contains("Print(\"win\");"));
+    }
 
     #[test]
     fn parses_unicode_json_and_surrogate_pairs() {

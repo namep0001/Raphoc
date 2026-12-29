@@ -1,0 +1,16 @@
+using Raphoc.Core;
+
+void Start()
+{
+    int score = 10;
+    score = score + 5;
+
+    if (score > 10)
+    {
+        Print("win");
+    }
+    else
+    {
+        Print("retry");
+    }
+}

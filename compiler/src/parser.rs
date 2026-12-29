@@ -685,6 +685,12 @@ mod tests {
             assert!(Parser::new(lex(source).unwrap()).parse_program().is_err(), "accepted unsupported visibility: {source}");
         }
     }
+    #[test]
+    fn rejects_malformed_interpolated_string_braces() {
+        for source in [r#"تهی آغاز() { چاپ($"unmatched }")؛ }"#, r#"تهی آغاز() { چاپ($"{}")؛ }"#] {
+            assert!(Parser::new(lex(source).unwrap()).parse_program().is_err());
+        }
+    }
 
     #[test]
     fn parses_array_literals_and_index_access() {

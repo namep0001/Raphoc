@@ -1236,4 +1236,56 @@ mod tests {
         ]);
         assert!(verify(&module).is_ok());
     }
+
+    #[test]
+    fn rejects_known_argument_type_incompatible_with_direct_call_parameter() {
+        let module = IrModule { functions: vec![
+            IrFunction {
+                name: "target".into(),
+                parameters: vec!["text".into()],
+                parameter_types: vec!["string".into()],
+                return_type: "void".into(),
+                entry: 0,
+                blocks: vec![block(0, vec![], Terminator::Return(None))],
+            },
+            IrFunction {
+                name: "caller".into(),
+                parameters: vec![],
+                parameter_types: vec![],
+                return_type: "void".into(),
+                entry: 0,
+                blocks: vec![block(0, vec![
+                    Instruction::Constant { result: 0, value: Constant::Number("42".into()) },
+                    Instruction::Call { result: 1, callee: "target".into(), receiver: None, arguments: vec![0] },
+                ], Terminator::Return(None))],
+            },
+        ]};
+        assert!(verify(&module).unwrap_err().message.contains("incompatible with parameter type 'string'"));
+    }
+
+    #[test]
+    fn accepts_numeric_widening_for_known_direct_call_arguments() {
+        let module = IrModule { functions: vec![
+            IrFunction {
+                name: "target".into(),
+                parameters: vec!["value".into()],
+                parameter_types: vec!["double".into()],
+                return_type: "void".into(),
+                entry: 0,
+                blocks: vec![block(0, vec![], Terminator::Return(None))],
+            },
+            IrFunction {
+                name: "caller".into(),
+                parameters: vec![],
+                parameter_types: vec![],
+                return_type: "void".into(),
+                entry: 0,
+                blocks: vec![block(0, vec![
+                    Instruction::Constant { result: 0, value: Constant::Number("42".into()) },
+                    Instruction::Call { result: 1, callee: "target".into(), receiver: None, arguments: vec![0] },
+                ], Terminator::Return(None))],
+            },
+        ]};
+        assert!(verify(&module).is_ok());
+    }
 }

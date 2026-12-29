@@ -14,16 +14,22 @@ fn canonical_number(text: &str) -> String {
         .collect::<String>()
 }
 
-fn number_parts(text: &str) -> (String, bool) {
+fn number_parts(text: &str) -> (String, bool, bool) {
     let normalized = canonical_number(text);
     let suffix = normalized.chars().last();
     let is_float = matches!(suffix, Some('f' | 'F' | 'd' | 'D'));
+    let is_double = matches!(suffix, Some('d' | 'D'));
     let number = if matches!(suffix, Some('f' | 'F' | 'd' | 'D' | 'u' | 'U' | 'l' | 'L')) {
         normalized[..normalized.len() - 1].to_string()
     } else {
         normalized
     };
-    (number, is_float)
+    (number, is_float, is_double)
+}
+
+fn folded_number(value: f64, preserve_float: bool, preserve_double: bool) -> Constant {
+    let suffix = if preserve_double { "d" } else if preserve_float { "f" } else { "" };
+    Constant::Number(format!("{value}{suffix}"))
 }
 
 fn numeric(value: &Constant) -> Option<f64> {
@@ -41,7 +47,7 @@ fn fold_unary(operator: &str, operand: &Constant) -> Option<Constant> {
         },
         "+" | "-" => {
             if let Constant::Number(text) = operand {
-                let (normalized, is_float_suffix) = number_parts(text);
+                let (normalized, is_float_suffix, is_double_suffix) = number_parts(text);
                 if !is_float_suffix {
                     if let Ok(integer) = normalized.parse::<i64>() {
                     return match operator {
@@ -52,8 +58,10 @@ fn fold_unary(operator: &str, operand: &Constant) -> Option<Constant> {
                     }
                 }
             }
-            numeric(operand).map(|value| Constant::Number(
-                if operator == "-" { -value } else { value }.to_string()
+            numeric(operand).map(|value| folded_number(
+                if operator == "-" { -value } else { value },
+                is_float_suffix,
+                is_double_suffix,
             ))
         }
         _ => None,
@@ -90,8 +98,8 @@ fn compare_numeric_constants(left: &str, right: &str) -> Option<std::cmp::Orderi
 
 fn fold_binary(operator: &str, left: &Constant, right: &Constant) -> Option<Constant> {
     if let (Constant::Number(a), Constant::Number(b)) = (left, right) {
-        let (a_text, a_float_suffix) = number_parts(a);
-        let (b_text, b_float_suffix) = number_parts(b);
+        let (a_text, a_float_suffix, a_double_suffix) = number_parts(a);
+        let (b_text, b_float_suffix, b_double_suffix) = number_parts(b);
         let integer_operator = matches!(operator, "+" | "-" | "*" | "/" | "%");
         if !a_float_suffix && !b_float_suffix {
         if let (Ok(a_int), Ok(b_int)) = (a_text.parse::<i64>(), b_text.parse::<i64>()) {
@@ -125,11 +133,11 @@ fn fold_binary(operator: &str, left: &Constant, right: &Constant) -> Option<Cons
 
         let (a, b) = (a_text.parse::<f64>().ok()?, b_text.parse::<f64>().ok()?);
         return match operator {
-            "+" => Some(Constant::Number((a + b).to_string())),
-            "-" => Some(Constant::Number((a - b).to_string())),
-            "*" => Some(Constant::Number((a * b).to_string())),
-            "/" if b != 0.0 => Some(Constant::Number((a / b).to_string())),
-            "%" if b != 0.0 => Some(Constant::Number((a % b).to_string())),
+            "+" => Some(folded_number(a + b, a_float_suffix || b_float_suffix, a_double_suffix || b_double_suffix)),
+            "-" => Some(folded_number(a - b, a_float_suffix || b_float_suffix, a_double_suffix || b_double_suffix)),
+            "*" => Some(folded_number(a * b, a_float_suffix || b_float_suffix, a_double_suffix || b_double_suffix)),
+            "/" if b != 0.0 => Some(folded_number(a / b, a_float_suffix || b_float_suffix, a_double_suffix || b_double_suffix)),
+            "%" if b != 0.0 => Some(folded_number(a % b, a_float_suffix || b_float_suffix, a_double_suffix || b_double_suffix)),
             _ => None,
         };
     }

@@ -294,6 +294,8 @@ fn decode(s: &str, quote: char) -> Result<String, RuntimeError> {
             '\\' => out.push('\\'),
             '"' => out.push('"'),
             '\'' => out.push('\''),
+            '{' => out.push('{'),
+            '}' => out.push('}'),
             'u' => {
                 if chars.next() != Some('{') {
                     return Err(RuntimeError::new("دنبالهٔ یونیکد باید به شکل \\\\u{...} باشد"));
@@ -460,6 +462,10 @@ mod tests {
     #[test] fn evaluates_interpolated_strings_and_embedded_expressions() {
         let s = "تهی آغاز() { رشته نام = \"رافوک\"؛ عدد امتیاز = ۴۱؛ چاپ($\"Score: {امتیاز + ۱} / {نام}\")؛ }";
         assert_eq!(execute(s).unwrap(), "Score: 42 / رافوک\n");
+    }
+    #[test] fn supports_escaped_braces_in_interpolated_strings() {
+        let s = "تهی آغاز() { چاپ($\"Literal {{braces}}: {۴۲}\")؛ }";
+        assert_eq!(execute(s).unwrap(), "Literal {braces}: 42\n");
     }
     #[test] fn floating_suffixes_preserve_floating_point_runtime_values() {
         let s = "تهی آغاز() { چاپ(5f / 2f)؛ چاپ(5d / 2d)؛ چاپ(5F / 2D)؛ }";

@@ -55,7 +55,7 @@
     event: { symbol: "رویداد.آغاز", fa: "هنگام آغاز", en: "On Start", badge: "↳",
       pins: [{id:"exec",dir:"out",type:"exec",label:"exec"}] },
     branch: { symbol: "شرط", fa: "بررسی شرط", en: "Check condition", badge: "◇",
-      pins: [{id:"exec",dir:"in",type:"exec",label:"exec"},{id:"condition",dir:"in",type:"bool",label:"condition"},{id:"true",dir:"out",type:"exec",label:"true"},{id:"false",dir:"out",type:"exec",label:"false"}] },
+      pins: [{id:"exec",dir:"in",type:"exec",label:"exec"},{id:"condition",dir:"in",type:"bool",label:"condition"},{id:"true",dir:"out",type:"exec",label:"true"},{id:"false",dir:"out",type:"exec",label:"false"},{id:"next",dir:"out",type:"exec",label:"next"}] },
     loop: { symbol: "حلقه", fa: "تکرار", en: "Repeat", badge: "↻",
       pins: [{id:"exec",dir:"in",type:"exec",label:"exec"},{id:"condition",dir:"in",type:"bool",label:"condition"},{id:"body",dir:"out",type:"exec",label:"body"},{id:"done",dir:"out",type:"exec",label:"done"}] },
     "variable.set": { symbol: "سرعت", fa: "نوشتن متغیر", en: "Set variable", badge: "x=",

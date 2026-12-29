@@ -108,7 +108,7 @@
     const def = definitions[node.kind];
     if (!def) return [];
     if (node.kind === "literal" || node.kind === "variable.get") {
-      const declaredType = node.data?.valueType || node.data?.type || "number";
+      const declaredType = node.kind === "literal" ? (node.data?.valueType || "number") : (node.data?.type || "number");
       return [{ id: "value", dir: "out", type: graphPinType(declaredType), label: "value" }];
     }
     if (node.kind === "variable.set") {
@@ -298,6 +298,22 @@
     $("node-label").value = node.data?.label || "";
     const extra = $("node-extra");
     extra.innerHTML = "";
+    if (node.kind === "variable.get" || node.kind === "variable.set") {
+      const typeLabel = document.createElement("label");
+      typeLabel.className = "field-label";
+      typeLabel.textContent = t("valueType");
+      const typeSelect = document.createElement("select");
+      typeSelect.id = "variable-type";
+      typeSelect.className = "field-input";
+      [[ "number", t("typeNumber") ], [ "bool", t("typeBoolean") ], [ "string", t("typeText") ]].forEach(([value, label]) => {
+        const option = document.createElement("option");
+        option.value = value;
+        option.textContent = label;
+        typeSelect.append(option);
+      });
+      typeSelect.value = node.data.type || "number";
+      extra.append(typeLabel, typeSelect);
+    }
     if (node.kind === "literal") {
       const typeLabel = document.createElement("label");
       typeLabel.className = "field-label";
@@ -545,6 +561,7 @@
     const nextSymbol = $("node-symbol").value;
     const nextData = { ...(node.data || {}), label: $("node-label").value };
     if ($("literal-type")) nextData.valueType = $("literal-type").value;
+    if ($("variable-type")) nextData.type = $("variable-type").value;
     if ($("literal-value")) {
       const type = nextData.valueType || "number";
       const rawValue = $("literal-value").value;

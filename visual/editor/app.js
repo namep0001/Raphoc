@@ -480,6 +480,10 @@
                 (typeof node.data.valueType !== "string" || node.data.valueType.trim() === "")) {
               throw new Error("invalid node value type");
             }
+            if (node.data?.numericType !== undefined &&
+                !["number", "int", "float", "double"].includes(node.data.numericType)) {
+              throw new Error("invalid numeric literal type");
+            }
             const valueType = node.data?.valueType || "number";
             if (!["number", "bool", "string"].includes(valueType)) throw new Error("invalid node value type");
             if (node.kind === "literal") {

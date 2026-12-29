@@ -64,10 +64,13 @@ The version-1 graph compiler validates node identifiers, supported node kinds, n
 
 Generated source is passed through the same lexer, parser, semantic validator and type checker as handwritten source. The `graph-ir` command then uses the existing IR lowerer and verifier. This keeps one syntax tree and one execution representation instead of introducing a separate graph runtime.
 
+The initial text-to-graph exporter supports a single top-level parameterless `void` function with top-level variables, assignments, calls, `if`/`else`, `while` and void returns. It rejects classes, multiple functions, parameters, `for`, `break`, `continue`, nested local declarations and non-void returns.
+
 The visual graph compiler is an initial implementation. Shared execution tails, data-dependent cycles, loop conditions containing value-returning call nodes, text-to-graph conversion, full graph dataflow semantics and graph debugging remain unfinished.
 
 ## Command-line entry points
 
+- `source-to-graph` — convert the supported text-source subset into version-1 graph JSON.
 - `graph-source` — validate a graph and print generated source.
 - `graph` — lower a graph through the shared parser and checks, then print its AST.
 - `graph-ir` — lower a graph into IR and verify it.

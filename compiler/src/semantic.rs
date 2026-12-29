@@ -29,6 +29,28 @@ fn validate_function(function: &Function) -> Result<(), SemanticError> {
             ));
         }
     }
+    // Parameters and declarations directly inside the function body share
+    // the same lexical scope. Nested blocks and branch bodies are validated
+    // independently by validate_statements.
+    for statement in &function.body {
+        let declaration = match statement {
+            Statement::Located { statement, line, column } => match statement.as_ref() {
+                Statement::Variable { name, .. } => Some((name.as_str(), *line, *column)),
+                _ => None,
+            },
+            Statement::Variable { name, .. } => Some((name.as_str(), function.line, function.column)),
+            _ => None,
+        };
+        if let Some((name, line, column)) = declaration {
+            if !parameters.insert(name) {
+                return Err(SemanticError::at(
+                    format!("نام متغیر «{name}» با یکی از ورودی‌های تابع تداخل دارد"),
+                    line,
+                    column,
+                ));
+            }
+        }
+    }
     validate_statements(&function.body, function.return_type == "void", 0)
 }
 
@@ -355,7 +377,22 @@ mod tests {
 
     #[test]
     fn reports_loop_control_at_its_source_location() {
-        let source = "رده برنامه {\n  تهی آغاز() {\n    بشکن؛\n  }\n}";
+        let source = "رده برنامه {\n  تهی آغاز() {\n    بشکن؛\n  }
+    #[test]
+    fn rejects_local_declaration_that_reuses_a_parameter_name() {
+        let source = "عدد جمع(عدد مقدار) { عدد مقدار = ۲؛ بازگردان مقدار؛ }";
+        let program = Parser::new(lex(source).unwrap()).parse_program().unwrap();
+        let error = validate(&program).unwrap_err();
+        assert!(error.message.contains("ورودی‌های تابع"));
+    }
+
+    #[test]
+    fn allows_parameter_name_reuse_in_a_nested_scope() {
+        let source = "عدد جمع(عدد مقدار) { { عدد مقدار = ۲؛ } بازگردان مقدار؛ }";
+        let program = Parser::new(lex(source).unwrap()).parse_program().unwrap();
+        assert!(validate(&program).is_ok());
+    }
+\n}";
         let program = Parser::new(lex(source).unwrap()).parse_program().unwrap();
         let error = validate(&program).unwrap_err();
         assert_eq!((error.line, error.column), (3, 5));

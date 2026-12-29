@@ -13,7 +13,7 @@ Open `editor/index.html` in a modern browser. It has no build step or external J
 - Drag nodes around the canvas.
 - Select nodes and edit their symbols, labels and literal values.
 - Change literal output types between number, Boolean and text.
-- Connect compatible input and output pins, including loop conditions, variable values, and call arguments/return values derived from declared signatures.
+- Connect compatible input and output pins, including loop conditions, branch continuation, variable values, and call arguments/return values derived from declared signatures.
 - Normalize Raphoc numeric types (`int`, `float`, `double`) to the editor's shared numeric pin category.
 - Remove selected nodes and their attached connections.
 - Save and reopen version-1 `.raphocgraph` documents as JSON.
@@ -22,7 +22,7 @@ Open `editor/index.html` in a modern browser. It has no build step or external J
 
 - The editor does not execute graphs directly; use the Rust compiler commands below to validate and inspect supported graphs.
 - Graph-to-source and graph-to-AST lowering support an initial subset of graph nodes. Variables can be declared in the document or inferred from variable nodes using their declared type (number by default). Text-to-graph conversion is not implemented.
-- Editor-side node type checking is limited to matching pin labels and basic pin types. Compiler-side graph validation additionally checks node signatures and connection direction/type compatibility.
+- Editor-side node type checking is limited to matching pin labels and basic pin types. Compiler-side graph validation additionally checks node signatures and connection direction/type compatibility. Branch arms can rejoin through the `next` output; loop bodies repeat until the Boolean condition becomes false, then continue through `done`.
 - There is no undo/redo, zoom-to-fit, search, debugger, custom node editor or graph diff.
 - Text-to-graph conversion is not implemented.
 - The graph format and editor are prototypes and may change before stabilization.

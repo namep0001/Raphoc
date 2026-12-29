@@ -25,6 +25,7 @@ struct MethodInfo {
 #[derive(Debug, Clone, Default)]
 struct ClassInfo {
     base: Option<String>,
+    is_interface: bool,
     fields: HashMap<String, Type>,
     properties: HashMap<String, (bool, bool)>,
     methods: HashMap<String, Vec<MethodInfo>>,
@@ -106,6 +107,15 @@ fn validate_inheritance(classes: &HashMap<String, ClassInfo>, allow_external: bo
     let mut visited = HashSet::new();
     for name in classes.keys() {
         visit(name, classes, &mut visiting, &mut visited)?;
+    }
+    for (derived_name, info) in classes {
+        if let Some(base_name) = info.base.as_deref() {
+            if classes.get(base_name).is_some_and(|base| base.is_interface) {
+                return Err(type_error(format!(
+                    "ارث‌بری یا پیاده‌سازی پیمان «{base_name}» توسط «{derived_name}» هنوز پشتیبانی نمی‌شود"
+                )));
+            }
+        }
     }
     // Base constructors are invoked automatically. A type with declared
     // constructors must therefore expose a parameterless constructor to
@@ -443,6 +453,9 @@ fn infer(expression: &Expr, context: &mut Context<'_>) -> Result<Type, TypeError
         Expr::New { ty, arguments } => {
             let info = context.classes.get(ty)
                 .ok_or_else(|| type_error(format!("رده یا ساختار «{ty}» شناخته‌شده نیست")))?;
+            if info.is_interface {
+                return Err(type_error(format!("پیمان «{ty}» قابل نمونه‌سازی نیست")));
+            }
             if let Some(constructors) = info.methods.get(ty).cloned() {
                 resolve_overload(&constructors, arguments, context)?;
             } else if !arguments.is_empty() {
@@ -1132,6 +1145,7 @@ pub fn check(program: &Program) -> Result<(), TypeError> {
             Item::Class { name, members, .. } | Item::Struct { name, members } | Item::Interface { name, members } => {
                 let mut info = ClassInfo::default();
                 info.base = base;
+                info.is_interface = matches!(item, Item::Interface { .. });
                 for member in members {
                     match member {
                         Member::Field { name, ty, .. } => {

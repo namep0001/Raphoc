@@ -1656,6 +1656,17 @@ mod tests {
         let source = "رده موجود { عدد جان؛ عدد درمان(عدد مقدار) { بازگردان مقدار + ۱؛ } } رده بازیکن: موجود { تهی آغاز() { این.جان = درمان(۹۹)؛ چاپ(جان)؛ } }";
         assert!(compile_check(source).is_ok());
     }
+    #[test]
+    fn rejects_inheritance_when_base_constructor_requires_arguments() {
+        let source = "رده پایه { پایه(عدد مقدار) {} } رده فرزند : پایه {}";
+        let error = compile_check(source).unwrap_err();
+        assert!(error.message.contains("سازندهٔ پایه"));
+    }
+    #[test]
+    fn accepts_inheritance_with_parameterless_base_constructor() {
+        let source = "رده پایه { پایه() {} } رده فرزند : پایه {}";
+        assert!(compile_check(source).is_ok());
+    }
 
 
     #[test]

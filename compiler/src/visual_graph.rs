@@ -1323,6 +1323,21 @@ mod tests {
     }"#;
 
     #[test]
+    fn preserves_imports_when_exporting_text_to_graph() {
+        let source = r#"using Raphoc.Core;
+using My.Game;
+void Start() { My.Game.Audio.Play(); }"#;
+        let tokens = crate::lexer::lex(source).unwrap();
+        let program = crate::parser::Parser::new(tokens).parse_program().unwrap();
+        crate::semantic::validate(&program).unwrap();
+        crate::typecheck::check(&program).unwrap();
+        let graph = source_to_graph(&program, "en").unwrap();
+        assert!(graph.contains("\"imports\":[\"Raphoc.Core\",\"My.Game\"]"));
+        let generated = lower_to_source(&graph).unwrap();
+        assert!(generated.contains("using My.Game;"));
+    }
+
+    #[test]
     fn preserves_float_suffixes_in_text_to_graph_round_trips() {
         let source = r#"using Raphoc.Core;
 void Start() { Print(5f); }"#;

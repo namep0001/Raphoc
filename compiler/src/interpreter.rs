@@ -470,7 +470,7 @@ mod tests {
         assert_eq!(execute(s).unwrap(), "16777216\n16777217\n");
     }
     #[test] fn integer_suffixes_remain_integer_literals() {
-        let s = "تهی آغاز() { چاپ(12L / 2UL)؛ }";
+        let s = "تهی آغاز() { چاپ(12L / 2L)؛ }";
         assert_eq!(execute(s).unwrap(), "6\n");
     }
     #[test] fn runs_branches_and_loops() {

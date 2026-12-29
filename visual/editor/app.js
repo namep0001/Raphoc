@@ -132,7 +132,7 @@
       const parameterNames = Array.isArray(node.data?.parameterNames) ? node.data.parameterNames : [];
       const pins = [{ id: "exec", dir: "in", type: "exec", label: "exec" }];
       parameterTypes.forEach((type, index) => {
-        const name = parameterNames[index] || (parameterTypes.length === 1 ? "value" : "arg" + index);
+        const name = parameterNames[index] || "arg" + index;
         pins.push({ id: name, dir: "in", type: graphPinType(type), label: name });
       });
       if (node.data?.returnType && node.data.returnType !== "void") {
@@ -150,7 +150,7 @@
       id, kind, symbol: def.symbol,
       position: { x, y },
       data: { label: "", value: kind === "literal" ? 5 : undefined, valueType: "number",
-        ...(kind === "call" ? { parameterTypes: ["number"], parameterNames: ["value"] } : {}) }
+        ...(kind === "call" ? { parameterTypes: ["number"], parameterNames: ["arg0"] } : {}) }
     };
   }
   function addNode(kind) {
@@ -428,13 +428,19 @@
           }
           if (node.kind === "call") {
             const parameterTypes = node.data?.parameterTypes ?? [];
-            const parameterNames = node.data?.parameterNames ?? [];
+            let parameterNames = node.data?.parameterNames ?? [];
             if (!Array.isArray(parameterTypes) ||
                 parameterTypes.some(type => typeof type !== "string" || type.trim() === "" || type === "void") ||
-                !Array.isArray(parameterNames) ||
+                !Array.isArray(parameterNames)) {
+              throw new Error("invalid call signature");
+            }
+            if (parameterNames.length === 0 && parameterTypes.length > 0) {
+              node.data = { ...(node.data || {}), parameterNames: parameterTypes.map((_, index) => "arg" + index) };
+              parameterNames = node.data.parameterNames;
+            }
+            if (parameterNames.length !== parameterTypes.length ||
                 parameterNames.some(name => typeof name !== "string" || name.trim() === "" || ["exec", "next", "value"].includes(name)) ||
                 new Set(parameterNames).size !== parameterNames.length ||
-                (parameterNames.length > 0 && parameterNames.length !== parameterTypes.length) ||
                 (node.data?.returnType !== undefined &&
                   (typeof node.data.returnType !== "string" || node.data.returnType.trim() === ""))) {
               throw new Error("invalid call signature");

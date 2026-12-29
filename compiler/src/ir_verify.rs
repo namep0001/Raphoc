@@ -174,7 +174,7 @@ fn merge_known_types(left: KnownType, right: KnownType) -> Option<KnownType> {
 
 fn known_value_types(
     function: &IrFunction,
-    signatures: &HashMap<String, Vec<(Vec<String>, String)>>,
+    signatures: &HashMap<String, Vec<(usize, Vec<String>, String)>>,
 ) -> HashMap<ValueId, KnownType> {
     let mut types = HashMap::new();
     let mut stores = HashMap::<String, Vec<ValueId>>::new();
@@ -195,13 +195,13 @@ fn known_value_types(
                 }
                 Instruction::Store { name, value } => stores.entry(name.clone()).or_default().push(*value),
                 Instruction::Load { result, name } => loads.push((*result, name.clone())),
-                Instruction::Call { result, callee, receiver: None, .. } => {
+                Instruction::Call { result, callee, receiver: None, arguments, .. } => {
                     let return_type = if let Some(candidates) = signatures.get(callee) {
                         let matching: Vec<_> = candidates.iter()
-                            .filter(|(parameters, _)| parameters.len() == 0)
+                            .filter(|(arity, _, _)| *arity == arguments.len())
                             .collect();
                         if matching.len() == 1 {
-                            known_type_from_name(&matching[0].1)
+                            known_type_from_name(&matching[0].2)
                         } else {
                             None
                         }
@@ -564,7 +564,7 @@ fn known_type_matches_parameter_type(ty: KnownType, parameter_type: &str) -> Opt
 
 fn verify_direct_call_arities(
     function: &IrFunction,
-    signatures: &HashMap<String, Vec<(Vec<String>, String)>>,
+    signatures: &HashMap<String, Vec<(usize, Vec<String>, String)>>,
     known_types: &HashMap<ValueId, KnownType>,
 ) -> Result<(), IrVerificationError> {
     let fail = |message: String| IrVerificationError { function: function.name.clone(), message };
@@ -573,10 +573,10 @@ fn verify_direct_call_arities(
             if let Instruction::Call { callee, receiver: None, arguments, .. } = instruction {
                 if let Some(candidates) = signatures.get(callee) {
                     let matching: Vec<_> = candidates.iter()
-                        .filter(|(parameters, _)| parameters.len() == arguments.len())
+                        .filter(|(arity, _, _)| *arity == arguments.len())
                         .collect();
                     if matching.is_empty() {
-                        let expected = candidates.iter().map(|(parameters, _)| parameters.len())
+                        let expected = candidates.iter().map(|(arity, _, _)| *arity)
                             .collect::<HashSet<_>>();
                         let expected = expected.into_iter().collect::<Vec<_>>();
                         return Err(fail(format!(
@@ -585,7 +585,7 @@ fn verify_direct_call_arities(
                         )));
                     }
                     if matching.len() == 1 {
-                        let (parameter_types, _) = matching[0];
+                        let (_, parameter_types, _) = matching[0];
                         for (index, (argument, parameter_type)) in arguments.iter().zip(parameter_types).enumerate() {
                             if let Some(argument_type) = known_types.get(argument).copied() {
                                 if known_type_matches_parameter_type(argument_type, parameter_type) == Some(false) {
@@ -645,11 +645,11 @@ fn canonical_ir_type(name: &str) -> String {
 
 pub fn verify(module: &IrModule) -> Result<(), IrVerificationError> {
     verify_unique_function_signatures(module)?;
-    let mut signatures = HashMap::<String, Vec<(Vec<String>, String)>>::new();
+    let mut signatures = HashMap::<String, Vec<(usize, Vec<String>, String)>>::new();
     for function in &module.functions {
         if !function.name.contains("::") {
             signatures.entry(function.name.clone()).or_default()
-                .push((function.parameter_types.clone(), function.return_type.clone()));
+                .push((function.parameters.len(), function.parameter_types.clone(), function.return_type.clone()));
         }
     }
     for function in &module.functions {

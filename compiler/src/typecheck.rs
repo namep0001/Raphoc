@@ -1206,6 +1206,12 @@ pub fn check(program: &Program) -> Result<(), TypeError> {
                             for parameter in &function.parameters { context.declare(&parameter.name, type_from_name(&parameter.ty)); }
                             check_statements(&function.body, &mut context).map_err(|error| error.at(function.line, function.column))?;
                             check_definite_assignment(&function.parameters, &function.body).map_err(|error| error.at(function.line, function.column))?;
+                            if function.is_static && !matches!(function.name.as_str(), "main" | "Main" | "آغاز") {
+                                return Err(type_error(format!(
+                                    "روش ایستای «{}» قابل کامپایل نیست؛ فراخوانی ایستای معمولی هنوز در زمان اجرا پیاده‌سازی نشده است",
+                                    function.name
+                                )).at(function.line, function.column));
+                            }
                         }
                         Member::Constructor { parameters, body } => {
                             let mut context = Context::new(name, &classes, &functions, Type::Void);

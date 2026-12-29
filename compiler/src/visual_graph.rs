@@ -768,11 +768,6 @@ fn default_value(ty: &str) -> Json {
 fn literal_source(value: &Json, ty: &str) -> Result<String, GraphError> {
     match canonical_pin_type(ty) {
         "number" => match value {
-            Json::Number(number) if number.parse::<f64>().is_ok_and(f64::is_finite) => Ok(number.clone()),
-            Json::Number(_) => Err(GraphError::new("Numeric graph values must be finite")),
-            _ => Err(GraphError::new("Numeric graph values must be JSON numbers")),
-        },
-        "int" | "float" | "double" | "number" => match value {
             Json::Number(number) if number.parse::<f64>().is_ok_and(f64::is_finite) => {
                 let suffix = match ty { "float" => "f", "double" => "d", _ => "" };
                 Ok(format!("{number}{suffix}"))
@@ -1158,6 +1153,18 @@ fn json_quote(value: &str) -> String {
     }
     output.push('"');
     output
+}
+
+fn source_number_type(value: &str) -> Result<&'static str, GraphError> {
+    let normalized = normalize_graph_number(value)?;
+    if value.ends_with('f') || value.ends_with('F') {
+        Ok("float")
+    } else if value.ends_with('d') || value.ends_with('D') ||
+        normalized.contains('.') || normalized.contains('e') || normalized.contains('E') {
+        Ok("double")
+    } else {
+        Ok("int")
+    }
 }
 
 fn normalize_graph_number(value: &str) -> Result<String, GraphError> {

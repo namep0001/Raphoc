@@ -39,7 +39,7 @@ This roadmap distinguishes implemented work from design goals. A feature is not 
 - [ ] Add a full benchmark suite covering compiler phases, memory use, representative workloads and cross-platform baselines.
 - [ ] Complete interpreter semantics, overload target binding, object initialization, runtime diagnostics and test harness.
 - [ ] Fully typed IR with type information for every value and instruction.
-- [ ] Complete instruction, call-signature, return-type and control-flow type verification (current checks cover known constants, conservatively inferred locals, unique direct-call arity and primitive call results, array indices, and known array element categories).
+- [ ] Complete instruction, call-signature, return-type and control-flow type verification (current checks cover known constants, conservatively inferred locals, direct-call arity and known argument compatibility when a unique overload can be selected by arity, primitive call results, array indices, and known array element categories).
 - [ ] LLVM backend and optimization pipeline.
 - [ ] Native executable and library output.
 - [ ] Cross-platform targets, debug information and reproducible benchmarks.

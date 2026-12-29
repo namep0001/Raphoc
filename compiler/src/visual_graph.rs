@@ -406,6 +406,24 @@ impl Graph {
                 variables.push((name, ty, default_source));
             }
         }
+        for node in nodes.iter().filter(|node| matches!(node.kind.as_str(), "variable.get" | "variable.set")) {
+            let declared_type = node.data.get("type").and_then(Json::string);
+            if let Some((_, existing_type, _)) = variables.iter().find(|(name, _, _)| name == &node.symbol) {
+                if declared_type.is_some_and(|ty| ty != existing_type) {
+                    return Err(GraphError::new(format!(
+                        "Variable node '{}' declares type '{}' but graph variable '{}' uses '{}'",
+                        node.id, declared_type.unwrap(), node.symbol, existing_type
+                    )));
+                }
+            } else {
+                let ty = declared_type.unwrap_or("number");
+                if !valid_type(ty) {
+                    return Err(GraphError::new(format!("Variable node '{}' has invalid type '{ty}'", node.id)));
+                }
+                let default = literal_source(&default_value(ty), ty)?;
+                variables.push((node.symbol.clone(), ty.to_string(), default));
+            }
+        }
         Ok(Self { name, nodes, by_id, connections, variables, incoming, outgoing })
     }
 

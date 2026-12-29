@@ -481,7 +481,8 @@
               throw new Error("invalid node value type");
             }
             if (node.data?.numericType !== undefined &&
-                !["number", "int", "float", "double"].includes(node.data.numericType)) {
+                (node.data.valueType !== "number" ||
+                 !["number", "int", "float", "double"].includes(node.data.numericType))) {
               throw new Error("invalid numeric literal type");
             }
             const valueType = node.data?.valueType || "number";
@@ -565,7 +566,11 @@
     if (!node) return;
     const nextSymbol = $("node-symbol").value;
     const nextData = { ...(node.data || {}), label: $("node-label").value };
-    if ($("literal-type")) nextData.valueType = $("literal-type").value;
+    if ($("literal-type")) {
+      nextData.valueType = $("literal-type").value;
+      if (nextData.valueType !== "number") delete nextData.numericType;
+      else if (!["number", "int", "float", "double"].includes(nextData.numericType)) nextData.numericType = "number";
+    }
     if ($("variable-type")) nextData.type = $("variable-type").value;
     if ($("literal-value")) {
       const type = nextData.valueType || "number";

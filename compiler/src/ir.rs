@@ -84,10 +84,15 @@ struct FunctionLowerer {
     next_local: usize,
     parameter_names: Vec<String>,
     fields: HashSet<String>,
+    methods: HashSet<String>,
 }
 
 impl FunctionLowerer {
-    fn new(parameters: &[crate::parser::Parameter], fields: HashSet<String>) -> Self {
+    fn new(
+        parameters: &[crate::parser::Parameter],
+        fields: HashSet<String>,
+        methods: HashSet<String>,
+    ) -> Self {
         let mut root = HashMap::new();
         let mut parameter_names = Vec::with_capacity(parameters.len());
         for (index, parameter) in parameters.iter().enumerate() {
@@ -104,6 +109,7 @@ impl FunctionLowerer {
             next_local: 0,
             parameter_names,
             fields,
+            methods,
         }
     }
 
@@ -218,9 +224,16 @@ impl FunctionLowerer {
             Expr::Call { callee, arguments } => {
                 match unlocated(callee) {
                     Expr::Name(name) => {
+                        let receiver = if self.methods.contains(name) {
+                            let receiver = self.new_value();
+                            self.emit(Instruction::LoadThis { result: receiver });
+                            Some(receiver)
+                        } else {
+                            None
+                        };
                         let arguments = arguments.iter().map(|arg| self.lower_expression(arg)).collect();
                         let result = self.new_value();
-                        self.emit(Instruction::Call { result, callee: name.clone(), receiver: None, arguments });
+                        self.emit(Instruction::Call { result, callee: name.clone(), receiver, arguments });
                         result
                     }
                     Expr::Member { object, name } => {
@@ -524,8 +537,13 @@ impl FunctionLowerer {
     }
 }
 
-fn lower_function(function: &Function, name: String, fields: HashSet<String>) -> IrFunction {
-    FunctionLowerer::new(&function.parameters, fields).finish(function, name)
+fn lower_function(
+    function: &Function,
+    name: String,
+    fields: HashSet<String>,
+    methods: HashSet<String>,
+) -> IrFunction {
+    FunctionLowerer::new(&function.parameters, fields, methods).finish(function, name)
 }
 
 fn class_field_names(members: &[Member]) -> HashSet<String> {
@@ -631,7 +649,7 @@ pub fn lower(program: &Program) -> IrModule {
     for item in &program.items {
         match item {
             Item::Function(function) => {
-                module.functions.push(lower_function(function, function.name.clone(), HashSet::new()));
+                module.functions.push(lower_function(function, function.name.clone(), HashSet::new(), HashSet::new()));
             }
             Item::Class { name, members, .. } | Item::Struct { name, members } => {
                 // Lower the complete inherited member set into each concrete type.
@@ -640,6 +658,10 @@ pub fn lower(program: &Program) -> IrModule {
                 // must be initialized on the child object.
                 let all_members = collect_class_members(name, &definitions, &mut HashSet::new());
                 let fields = class_field_names(&all_members);
+                let methods: HashSet<String> = all_members.iter().filter_map(|member| match member {
+                    Member::Method(function) => Some(function.name.clone()),
+                    _ => None,
+                }).collect();
                 let initializers = collect_initialization_statements(name, &definitions, &mut HashSet::new(), false);
                 let constructors: Vec<_> = members.iter().filter_map(|member| {
                     if let Member::Constructor { parameters, body } = member {
@@ -661,6 +683,7 @@ pub fn lower(program: &Program) -> IrModule {
                                 function,
                                 format!("{name}::{}", function.name),
                                 fields.clone(),
+                                methods.clone(),
                             ));
                         }
                     }
@@ -676,7 +699,7 @@ pub fn lower(program: &Program) -> IrModule {
                         column: 1,
                         is_static: false,
                     };
-                    module.functions.push(lower_function(&function, format!("{name}::new"), fields.clone()));
+                    module.functions.push(lower_function(&function, format!("{name}::new"), fields.clone(), methods.clone()));
                 } else {
                     for (parameters, body) in constructors {
                         let function = Function {

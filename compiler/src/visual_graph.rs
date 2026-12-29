@@ -227,6 +227,7 @@ struct Graph {
     by_id: HashMap<String, usize>,
     connections: Vec<Connection>,
     variables: Vec<(String, String, String)>,
+    imports: Vec<String>,
     incoming: HashMap<(String, String), usize>,
     outgoing: HashMap<(String, String), usize>,
 }
@@ -285,6 +286,23 @@ impl Graph {
             return Err(GraphError::new("sourceLanguage must be 'en', 'fa' or 'mixed'"));
         }
         let name = root.get("name").and_then(Json::string).unwrap_or("Raphoc graph").to_string();
+        let mut imports = vec!["Raphoc.Core".to_string()];
+        if let Some(metadata) = root.get("metadata") {
+            if !matches!(metadata, Json::Object(_)) {
+                return Err(GraphError::new("Graph metadata must be an object"));
+            }
+            if let Some(values) = metadata.get("imports") {
+                let values = values.array().ok_or_else(|| GraphError::new("metadata.imports must be an array"))?;
+                let mut unique = HashSet::new();
+                for value in values {
+                    let import = value.string().ok_or_else(|| GraphError::new("Graph imports must be strings"))?;
+                    if !valid_identifier_path(import) || !unique.insert(import.to_string()) {
+                        return Err(GraphError::new(format!("Graph import '{import}' is invalid or duplicated")));
+                    }
+                    if !imports.iter().any(|existing| existing == import) { imports.push(import.to_string()); }
+                }
+            }
+        }
         let node_values = root.get("nodes").and_then(Json::array)
             .ok_or_else(|| GraphError::new("Graph document requires a 'nodes' array"))?;
         let connection_values = root.get("connections").and_then(Json::array)
@@ -432,7 +450,7 @@ impl Graph {
                 variables.push((node.symbol.clone(), ty.to_string(), default));
             }
         }
-        Ok(Self { name, nodes, by_id, connections, variables, incoming, outgoing })
+        Ok(Self { name, nodes, by_id, connections, variables, imports, incoming, outgoing })
     }
 
     fn connection_from(&self, node: &str, pin: &str) -> Option<&Connection> {
@@ -660,10 +678,8 @@ impl Graph {
     fn lower(&self) -> Result<String, GraphError> {
         let events: Vec<&Node> = self.nodes.iter().filter(|node| node.kind == "event").collect();
         if events.is_empty() { return Err(GraphError::new("A compilable graph requires at least one event node")); }
-        let mut output = format!(
-            "using Raphoc.Core;\n// Generated from Raphoc Visual graph: {}\n",
-            self.name.replace('\n', " ")
-        );
+        let mut output = self.imports.iter().map(|import| format!("using {import};\n")).collect::<String>();
+        output.push_str(&format!("// Generated from Raphoc Visual graph: {}\n", self.name.replace('\n', " ")));
         let mut emitted = HashSet::new();
         let mut event_names = HashSet::new();
         for (index, event) in events.iter().enumerate() {
@@ -1095,7 +1111,7 @@ impl SourceGraphBuilder {
         Ok(previous)
     }
 
-    fn finish(self, function_name: &str, source_language: &str) -> String {
+    fn finish(self, function_name: &str, source_language: &str, imports: &[String]) -> String {
         let (event_symbol, event_data) = match function_name {
             "Start" => ("event.start", "{}".to_string()),
             "Update" => ("event.update", "{}".to_string()),
@@ -1112,8 +1128,9 @@ impl SourceGraphBuilder {
             json_quote(name), json_quote(ty), default
         )).collect::<Vec<_>>().join(",");
         format!(
-            "{{\n  \"formatVersion\": 1,\n  \"sourceLanguage\": {},\n  \"name\": {},\n  \"nodes\": [{}],\n  \"connections\": [{}],\n  \"variables\": [{}],\n  \"metadata\": {{\"generator\":\"Raphoc text-to-graph\"}}\n}}\n",
-            json_quote(source_language), json_quote(function_name), nodes.join(","), self.connections.join(","), variables
+            "{{\n  \"formatVersion\": 1,\n  \"sourceLanguage\": {},\n  \"name\": {},\n  \"nodes\": [{}],\n  \"connections\": [{}],\n  \"variables\": [{}],\n  \"metadata\": {{\"generator\":\"Raphoc text-to-graph\",\"imports\":[{}]}}\n}}\n",
+            json_quote(source_language), json_quote(function_name), nodes.join(","), self.connections.join(","), variables,
+            imports.iter().map(|import| json_quote(import)).collect::<Vec<_>>().join(",")
         )
     }
 }
@@ -1263,9 +1280,13 @@ pub fn source_to_graph(program: &Program, source_language: &str) -> Result<Strin
         });
     }
     let mut builder = SourceGraphBuilder::new(signatures);
+    let imports = program.items.iter().filter_map(|item| match item {
+        Item::Import(import) => Some(import.clone()),
+        _ => None,
+    }).collect::<Vec<_>>();
     let event_id = "event-entry".to_string();
     builder.add_sequence(&function.body, Some(SourceEndpoint { node: event_id, pin: "exec".into() }), true)?;
-    Ok(builder.finish(&function.name, source_language))
+    Ok(builder.finish(&function.name, source_language, &imports))
 }
 
 #[cfg(test)]

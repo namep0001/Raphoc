@@ -27,6 +27,16 @@ Open `editor/index.html` in a modern browser. It has no build step or external J
 - Text-to-graph conversion is not implemented.
 - The graph format and editor are prototypes and may change before stabilization.
 
+## Convert text to a graph
+
+The compiler can export one top-level parameterless `void` function with top-level variables, assignments, calls, `if`/ `else`, `while` and void returns:
+
+```sh
+cargo run -p raphoc-compiler -- source-to-graph examples/graph-roundtrip.raphoc > program.raphocgraph
+```
+
+Classes, multiple functions, parameters, `for`, `break`, `continue`, nested local declarations and non-void returns are currently rejected.
+
 ## Compile a graph
 
 From the repository root:

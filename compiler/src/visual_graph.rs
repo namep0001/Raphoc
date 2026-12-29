@@ -788,6 +788,17 @@ pub fn lower_to_source(source: &str) -> Result<String, GraphError> {
 mod tests {
     use super::{lower_to_source, JsonParser};
 
+    fn validate_graph_pipeline(graph: &str) -> String {
+        let source = lower_to_source(graph).unwrap();
+        let tokens = crate::lexer::lex(&source).unwrap();
+        let program = crate::parser::Parser::new(tokens).parse_program().unwrap();
+        crate::semantic::validate(&program).unwrap();
+        crate::typecheck::check(&program).unwrap();
+        let module = crate::ir::lower(&program);
+        crate::ir_verify::verify(&module).unwrap();
+        source
+    }
+
     const MOVEMENT: &str = r#"{
       "formatVersion":1,"sourceLanguage":"fa","name":"حرکت",
       "nodes":[
@@ -878,7 +889,7 @@ mod tests {
             {"fromNode":"branch","fromPin":"next","toNode":"after","toPin":"exec"}
           ]
         }"#;
-        let source = lower_to_source(graph).unwrap();
+        let source = validate_graph_pipeline(graph);
         let branch_end = source.find("} else {").unwrap();
         let continuation = source.find("after_branch();").unwrap();
         assert!(continuation > branch_end);
@@ -902,7 +913,7 @@ mod tests {
             {"fromNode":"loop","fromPin":"done","toNode":"done","toPin":"exec"}
           ]
         }"#;
-        let source = lower_to_source(graph).unwrap();
+        let source = validate_graph_pipeline(graph);
         assert!(source.contains("while (false)"));
         assert!(source.contains("tick();"));
         assert!(source.contains("finished();"));

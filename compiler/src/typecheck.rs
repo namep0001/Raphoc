@@ -1094,6 +1094,11 @@ fn validate_unique_declarations(program: &Program) -> Result<(), TypeError> {
 }
 
 pub fn check(program: &Program) -> Result<(), TypeError> {
+    if let Some(Item::Struct { name, .. }) = program.items.iter().find(|item| matches!(item, Item::Struct { .. })) {
+        return Err(type_error(format!(
+            "ساختار «{name}» تا زمان پیاده‌سازی معنای مقداری در زمان اجرا قابل کامپایل نیست"
+        )));
+    }
     validate_unique_declarations(program)?;
     let mut functions: HashMap<String, Vec<MethodInfo>> = HashMap::new();
     for item in &program.items {
@@ -1679,6 +1684,12 @@ mod tests {
     fn rejects_unknown_base_classes() {
         let source = "رده بازیکن: ناشناخته {}";
         assert!(compile_check(source).is_err());
+    }
+    #[test]
+    fn rejects_structs_until_value_semantics_are_implemented() {
+        let source = "ساختار جایگاه { عدد ایکس؛ }";
+        let error = compile_check(source).unwrap_err();
+        assert!(error.message.contains("معنای مقداری"));
     }
 
     #[test]

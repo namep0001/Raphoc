@@ -44,7 +44,7 @@ fn validate_function(function: &Function) -> Result<(), SemanticError> {
         if let Some((name, line, column)) = declaration {
             if !parameters.insert(name) {
                 return Err(SemanticError::at(
-                    format!("نام متغیر «{name}» با یکی از ورودی‌های تابع تداخل دارد"),
+                    format!("نام متغیر «{name}» در محدودهٔ تابع تکراری است"),
                     line,
                     column,
                 ));

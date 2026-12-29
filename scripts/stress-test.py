@@ -59,9 +59,9 @@ def main():
             output, elapsed = run(["bench", fixture, "10000"])
             if "median_ns_per_run," not in output or "min_ns_per_run," not in output:
                 raise AssertionError(f"Benchmark output malformed for {fixture}: {output}")
-            median = re.search(r"^median_ns_per_run,(\\d+)$", output, re.MULTILINE)
-            minimum = re.search(r"^min_ns_per_run,(\\d+)$", output, re.MULTILINE)
-            maximum = re.search(r"^max_ns_per_run,(\\d+)$", output, re.MULTILINE)
+            median = re.search(r"^median_ns_per_run,(\d+)$", output, re.MULTILINE)
+            minimum = re.search(r"^min_ns_per_run,(\d+)$", output, re.MULTILINE)
+            maximum = re.search(r"^max_ns_per_run,(\d+)$", output, re.MULTILINE)
             if not (median and minimum and maximum):
                 raise AssertionError(f"Benchmark metrics missing for {fixture}: {output}")
             detail = f"min {minimum.group(1)} / median {median.group(1)} / max {maximum.group(1)} ns"

@@ -57,6 +57,7 @@ jobs:
           grep -Fq 'حرکت((سرعت * __raphoc_graph_value_0));' /tmp/raphoc-graph.raphoc
           cargo run -p raphoc-compiler -- graph examples/move-forward.raphocgraph > /dev/null
           cargo run -p raphoc-compiler -- graph-ir examples/move-forward.raphocgraph > /dev/null
+          cargo run -p raphoc-compiler -- graph-opt examples/move-forward.raphocgraph > /dev/null
       - name: Build
         run: cargo build --workspace --release
       - name: Benchmark interpreter

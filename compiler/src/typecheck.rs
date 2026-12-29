@@ -984,10 +984,10 @@ fn check_assignment_statements(statements: &[Statement], state: &mut AssignmentS
                 check_expression_assignment(condition, state)?;
                 let before = state.clone();
                 let mut then_state = before.clone();
-                check_assignment_statement(then_branch, &mut then_state)?;
+                check_assignment_scoped_statement(then_branch, &mut then_state)?;
                 let mut else_state = before.clone();
                 if let Some(branch) = else_branch {
-                    check_assignment_statement(branch, &mut else_state)?;
+                    check_assignment_scoped_statement(branch, &mut else_state)?;
                 }
                 match else_branch {
                     Some(branch) if guarantees_return(then_branch) && !guarantees_return(branch) => {
@@ -1005,14 +1005,14 @@ fn check_assignment_statements(statements: &[Statement], state: &mut AssignmentS
             Statement::While { condition, body } => {
                 check_expression_assignment(condition, state)?;
                 let mut loop_state = state.clone();
-                check_assignment_statement(body, &mut loop_state)?;
+                check_assignment_scoped_statement(body, &mut loop_state)?;
             }
             Statement::For { initializer, condition, increment, body } => {
                 state.push();
                 if let Some(initializer) = initializer { check_assignment_statement(initializer, state)?; }
                 if let Some(condition) = condition { check_expression_assignment(condition, state)?; }
                 let mut loop_state = state.clone();
-                check_assignment_statement(body, &mut loop_state)?;
+                check_assignment_scoped_statement(body, &mut loop_state)?;
                 if let Some(increment) = increment { check_expression_assignment(increment, &mut loop_state)?; }
                 state.pop();
             }
@@ -1025,6 +1025,27 @@ fn check_assignment_statements(statements: &[Statement], state: &mut AssignmentS
 
 fn check_assignment_statement(statement: &Statement, state: &mut AssignmentState) -> Result<(), TypeError> {
     check_assignment_statements(std::slice::from_ref(statement), state)
+}
+
+fn check_assignment_scoped_statement(
+    statement: &Statement,
+    state: &mut AssignmentState,
+) -> Result<(), TypeError> {
+    if matches!(unlocated_statement(statement), Statement::Block(_)) {
+        check_assignment_statement(statement, state)
+    } else {
+        state.push();
+        let result = check_assignment_statement(statement, state);
+        state.pop();
+        result
+    }
+}
+
+fn unlocated_statement(mut statement: &Statement) -> &Statement {
+    while let Statement::Located { statement: inner, .. } = statement {
+        statement = inner;
+    }
+    statement
 }
 
 fn check_definite_assignment(parameters: &[crate::parser::Parameter], body: &[Statement]) -> Result<(), TypeError> {
@@ -1989,4 +2010,17 @@ mod tests {
         assert!(compile_check(source).is_ok());
     }
 
+ 
+    #[test]
+    fn branch_local_shadow_does_not_initialize_outer_variable_when_other_branch_returns() {
+        let source = "تهی بررسی(درست‌نما شرط) { عدد مقدار؛ اگر (شرط) عدد مقدار = ۱؛ وگرنه بازگردان؛ چاپ(مقدار)؛ }";
+        let error = compile_check(source).unwrap_err();
+        assert!(error.message.contains("پیش از مقداردهی"));
+    }
+
+    #[test]
+    fn branch_assignment_to_outer_variable_remains_definite_when_other_branch_returns() {
+        let source = "تهی بررسی(درست‌نما شرط) { عدد مقدار؛ اگر (شرط) مقدار = ۱؛ وگرنه بازگردان؛ چاپ(مقدار)؛ }";
+        assert!(compile_check(source).is_ok());
+    }
 }

@@ -58,6 +58,9 @@ jobs:
           cargo run -p raphoc-compiler -- graph examples/move-forward.raphocgraph > /dev/null
           cargo run -p raphoc-compiler -- graph-ir examples/move-forward.raphocgraph > /dev/null
           cargo run -p raphoc-compiler -- graph-opt examples/move-forward.raphocgraph > /dev/null
+          cargo run -p raphoc-compiler -- source-to-graph examples/graph-roundtrip.raphoc > /tmp/raphoc-roundtrip.raphocgraph
+          python -m json.tool /tmp/raphoc-roundtrip.raphocgraph > /dev/null
+          cargo run -p raphoc-compiler -- graph-opt /tmp/raphoc-roundtrip.raphocgraph > /dev/null
       - name: Build
         run: cargo build --workspace --release
       - name: Benchmark interpreter

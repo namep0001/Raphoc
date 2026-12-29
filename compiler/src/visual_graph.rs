@@ -497,12 +497,25 @@ impl Graph {
         Ok(format!("{}({})", node.symbol, arguments.join(", ")))
     }
 
-    fn emit_chain(&self, from_node: &str, from_pin: &str, active: &mut HashSet<String>, emitted: &mut HashSet<String>) -> Result<String, GraphError> {
+    fn emit_chain(
+        &self,
+        from_node: &str,
+        from_pin: &str,
+        active: &mut HashSet<String>,
+        emitted: &mut HashSet<String>,
+        temporary_index: &mut usize,
+    ) -> Result<String, GraphError> {
         let Some(connection) = self.connection_from(from_node, from_pin) else { return Ok(String::new()); };
-        self.emit_node(&connection.to_node, active, emitted)
+        self.emit_node(&connection.to_node, active, emitted, temporary_index)
     }
 
-    fn emit_node(&self, node_id: &str, active: &mut HashSet<String>, emitted: &mut HashSet<String>) -> Result<String, GraphError> {
+    fn emit_node(
+        &self,
+        node_id: &str,
+        active: &mut HashSet<String>,
+        emitted: &mut HashSet<String>,
+        temporary_index: &mut usize,
+    ) -> Result<String, GraphError> {
         if !active.insert(node_id.to_string()) {
             return Err(GraphError::new(format!("Execution cycle detected at node '{node_id}'")));
         }
@@ -514,53 +527,48 @@ impl Graph {
         match node.kind.as_str() {
             "call" => {
                 let mut prelude = Vec::new();
-                let mut temporary_index = 0;
-                let call = self.call_statement(node, &mut prelude, &mut temporary_index)?;
+                let call = self.call_statement(node, &mut prelude, temporary_index)?;
                 for statement in prelude { output.push_str(&statement); output.push('\n'); }
                 output.push_str(&call);
                 output.push('\n');
-                output.push_str(&self.emit_chain(node_id, "next", active, emitted)?);
+                output.push_str(&self.emit_chain(node_id, "next", active, emitted, temporary_index)?);
             }
             "variable.set" => {
                 let mut dependencies = HashSet::new();
                 let mut prelude = Vec::new();
-                let mut temporary_index = 0;
-                let value = self.expression(node_id, "value", &mut dependencies, &mut prelude, &mut temporary_index)?;
+                let value = self.expression(node_id, "value", &mut dependencies, &mut prelude, temporary_index)?;
                 for statement in prelude { output.push_str(&statement); output.push('\n'); }
                 output.push_str(&format!("{} = {};\n", node.symbol, value));
-                output.push_str(&self.emit_chain(node_id, "next", active, emitted)?);
+                output.push_str(&self.emit_chain(node_id, "next", active, emitted, temporary_index)?);
             }
             "branch" => {
                 let mut dependencies = HashSet::new();
                 let mut prelude = Vec::new();
-                let mut temporary_index = 0;
-                let condition = self.expression(node_id, "condition", &mut dependencies, &mut prelude, &mut temporary_index)?;
+                let condition = self.expression(node_id, "condition", &mut dependencies, &mut prelude, temporary_index)?;
                 for statement in prelude { output.push_str(&statement); output.push('\n'); }
-                let then_body = self.emit_chain(node_id, "true", active, emitted)?;
-                let else_body = self.emit_chain(node_id, "false", active, emitted)?;
+                let then_body = self.emit_chain(node_id, "true", active, emitted, temporary_index)?;
+                let else_body = self.emit_chain(node_id, "false", active, emitted, temporary_index)?;
                 output.push_str(&format!("if ({condition}) {{\n{then_body}}} else {{\n{else_body}}}\n"));
             }
             "loop" => {
                 let condition = if self.connection_to(node_id, "condition").is_some() {
                     let mut dependencies = HashSet::new();
                     let mut prelude = Vec::new();
-                    let mut temporary_index = 0;
-                    let expression = self.expression(node_id, "condition", &mut dependencies, &mut prelude, &mut temporary_index)?;
+                    let expression = self.expression(node_id, "condition", &mut dependencies, &mut prelude, temporary_index)?;
                     if !prelude.is_empty() {
                         return Err(GraphError::new("Loop conditions cannot contain value-returning call nodes yet"));
                     }
                     expression
                 } else { "true".to_string() };
-                let body = self.emit_chain(node_id, "body", active, emitted)?;
+                let body = self.emit_chain(node_id, "body", active, emitted, temporary_index)?;
                 output.push_str(&format!("while ({condition}) {{\n{body}}}\n"));
-                output.push_str(&self.emit_chain(node_id, "done", active, emitted)?);
+                output.push_str(&self.emit_chain(node_id, "done", active, emitted, temporary_index)?);
             }
             "return" => {
                 if self.connection_to(node_id, "value").is_some() {
                     let mut dependencies = HashSet::new();
                     let mut prelude = Vec::new();
-                    let mut temporary_index = 0;
-                    let value = self.expression(node_id, "value", &mut dependencies, &mut prelude, &mut temporary_index)?;
+                    let value = self.expression(node_id, "value", &mut dependencies, &mut prelude, temporary_index)?;
                     for statement in prelude { output.push_str(&statement); output.push('\n'); }
                     output.push_str(&format!("return {value};\n"));
                 } else { output.push_str("return;\n"); }
@@ -606,7 +614,7 @@ impl Graph {
             for (name, ty, default) in &self.variables {
                 output.push_str(&format!("    {ty} {name} = {default};\n"));
             }
-            let body = self.emit_chain(&event.id, "exec", &mut HashSet::new(), &mut emitted)?;
+            let body = self.emit_chain(&event.id, "exec", &mut HashSet::new(), &mut emitted, &mut 0)?;
             output.push_str(&body);
             output.push_str("}\n");
         }

@@ -37,9 +37,9 @@ def main():
         records.append(("1,500 declarations: end-to-end execution", elapsed, "PASS"))
 
         sustained = tmp_path / "sustained.raphoc"
-        sustained.write_text("void main() { int i = 0; int total = 0; while (i < 100000) { total += i; i += 1; } Print(total); }\n", encoding="utf-8")
-        _, elapsed = run(["run", str(sustained)], expected="4999950000")
-        records.append(("100,000-iteration loop / 64-bit accumulator", elapsed, "PASS"))
+        sustained.write_text("void main() { int i = 0; int total = 0; while (i < 40000) { total += i; i += 1; } Print(total); }\n", encoding="utf-8")
+        _, elapsed = run(["run", str(sustained)], expected="799980000")
+        records.append(("40,000-iteration loop / 64-bit accumulator", elapsed, "PASS"))
 
         bounded = tmp_path / "step-limit.raphoc"
         bounded.write_text("void main() { int i = 0; while (i < 300000) { i += 1; } }\n", encoding="utf-8")

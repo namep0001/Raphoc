@@ -848,6 +848,12 @@ mod tests {
     }
 
     #[test]
+    fn rejects_non_finite_graph_variable_defaults() {
+        let graph = MOVEMENT.replace("5.0", "1e9999");
+        assert!(lower_to_source(&graph).unwrap_err().message.contains("finite"));
+    }
+
+    #[test]
     fn rejects_dangling_and_type_incompatible_connections() {
         let source = MOVEMENT.replace(r#""toNode":"move","toPin":"distance""#, r#""toNode":"missing","toPin":"distance""#);
         assert!(lower_to_source(&source).unwrap_err().message.contains("missing target node"));

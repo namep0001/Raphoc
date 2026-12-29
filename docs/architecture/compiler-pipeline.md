@@ -79,6 +79,10 @@ The visual graph compiler is an initial implementation. Shared execution tails, 
 
 See the [CLI guide](../usage/cli.md) for examples and current limitations.
 
+## Compiler implementation and self-hosting direction
+
+The current Rust compiler is the initial bootstrap implementation. It must remain an implementation detail rather than defining Raphoc's language semantics. Once the language, runtime, standard library and native compilation path are complete enough, compiler subsystems will be ported to Raphoc incrementally. The self-hosted compiler must ultimately compile Raphoc programs and rebuild itself, with reproducible bootstrap checks. Rust may be used during bootstrap and testing, but it must not remain a mandatory dependency of the final Raphoc compiler toolchain.
+
 ## Architectural constraints
 
 - The parser preserves original source spans and spelling.

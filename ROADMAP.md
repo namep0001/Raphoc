@@ -67,6 +67,8 @@ This roadmap distinguishes implemented work from design goals. A feature is not 
 - [x] Initial event, branch, loop, call, return, variable, literal and arithmetic nodes in the browser prototype.
 - [ ] Full graph validation, graph-to-AST lowering and text-to-graph support.
 - [x] Browser editor prototype with node creation, dragging, connections, inspection and JSON save/load.
+- [x] Validate imported graph structure, node signatures, pin compatibility, and single-connection input constraints.
+- [x] Derive call argument and return pins from declared signatures; normalize primitive numeric types to shared graph pin categories.
 - [ ] Production editor, compiler integration and graph debugging.
 
 ## Milestone 7 — Production readiness

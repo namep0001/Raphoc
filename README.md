@@ -84,7 +84,7 @@ Both source vocabularies are normalized into a shared syntax model. The compiler
 | Type checking | Primitive expressions, local inference, overload resolution, inheritance checks and array typing |
 | Intermediate representation | Basic blocks, control-flow lowering, structural verification and conservative constant optimization |
 | Runtime | Bounded interpreter for supported scalar operations, calls, branches, loops, arrays and selected object features |
-| Visual programming | Versioned JSON graphs, compiler-side validation, initial graph-to-source/AST lowering, and verified graph IR output |
+| Visual programming | Versioned JSON graphs, compiler-side validation, initial source-to-graph export, graph-to-source/AST lowering, and verified/optimized graph IR output |
 | Tests | Rust unit tests and CI checks for examples, editor syntax, JSON assets and release builds |
 
 ## Quick start
@@ -127,6 +127,12 @@ cargo run -p raphoc-compiler -- parse examples/hello-fa.raphoc
 ```sh
 cargo run -p raphoc-compiler -- ir examples/hello-fa.raphoc
 cargo run -p raphoc-compiler -- opt examples/hello-fa.raphoc
+```
+
+### Convert text source to a visual graph
+
+```sh
+cargo run -p raphoc-compiler -- source-to-graph examples/graph-roundtrip.raphoc > program.raphocgraph
 ```
 
 ### Compile a visual graph

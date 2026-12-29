@@ -29,7 +29,28 @@
             },
             "additionalProperties": false
           },
-          "data": { "type": "object" }
+          "data": {
+            "type": "object",
+            "properties": {
+              "label": { "type": "string" },
+              "value": { "type": ["number", "boolean", "string"] },
+              "valueType": { "enum": ["number", "bool", "string"] },
+              "type": { "type": "string", "minLength": 1 },
+              "operator": { "type": "string", "minLength": 1 },
+              "inputType": { "type": "string", "minLength": 1 },
+              "outputType": { "type": "string", "minLength": 1 },
+              "parameterTypes": {
+                "type": "array",
+                "items": { "type": "string", "minLength": 1 }
+              },
+              "parameterNames": {
+                "type": "array",
+                "items": { "type": "string", "minLength": 1 }
+              },
+              "returnType": { "type": "string", "minLength": 1 }
+            },
+            "additionalProperties": false
+          }
         },
         "additionalProperties": false
       }
@@ -40,15 +61,27 @@
         "type": "object",
         "required": ["fromNode", "fromPin", "toNode", "toPin"],
         "properties": {
-          "fromNode": { "type": "string" },
-          "fromPin": { "type": "string" },
-          "toNode": { "type": "string" },
-          "toPin": { "type": "string" }
+          "fromNode": { "type": "string", "minLength": 1 },
+          "fromPin": { "type": "string", "minLength": 1 },
+          "toNode": { "type": "string", "minLength": 1 },
+          "toPin": { "type": "string", "minLength": 1 }
         },
         "additionalProperties": false
       }
     },
-    "variables": { "type": "array", "items": { "type": "object" } },
+    "variables": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "type"],
+        "properties": {
+          "name": { "type": "string", "minLength": 1 },
+          "type": { "type": "string", "minLength": 1 },
+          "default": {}
+        },
+        "additionalProperties": false
+      }
+    },
     "metadata": { "type": "object" }
   },
   "additionalProperties": false

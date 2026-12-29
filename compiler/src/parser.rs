@@ -641,6 +641,11 @@ mod tests {
         assert!(matches!(program.items[0], Item::Struct { .. }));
         assert!(matches!(program.items[1], Item::Interface { .. }));
     }
+    #[test]
+    fn rejects_interface_method_bodies_until_default_interface_methods_exist() {
+        let source = "پیمان حرکت { تهی جابه‌جا() {} }";
+        assert!(Parser::new(lex(source).unwrap()).parse_program().is_err());
+    }
 
     #[test]
     fn parses_array_literals_and_index_access() {

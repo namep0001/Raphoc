@@ -1867,6 +1867,11 @@ mod tests {
         let source = "رده برنامه { عدد جان؛ ایستا تهی صفرکن() { جان = ۱؛ } }";
         assert!(compile_check(source).is_err());
     }
+    #[test]
+    fn rejects_unqualified_class_method_calls_inside_static_methods() {
+        let source = "رده برنامه { تهی اجرا() {} ایستا تهی آغاز() { اجرا()؛ } }";
+        assert!(compile_check(source).is_err());
+    }
 
 
     #[test]

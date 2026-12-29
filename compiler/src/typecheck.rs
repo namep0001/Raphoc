@@ -1809,6 +1809,18 @@ mod tests {
         let error = compile_check(source).unwrap_err();
         assert!(error.message.contains("this"));
     }
+    #[test]
+    fn rejects_this_inside_static_methods() {
+        let source = "رده برنامه { عدد جان؛ ایستا تهی صفرکن() { این.جان = ۱؛ } }";
+        let error = compile_check(source).unwrap_err();
+        assert!(error.message.contains("this"));
+    }
+    #[test]
+    fn rejects_unqualified_instance_fields_inside_static_methods() {
+        let source = "رده برنامه { عدد جان؛ ایستا تهی صفرکن() { جان = ۱؛ } }";
+        assert!(compile_check(source).is_err());
+    }
+
 
     #[test]
     fn accepts_this_inside_class_methods() {

@@ -432,7 +432,7 @@
             if (!Array.isArray(parameterTypes) ||
                 parameterTypes.some(type => typeof type !== "string" || type.trim() === "" || type === "void") ||
                 !Array.isArray(parameterNames) ||
-                parameterNames.some(name => typeof name !== "string" || name.trim() === "" || ["exec", "next"].includes(name)) ||
+                parameterNames.some(name => typeof name !== "string" || name.trim() === "" || ["exec", "next", "value"].includes(name)) ||
                 new Set(parameterNames).size !== parameterNames.length ||
                 (parameterNames.length > 0 && parameterNames.length !== parameterTypes.length) ||
                 (node.data?.returnType !== undefined &&

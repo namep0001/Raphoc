@@ -456,6 +456,263 @@ impl Parser {
         Ok(left)
     }
 
+    fn parse_interpolated_string(token: &Token) -> Result<Expr, ParseError> {
+        let chars: Vec<char> = token.lexeme.chars().collect();
+        if chars.len() < 3 || chars[0] != '
+        if self.take_keyword("this") { return Ok(Expr::This); }
+        if self.take_keyword("new") {
+            let ty = self.parse_type()?;
+            self.expect_symbol("(")?;
+            let mut arguments = Vec::new();
+            if !self.take_symbol(")") {
+                loop {
+                    arguments.push(self.parse_expression(0)?);
+                    if self.take_symbol(")") { break; }
+                    self.expect_symbol(",")?;
+                }
+            }
+            return Ok(Expr::New { ty, arguments });
+        }
+        if self.take_symbol("!") || self.take_symbol("-") || self.take_symbol("+") {
+            let operator = self.previous().lexeme.clone();
+            let operand = self.parse_expression(8)?;
+            return Ok(Expr::Unary { operator, operand: Box::new(operand) });
+        }
+        if self.take_symbol("(") {
+            let expression = self.parse_expression(0)?;
+            self.expect_symbol(")")?;
+            return Ok(Expr::Group(Box::new(expression)));
+        }
+        if self.take_symbol("[") {
+            let mut values = Vec::new();
+            if !self.take_symbol("]") {
+                loop {
+                    values.push(self.parse_expression(0)?);
+                    if self.take_symbol("]") { break; }
+                    self.expect_symbol(",")?;
+                }
+            }
+            return Ok(Expr::Array(values));
+        }
+        let token = self.advance().ok_or_else(|| self.error("عبارت ناتمام است"))?;
+        Ok(match token.kind {
+            TokenKind::Identifier => Expr::Name(token.lexeme),
+            TokenKind::Number => Expr::Number(token.lexeme),
+            TokenKind::StringLiteral if token.lexeme.starts_with("$") =>
+                return Self::parse_interpolated_string(&token),
+            TokenKind::StringLiteral => Expr::String(token.lexeme),
+            TokenKind::CharacterLiteral => Expr::Character(token.lexeme),
+            TokenKind::Keyword("true") => Expr::Boolean(true),
+            TokenKind::Keyword("false") => Expr::Boolean(false),
+            TokenKind::Keyword("null") => Expr::Null,
+            _ => return Err(ParseError { message: "این نشانه نمی‌تواند آغازگر عبارت باشد".into(), line: token.line, column: token.column }),
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Item, Member, Parser, Statement};
+    use crate::lexer::lex;
+
+    #[test]
+    fn parses_persian_class_and_method() {
+        let source = "همگانی رده بازیکن { همگانی عدد جان = ۱۰۰; تهی آغاز() { اگر (جان > ۰) { چاپ(\"آماده\"); } } }";
+        let program = Parser::new(lex(source).unwrap()).parse_program().unwrap();
+        assert_eq!(program.items.len(), 1);
+        match &program.items[0] {
+            Item::Class { name, members, .. } => {
+                assert_eq!(name, "بازیکن");
+                assert_eq!(members.len(), 2);
+                assert!(matches!(members[0], Member::Field { .. }));
+                assert!(matches!(members[1], Member::Method(_)));
+            }
+            _ => panic!("expected class"),
+        }
+    }
+
+    #[test]
+    fn accepts_natural_persian_import_phrase() {
+        let source = "استفاده از رافوک.پایه; همگانی رده برنامه {}";
+        let program = Parser::new(lex(source).unwrap()).parse_program().unwrap();
+        assert_eq!(program.items[0], Item::Import("رافوک.پایه".into()));
+    }
+
+    #[test]
+    fn parses_native_persian_punctuation() {
+        let source = "استفاده از رافوک.پایه؛ همگانی رده برنامه { تهی آغاز() { چاپ(۱، ۲)؛ } }";
+        assert!(Parser::new(lex(source).unwrap()).parse_program().is_ok());
+    }
+
+    #[test]
+    fn parses_top_level_functions_in_both_languages() {
+        let english = "public int Add(int left, int right) { return left + right; }";
+        let persian = "همگانی عدد جمع(عدد راست، عدد چپ) { بازگردان راست + چپ؛ }";
+        assert!(Parser::new(lex(english).unwrap()).parse_program().is_ok());
+        assert!(Parser::new(lex(persian).unwrap()).parse_program().is_ok());
+    }
+
+    #[test]
+    fn parses_structs_and_interface_signatures() {
+        let source = "ساختار جایگاه { عدد ایکس; } پیمان حرکت { تهی جابه‌جا(عدد مقدار); }";
+        let program = Parser::new(lex(source).unwrap()).parse_program().unwrap();
+        assert!(matches!(program.items[0], Item::Struct { .. }));
+        assert!(matches!(program.items[1], Item::Interface { .. }));
+    }
+
+    #[test]
+    fn parses_array_literals_and_index_access() {
+        let source = "رده برنامه { تهی آغاز() { عدد شمار = [۱, ۲, ۳][۰]; } }";
+        let program = Parser::new(lex(source).unwrap()).parse_program().unwrap();
+        assert!(matches!(&program.items[0], Item::Class { members, .. } if matches!(&members[0], Member::Method(function) if matches!(&function.body[0], Statement::Located { statement, .. } if matches!(statement.as_ref(), Statement::Variable { .. })))));
+    }
+
+    #[test]
+    fn parses_array_type_declarations() {
+        let source = "رده بازیکن {} رده برنامه { بازیکن[] هدف؛ تهی آغاز() { بازیکن[] گروه = [نو بازیکن()]؛ } }";
+        let program = Parser::new(lex(source).unwrap()).parse_program().unwrap();
+        assert!(matches!(&program.items[1], Item::Class { members, .. } if matches!(&members[0], Member::Field { ty, .. } if ty == "بازیکن[]")));
+    }
+
+    #[test]
+    fn parses_object_creation_and_current_instance() {
+        let source = "رده بازیکن { بازیکن سازنده() { این.جان = ۱; } تهی آغاز() { بازیکن دیگر = نو بازیکن(); } }";
+        let program = Parser::new(lex(source).unwrap()).parse_program().unwrap();
+        match &program.items[0] {
+            Item::Class { members, .. } => {
+                assert!(matches!(members[0], Member::Method(_)));
+                assert!(matches!(members[1], Member::Method(_)));
+            }
+            _ => panic!("expected class"),
+        }
+    }
+
+    #[test]
+    fn parses_persian_for_loop_and_loop_controls() {
+        let source = "رده برنامه { تهی آغاز() { برای (عدد شمار = ۰; شمار < ۳; شمار += ۱) { اگر (شمار == ۲) { بشکن; } ادامه; } } }";
+        let program = Parser::new(lex(source).unwrap()).parse_program().unwrap();
+        match &program.items[0] {
+            Item::Class { members, .. } => match &members[0] {
+                Member::Method(function) => assert!(matches!(&function.body[0], Statement::Located { statement, .. } if matches!(statement.as_ref(), Statement::For { .. }))),
+                _ => panic!("expected method"),
+            },
+            _ => panic!("expected class"),
+        }
+    }
+
+    #[test]
+    fn parses_auto_property_and_constructor() {
+        let source = "رده بازیکن { عدد جان { get; set; } بازیکن(عدد آغازین) { جان = آغازین; } }";
+        let program = Parser::new(lex(source).unwrap()).parse_program().unwrap();
+        match &program.items[0] {
+            Item::Class { members, .. } => {
+                assert!(matches!(members[0], Member::Property { has_get: true, has_set: true, .. }));
+                assert!(matches!(members[1], Member::Constructor { .. }));
+            }
+            _ => panic!("expected class"),
+        }
+    }
+
+    #[test]
+    fn parses_english_class_with_inheritance() {
+        let source = "public class Player : Entity { void Start() { return; } }";
+        let program = Parser::new(lex(source).unwrap()).parse_program().unwrap();
+        assert!(matches!(&program.items[0], Item::Class { base: Some(base), .. } if base == "Entity"));
+    }
+}
+ || chars[1] != '"' || chars.last() != Some(&'"') {
+            return Err(ParseError {
+                message: "رشتهٔ درون‌یابی‌شده قالب معتبری ندارد".into(),
+                line: token.line,
+                column: token.column,
+            });
+        }
+        let body = &chars[2..chars.len() - 1];
+        let mut parts = Vec::<Expr>::new();
+        let mut literal_start = 0usize;
+        let mut index = 0usize;
+        while index < body.len() {
+            if body[index] == '\\' {
+                index = (index + 2).min(body.len());
+                continue;
+            }
+            if body[index] != '{' {
+                index += 1;
+                continue;
+            }
+            if index > literal_start {
+                let text: String = body[literal_start..index].iter().collect();
+                parts.push(Expr::String(format!("\"{text}\"")));
+            }
+            let expression_start = index + 1;
+            let mut cursor = expression_start;
+            let mut depth = 1usize;
+            let mut quote = None;
+            let mut escaped = false;
+            while cursor < body.len() && depth > 0 {
+                let current = body[cursor];
+                if let Some(active_quote) = quote {
+                    if escaped { escaped = false; }
+                    else if current == '\\' { escaped = true; }
+                    else if current == active_quote { quote = None; }
+                } else {
+                    match current {
+                        '"' | '\'' => quote = Some(current),
+                        '{' => depth += 1,
+                        '}' => depth -= 1,
+                        _ => {}
+                    }
+                }
+                cursor += 1;
+            }
+            if depth != 0 {
+                return Err(ParseError {
+                    message: "عبارت درون‌یابی‌شده با «}» بسته نشده است".into(),
+                    line: token.line,
+                    column: token.column,
+                });
+            }
+            let expression_text: String = body[expression_start..cursor - 1].iter().collect();
+            if expression_text.trim().is_empty() {
+                return Err(ParseError {
+                    message: "عبارت درون‌یابی‌شده نمی‌تواند تهی باشد".into(),
+                    line: token.line,
+                    column: token.column,
+                });
+            }
+            let tokens = crate::lexer::lex(&expression_text).map_err(|error| ParseError {
+                message: error.message,
+                line: token.line,
+                column: token.column,
+            })?;
+            let mut parser = Parser::new(tokens);
+            let expression = parser.parse_expression(0)?;
+            if !parser.at_end() {
+                return Err(ParseError {
+                    message: "عبارت درون‌یابی‌شده دارای نشانه‌های اضافی است".into(),
+                    line: token.line,
+                    column: token.column,
+                });
+            }
+            parts.push(expression);
+            index = cursor;
+            literal_start = cursor;
+        }
+        if literal_start < body.len() || parts.is_empty() {
+            let text: String = body[literal_start..].iter().collect();
+            parts.push(Expr::String(format!("\"{text}\"")));
+        }
+        let mut expression = parts.remove(0);
+        for part in parts {
+            expression = Expr::Binary {
+                left: Box::new(expression),
+                operator: "+".into(),
+                right: Box::new(part),
+            };
+        }
+        Ok(expression)
+    }
+
     fn parse_prefix(&mut self) -> Result<Expr, ParseError> {
         if self.take_keyword("this") { return Ok(Expr::This); }
         if self.take_keyword("new") {

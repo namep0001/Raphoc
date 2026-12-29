@@ -15,8 +15,11 @@ The current checker recognizes:
 - `char` / `نویسه`
 - `bool` / `درست‌نما`
 - `void` / `تهی`
-- named class, struct and interface types
+- named class types
+- interface names for declaration/signature checking only; interface values cannot be instantiated or dispatched
 - arrays of a single element type
+
+Struct syntax is parsed, but struct declarations are rejected by the compiler until value-copy semantics are implemented. Interface declarations currently accept method signatures only; interface fields, properties, method bodies, inheritance, instantiation and runtime dispatch are rejected.
 - `null` / `تهی‌ارجاع`
 - the internal unknown type used while resolving incomplete information
 
@@ -26,7 +29,7 @@ The Persian and English spellings resolve to the same internal type representati
 
 Local variables declared with `var` / `خودکار` infer their type from an initializer. An inferred local without an initializer is rejected.
 
-The initial conversion rules permit widening from integer to floating-point types, and from float to double. Assignment and argument checking use these compatibility rules. Implicit narrowing is rejected.
+The checker permits widening from integer to floating-point types, and from float to double. Runtime numeric literals preserve their declared precision: float values use IEEE-754 binary32 and double values use IEEE-754 binary64. The f and d suffixes force the corresponding literal precision; unsuffixed decimal literals use float precision. Signed L integer suffixes are accepted. Unsigned u/ul suffixes are rejected until an unsigned runtime representation exists. Implicit narrowing is rejected.
 
 Array literals infer an element type from their values, recursively for nested arrays. In a context with an explicit array type, empty literals (including nested empty literals) adopt the expected element type, and non-empty literals are checked element by element against that context. An empty array literal cannot initialize an inferred `var` / `خودکار` local because no element type can be inferred; declare the array type explicitly. An empty literal passed to overloaded array parameters remains ambiguous when multiple element types match. Incompatible element types are rejected. Array types can be declared with repeated suffixes such as `int[]` and `بازیکن[][]`; parameters, fields, locals and return types use the same syntax. Indexes must be integers. Array indexing returns the element type; string indexing returns a Unicode scalar character. Indexed assignment must match the array's element type, while strings are immutable and reject indexed writes. `void[]` is invalid. Mutable arrays are invariant in their element type: an array of a derived class cannot be used as an array of its base class, because writes through the base-typed reference could violate the original array's element type. Assignments between arrays therefore require identical element types; element-wise widening would require an explicit copying conversion.
 
@@ -41,6 +44,10 @@ Class inheritance resolves inherited fields and methods, including members acces
 A compilation unit may declare a type name only once, regardless of whether the declaration is a class, struct or interface. A top-level function name may have multiple overloads, but each overload must have a distinct ordered parameter-type list. Return type alone does not distinguish overloads. English and Persian aliases identify the same built-in type for this comparison; for example, `int` and `عدد` are identical parameter types.
 
 Within a class, struct or interface, a field or property name may be declared only once. A field or property cannot share its name with a method. Methods may be overloaded by distinct parameter-type lists, while duplicate signatures are rejected even when parameter names or return types differ. Constructors follow the same signature rule independently of methods. Parameter names must be unique within each function, method or constructor. These checks run before symbol tables are assembled so duplicate declarations cannot silently overwrite earlier type or member metadata.
+
+## Unsupported declaration modifiers
+
+public is accepted. private and protected are rejected because access-control enforcement is not implemented. Static methods are retained as static in the syntax tree; this, instance-field access and unqualified class-method calls are rejected inside them. Static field/property storage and invocation of local static methods are not yet implemented and are rejected rather than being lowered as instance members.
 
 ## Declared type validation
 

@@ -1150,13 +1150,14 @@ fn json_quote(value: &str) -> String {
 }
 
 fn normalize_graph_number(value: &str) -> Result<String, GraphError> {
-    let normalized: String = value.chars().filter(|character| *character != '_').map(|character| match character {
-        '۰'..='۹' => char::from_u32('0' as u32 + character as u32 - '۰' as u32).unwrap(),
-        '٠'..='٩' => char::from_u32('0' as u32 + character as u32 - '٠' as u32).unwrap(),
-        '٫' => '.',
-        '٬' => ',',
-        other => other,
-    }).collect();
+    let normalized: String = value.chars()
+        .filter(|character| *character != '_' && *character != '٬')
+        .map(|character| match character {
+            '۰'..='۹' => char::from_u32('0' as u32 + character as u32 - '۰' as u32).unwrap(),
+            '٠'..='٩' => char::from_u32('0' as u32 + character as u32 - '٠' as u32).unwrap(),
+            '٫' => '.',
+            other => other,
+        }).collect();
     let normalized = normalized.trim_end_matches(['f', 'F', 'd', 'D', 'u', 'U', 'l', 'L']).to_string();
     if normalized.parse::<f64>().is_ok_and(f64::is_finite) { Ok(normalized) }
     else { Err(GraphError::new(format!("Number literal '{value}' cannot be represented as a finite JSON number"))) }

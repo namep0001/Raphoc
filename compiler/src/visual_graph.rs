@@ -802,12 +802,12 @@ mod tests {
           "nodes":[
             {"id":"event","kind":"event","symbol":"event.start","position":{"x":0,"y":0}},
             {"id":"read","kind":"call","symbol":"fetch","position":{"x":1,"y":0},"data":{"returnType":"float"}},
-            {"id":"consume","kind":"call","symbol":"consume","position":{"x":2,"y":0},"data":{"parameterTypes":["float"],"parameterNames":["value"]}}
+            {"id":"consume","kind":"call","symbol":"consume","position":{"x":2,"y":0},"data":{"parameterTypes":["float"],"parameterNames":["item"]}}
           ],
           "connections":[
             {"fromNode":"event","fromPin":"exec","toNode":"read","toPin":"exec"},
             {"fromNode":"read","fromPin":"next","toNode":"consume","toPin":"exec"},
-            {"fromNode":"read","fromPin":"value","toNode":"consume","toPin":"value"}
+            {"fromNode":"read","fromPin":"value","toNode":"consume","toPin":"item"}
           ]
         }"#;
         let source = lower_to_source(graph).unwrap();

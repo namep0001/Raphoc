@@ -377,13 +377,18 @@ mod tests {
 
     #[test]
     fn reports_loop_control_at_its_source_location() {
-        let source = "رده برنامه {\n  تهی آغاز() {\n    بشکن؛\n  }
+        let source = "رده برنامه {\n  تهی آغاز() {\n    بشکن؛\n  }\n}";
+        let program = Parser::new(lex(source).unwrap()).parse_program().unwrap();
+        let error = validate(&program).unwrap_err();
+        assert_eq!((error.line, error.column), (3, 5));
+    }
+
     #[test]
     fn rejects_local_declaration_that_reuses_a_parameter_name() {
         let source = "عدد جمع(عدد مقدار) { عدد مقدار = ۲؛ بازگردان مقدار؛ }";
         let program = Parser::new(lex(source).unwrap()).parse_program().unwrap();
         let error = validate(&program).unwrap_err();
-        assert!(error.message.contains("ورودی‌های تابع"));
+        assert!(error.message.contains("محدودهٔ تابع"));
     }
 
     #[test]
@@ -391,11 +396,6 @@ mod tests {
         let source = "عدد جمع(عدد مقدار) { { عدد مقدار = ۲؛ } بازگردان مقدار؛ }";
         let program = Parser::new(lex(source).unwrap()).parse_program().unwrap();
         assert!(validate(&program).is_ok());
-    }
-\n}";
-        let program = Parser::new(lex(source).unwrap()).parse_program().unwrap();
-        let error = validate(&program).unwrap_err();
-        assert_eq!((error.line, error.column), (3, 5));
     }
 
     #[test]

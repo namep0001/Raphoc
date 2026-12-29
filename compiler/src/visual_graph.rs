@@ -859,6 +859,69 @@ mod tests {
     }
 
     #[test]
+    fn preserves_statement_order_after_branch_nodes() {
+        let graph = r#"{
+          "formatVersion":1,"sourceLanguage":"en",
+          "nodes":[
+            {"id":"event","kind":"event","symbol":"event.start","position":{"x":0,"y":0}},
+            {"id":"condition","kind":"literal","symbol":"true","position":{"x":1,"y":0},"data":{"valueType":"bool","value":true}},
+            {"id":"branch","kind":"branch","symbol":"if","position":{"x":2,"y":0}},
+            {"id":"yes","kind":"call","symbol":"when_true","position":{"x":3,"y":0}},
+            {"id":"no","kind":"call","symbol":"when_false","position":{"x":3,"y":1}},
+            {"id":"after","kind":"call","symbol":"after_branch","position":{"x":4,"y":0}}
+          ],
+          "connections":[
+            {"fromNode":"event","fromPin":"exec","toNode":"branch","toPin":"exec"},
+            {"fromNode":"condition","fromPin":"value","toNode":"branch","toPin":"condition"},
+            {"fromNode":"branch","fromPin":"true","toNode":"yes","toPin":"exec"},
+            {"fromNode":"branch","fromPin":"false","toNode":"no","toPin":"exec"},
+            {"fromNode":"branch","fromPin":"next","toNode":"after","toPin":"exec"}
+          ]
+        }"#;
+        let source = lower_to_source(graph).unwrap();
+        let branch_end = source.find("} else {").unwrap();
+        let continuation = source.find("after_branch();").unwrap();
+        assert!(continuation > branch_end);
+    }
+
+    #[test]
+    fn lowers_condition_driven_loops_and_done_continuations() {
+        let graph = r#"{
+          "formatVersion":1,"sourceLanguage":"en",
+          "nodes":[
+            {"id":"event","kind":"event","symbol":"event.start","position":{"x":0,"y":0}},
+            {"id":"condition","kind":"literal","symbol":"true","position":{"x":1,"y":0},"data":{"valueType":"bool","value":false}},
+            {"id":"loop","kind":"loop","symbol":"while","position":{"x":2,"y":0}},
+            {"id":"body","kind":"call","symbol":"tick","position":{"x":3,"y":0}},
+            {"id":"done","kind":"call","symbol":"finished","position":{"x":4,"y":0}}
+          ],
+          "connections":[
+            {"fromNode":"event","fromPin":"exec","toNode":"loop","toPin":"exec"},
+            {"fromNode":"condition","fromPin":"value","toNode":"loop","toPin":"condition"},
+            {"fromNode":"loop","fromPin":"body","toNode":"body","toPin":"exec"},
+            {"fromNode":"loop","fromPin":"done","toNode":"done","toPin":"exec"}
+          ]
+        }"#;
+        let source = lower_to_source(graph).unwrap();
+        assert!(source.contains("while (false)"));
+        assert!(source.contains("tick();"));
+        assert!(source.contains("finished();"));
+        assert!(source.find("finished();").unwrap() > source.find("while (false)").unwrap());
+    }
+
+    #[test]
+    fn supports_custom_event_function_names() {
+        let graph = r#"{
+          "formatVersion":1,"sourceLanguage":"en",
+          "nodes":[
+            {"id":"event","kind":"event","symbol":"event.custom","position":{"x":0,"y":0},"data":{"functionName":"Tick"}}
+          ],
+          "connections":[]
+        }"#;
+        assert!(lower_to_source(graph).unwrap().contains("void Tick()"));
+    }
+
+    #[test]
     fn rejects_dangling_and_type_incompatible_connections() {
         let source = MOVEMENT.replace(r#""toNode":"move","toPin":"distance""#, r#""toNode":"missing","toPin":"distance""#);
         assert!(lower_to_source(&source).unwrap_err().message.contains("missing target node"));

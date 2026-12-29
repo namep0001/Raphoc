@@ -517,6 +517,15 @@ fn infer(expression: &Expr, context: &mut Context<'_>) -> Result<Type, TypeError
             Ok(Type::Unknown)
         }
         Expr::Call { callee, arguments } => {
+            if context.is_static {
+                if let Expr::Name(name) = unlocated(callee) {
+                    if lookup_method(context.classes, context.class_name, name, &mut HashSet::new()).is_some() {
+                        return Err(type_error(format!(
+                            "روش ایستا نمی‌تواند روش ردهٔ «{name}» را بدون گیرنده فراخوانی کند؛ فراخوانی ایستای درون‌رده‌ای هنوز پشتیبانی نمی‌شود"
+                        )));
+                    }
+                }
+            }
             let known_receiver = match unlocated(callee) {
                 Expr::Member { object, .. } => match infer_member_receiver(object, context)? {
                     Type::Named(class_name) => context.classes.contains_key(&class_name),

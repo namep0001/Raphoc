@@ -12,13 +12,23 @@ fn canonical_number(text: &str) -> String {
             other => other,
         })
         .collect::<String>()
-        .trim_end_matches(['f', 'F', 'd', 'D', 'u', 'U', 'l', 'L'])
-        .to_string()
+}
+
+fn number_parts(text: &str) -> (String, bool) {
+    let normalized = canonical_number(text);
+    let suffix = normalized.chars().last();
+    let is_float = matches!(suffix, Some('f' | 'F' | 'd' | 'D'));
+    let number = if matches!(suffix, Some('f' | 'F' | 'd' | 'D' | 'u' | 'U' | 'l' | 'L')) {
+        normalized[..normalized.len() - 1].to_string()
+    } else {
+        normalized
+    };
+    (number, is_float)
 }
 
 fn numeric(value: &Constant) -> Option<f64> {
     match value {
-        Constant::Number(text) => canonical_number(text).parse::<f64>().ok(),
+        Constant::Number(text) => number_parts(text).0.parse::<f64>().ok(),
         _ => None,
     }
 }
@@ -31,13 +41,15 @@ fn fold_unary(operator: &str, operand: &Constant) -> Option<Constant> {
         },
         "+" | "-" => {
             if let Constant::Number(text) = operand {
-                let normalized = canonical_number(text);
-                if let Ok(integer) = normalized.parse::<i64>() {
+                let (normalized, is_float_suffix) = number_parts(text);
+                if !is_float_suffix {
+                    if let Ok(integer) = normalized.parse::<i64>() {
                     return match operator {
                         "+" => Some(Constant::Number(integer.to_string())),
                         "-" => integer.checked_neg().map(|value| Constant::Number(value.to_string())),
                         _ => None,
                     };
+                    }
                 }
             }
             numeric(operand).map(|value| Constant::Number(
@@ -63,8 +75,8 @@ fn compare_integer_float(integer: i64, float: f64) -> Option<std::cmp::Ordering>
 
 fn compare_numeric_constants(left: &str, right: &str) -> Option<std::cmp::Ordering> {
     use std::cmp::Ordering;
-    let left = canonical_number(left);
-    let right = canonical_number(right);
+    let left = number_parts(left).0;
+    let right = number_parts(right).0;
     if let (Ok(a), Ok(b)) = (left.parse::<i64>(), right.parse::<i64>()) {
         return Some(a.cmp(&b));
     }
@@ -78,9 +90,10 @@ fn compare_numeric_constants(left: &str, right: &str) -> Option<std::cmp::Orderi
 
 fn fold_binary(operator: &str, left: &Constant, right: &Constant) -> Option<Constant> {
     if let (Constant::Number(a), Constant::Number(b)) = (left, right) {
-        let a_text = canonical_number(a);
-        let b_text = canonical_number(b);
+        let (a_text, a_float_suffix) = number_parts(a);
+        let (b_text, b_float_suffix) = number_parts(b);
         let integer_operator = matches!(operator, "+" | "-" | "*" | "/" | "%");
+        if !a_float_suffix && !b_float_suffix {
         if let (Ok(a_int), Ok(b_int)) = (a_text.parse::<i64>(), b_text.parse::<i64>()) {
             if integer_operator {
                 let value = match operator {
@@ -93,6 +106,7 @@ fn fold_binary(operator: &str, left: &Constant, right: &Constant) -> Option<Cons
                 }?;
                 return Some(Constant::Number(value.to_string()));
             }
+        }
         }
 
         if matches!(operator, "<" | ">" | "<=" | ">=" | "==" | "!=") {

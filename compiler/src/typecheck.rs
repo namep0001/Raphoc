@@ -517,6 +517,15 @@ fn infer(expression: &Expr, context: &mut Context<'_>) -> Result<Type, TypeError
             Ok(Type::Unknown)
         }
         Expr::Call { callee, arguments } => {
+            if let Expr::Member { object, name } = unlocated(callee) {
+                if let Expr::Name(receiver_name) = unlocated(object) {
+                    if context.classes.contains_key(receiver_name) && !context.is_local(receiver_name) {
+                        return Err(type_error(format!(
+                            "فراخوانی ایستای «{receiver_name}.{name}» هنوز در زمان اجرا پشتیبانی نمی‌شود"
+                        )));
+                    }
+                }
+            }
             if context.is_static {
                 if let Expr::Name(name) = unlocated(callee) {
                     if lookup_method(context.classes, context.class_name, name, &mut HashSet::new()).is_some() {

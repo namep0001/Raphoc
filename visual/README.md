@@ -11,7 +11,7 @@ Open `editor/index.html` in a modern browser. It has no build step or external J
 - Persian and English editor interface, with Persian selected by default.
 - Add event, branch, loop, variable-read, variable-write, math, literal, call and return nodes.
 - Drag nodes around the canvas.
-- Select nodes and edit their symbols, labels and literal values.
+- Select nodes and edit their symbols, labels, literal values and variable types.
 - Change literal output types between number, Boolean and text.
 - Connect compatible input and output pins, including loop conditions, branch continuation, variable values, and call arguments/return values derived from declared signatures.
 - Normalize Raphoc numeric types (`int`, `float`, `double`) to the editor's shared numeric pin category.
@@ -21,10 +21,9 @@ Open `editor/index.html` in a modern browser. It has no build step or external J
 ## Current limitations
 
 - The editor does not execute graphs directly; use the Rust compiler commands below to validate and inspect supported graphs.
-- Graph-to-source and graph-to-AST lowering support an initial subset of graph nodes. Variables can be declared in the document or inferred from variable nodes using their declared type (number by default). Text-to-graph conversion is not implemented.
+- Graph-to-source and graph-to-AST lowering support an initial subset of graph nodes. Variables can be declared in the document or inferred from variable nodes using their declared type (number by default). The text-to-graph exporter supports a restricted, documented source subset.
 - Editor-side node type checking is limited to matching pin labels and basic pin types. Compiler-side graph validation additionally checks node signatures and connection direction/type compatibility. Branch arms can rejoin through the `next` output; loop bodies repeat until the Boolean condition becomes false, then continue through `done`.
 - There is no undo/redo, zoom-to-fit, search, debugger, custom node editor or graph diff.
-- Text-to-graph conversion is not implemented.
 - The graph format and editor are prototypes and may change before stabilization.
 
 ## Convert text to a graph
@@ -45,9 +44,10 @@ From the repository root:
 cargo run -p raphoc-compiler -- graph-source examples/move-forward.raphocgraph
 cargo run -p raphoc-compiler -- graph examples/move-forward.raphocgraph
 cargo run -p raphoc-compiler -- graph-ir examples/move-forward.raphocgraph
+cargo run -p raphoc-compiler -- graph-opt examples/move-forward.raphocgraph
 ```
 
-`graph-source` prints generated Raphoc source, `graph` prints the parsed shared AST, and `graph-ir` lowers that AST into verified IR. The graph compiler currently supports event entry points, typed literals and variables, arithmetic expressions, calls, branches, loops, assignments and returns. Unsupported or malformed graph connections are rejected with a node-specific error.
+`graph-source` prints generated Raphoc source, `graph` prints the parsed shared AST, `graph-ir` lowers that AST into verified IR, and `graph-opt` optimizes the graph-generated IR and verifies it again. The graph compiler currently supports event entry points, typed literals and variables, arithmetic expressions, calls, branches, loops, assignments and returns. Unsupported or malformed graph connections are rejected with a node-specific error.
 
 ## Data format
 

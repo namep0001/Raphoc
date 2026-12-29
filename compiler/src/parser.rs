@@ -252,6 +252,7 @@ impl Parser {
                 let body = if has_body { self.parse_block()? } else { Vec::new() };
                 members.push(Member::Method(Function { name: member_name, return_type: ty, parameters, body, line, column, is_static }));
             } else if self.take_symbol("{") {
+                if kind == "interface" { return Err(self.error("پیمان تنها امضای روش را می‌پذیرد و ویژگی‌داده در رابط پشتیبانی نمی‌شود")); }
                 if is_static { return Err(self.error("ویژگی ایستا هنوز در مدل اجرایی پشتیبانی نمی‌شود")); }
                 let mut has_get = false;
                 let mut has_set = false;
@@ -281,6 +282,7 @@ impl Parser {
                 if !has_get && !has_set { return Err(self.error("ویژگی باید دست‌کم یک دریافت یا گماردن داشته باشد")); }
                 members.push(Member::Property { name: member_name, ty, has_get, has_set });
             } else {
+                if kind == "interface" { return Err(self.error("پیمان تنها امضای روش را می‌پذیرد و فیلد در رابط پشتیبانی نمی‌شود")); }
                 if is_static { return Err(self.error("فیلد ایستا هنوز در مدل اجرایی پشتیبانی نمی‌شود")); }
                 let initializer = if self.take_symbol("=") { Some(self.parse_expression(0)?) } else { None };
                 self.expect_symbol(";")?;

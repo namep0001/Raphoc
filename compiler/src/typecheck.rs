@@ -491,7 +491,7 @@ fn infer(expression: &Expr, context: &mut Context<'_>) -> Result<Type, TypeError
                     }
                     Ok(left_type)
                 }
-                "+" if left_type == Type::String && right_type == Type::String => Ok(Type::String),
+                "+" if left_type == Type::String || right_type == Type::String => Ok(Type::String),
                 "+" | "-" | "*" | "/" | "%" if numeric(&left_type) && numeric(&right_type) => Ok(promoted(&left_type, &right_type)),
                 "<" | ">" | "<=" | ">=" if numeric(&left_type) && numeric(&right_type) => Ok(Type::Boolean),
                 "==" | "!=" if compatible_with_classes(&left_type, &right_type, context.classes) || compatible_with_classes(&right_type, &left_type, context.classes) => Ok(Type::Boolean),
@@ -1103,12 +1103,12 @@ fn validate_unique_declarations(program: &Program) -> Result<(), TypeError> {
 }
 
 pub fn check(program: &Program) -> Result<(), TypeError> {
+    validate_unique_declarations(program)?;
     if let Some(Item::Struct { name, .. }) = program.items.iter().find(|item| matches!(item, Item::Struct { .. })) {
         return Err(type_error(format!(
             "ساختار «{name}» تا زمان پیاده‌سازی معنای مقداری در زمان اجرا قابل کامپایل نیست"
         )));
     }
-    validate_unique_declarations(program)?;
     let mut functions: HashMap<String, Vec<MethodInfo>> = HashMap::new();
     for item in &program.items {
         if let Item::Function(function) = item {

@@ -107,6 +107,22 @@ fn validate_inheritance(classes: &HashMap<String, ClassInfo>, allow_external: bo
     for name in classes.keys() {
         visit(name, classes, &mut visiting, &mut visited)?;
     }
+    // Base constructors are invoked automatically. A type with declared
+    // constructors must therefore expose a parameterless constructor to
+    // derived classes until explicit base-constructor arguments are supported.
+    for (derived_name, info) in classes {
+        if let Some(base_name) = info.base.as_deref() {
+            if let Some(base) = classes.get(base_name) {
+                if let Some(constructors) = base.methods.get(base_name) {
+                    if !constructors.iter().any(|constructor| constructor.parameters.is_empty()) {
+                        return Err(type_error(format!(
+                            "ردهٔ «{derived_name}» نمی‌تواند از «{base_name}» ارث ببرد: سازندهٔ پایه ورودی می‌خواهد و فراخوانی سازندهٔ پایه با ورودی هنوز پشتیبانی نمی‌شود"
+                        )));
+                    }
+                }
+            }
+        }
+    }
     Ok(())
 }
 

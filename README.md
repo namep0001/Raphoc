@@ -135,6 +135,7 @@ cargo run -p raphoc-compiler -- opt examples/hello-fa.raphoc
 cargo run -p raphoc-compiler -- graph-source examples/move-forward.raphocgraph
 cargo run -p raphoc-compiler -- graph examples/move-forward.raphocgraph
 cargo run -p raphoc-compiler -- graph-ir examples/move-forward.raphocgraph
+cargo run -p raphoc-compiler -- graph-opt examples/move-forward.raphocgraph
 ```
 
 ### Run the interpreter benchmark

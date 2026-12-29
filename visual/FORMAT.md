@@ -7,6 +7,7 @@ The visual editor is planned around a versioned, language-neutral graph document
 - Connections identify source and destination node/pin pairs. Branch nodes expose true/false execution paths plus a continuation output; loop nodes expose a Boolean condition, repeated body path and post-loop continuation.
 - The graph records the authoring language so the editor can restore the intended labels and source mode.
 - Optional graph-level variables declare a name, type and initial value. If omitted, the compiler infers declarations from variable-read/write nodes and initializes them with a type-appropriate default. Explicit graph-level declarations must agree with node-level types.
+- The `metadata.imports` array preserves source import paths during text-to-graph export and graph-to-source lowering. `Raphoc.Core` is included as the default runtime import.
 - Persian labels are stored in the Persian locale catalog; node symbols in Persian graphs use Persian library and user identifiers.
 - The graph is intended to lower into the same typed syntax tree and intermediate representation as text programs.
 

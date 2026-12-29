@@ -1033,14 +1033,15 @@ impl SourceGraphBuilder {
                 }
                 self.add_variable(name, ty, initializer, previous)
             }
-            Statement::Expression(Expr::Call { callee, arguments }) => {
-                self.add_call_statement(callee, arguments, previous).map(Some)
-            }
-            Statement::Expression(Expr::Binary { left, operator, right }) if operator == "=" => {
-                let Expr::Name(name) = unlocated_expr(left) else {
-                    return Err(GraphError::new("Only direct variable assignments can be exported to visual graphs"));
-                };
-                self.add_assignment(name, right, previous).map(Some)
+            Statement::Expression(expression) => match unlocated_expr(expression) {
+                Expr::Call { callee, arguments } => self.add_call_statement(callee, arguments, previous).map(Some),
+                Expr::Binary { left, operator, right } if operator == "=" => {
+                    let Expr::Name(name) = unlocated_expr(left) else {
+                        return Err(GraphError::new("Only direct variable assignments can be exported to visual graphs"));
+                    };
+                    self.add_assignment(name, right, previous).map(Some)
+                }
+                _ => Err(GraphError::new("Only function calls and direct variable assignments can be exported as statements")),
             }
             Statement::If { condition, then_branch, else_branch } => {
                 let condition_value = self.add_expression(condition)?;

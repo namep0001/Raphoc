@@ -494,6 +494,10 @@ impl Parser {
                 index = (index + 2).min(body.len());
                 continue;
             }
+            if body[index] as u32 == 123 && body.get(index + 1).is_some_and(|next| *next as u32 == 123) {
+                index += 2;
+                continue;
+            }
             if body[index] as u32 != 123 {
                 index += 1;
                 continue;

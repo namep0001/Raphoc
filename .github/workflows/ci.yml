@@ -70,3 +70,12 @@ jobs:
           grep -m1 'model name' /proc/cpuinfo || true
           cargo run --release -p raphoc-compiler -- bench examples/run-en.raphoc 1000
           cargo run --release -p raphoc-compiler -- bench examples/benchmark-arrays.raphoc 1000
+      - name: Stress test compiler and interpreter
+        run: python3 scripts/stress-test.py
+      - name: Publish stress-test report
+        uses: actions/upload-artifact@v4
+        with:
+          name: raphoc-stress-test-report
+          path: stress-results.md
+          if-no-files-found: error
+          retention-days: 90

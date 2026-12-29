@@ -315,6 +315,41 @@ impl Graph {
             if matches!(kind.as_str(), "call" | "variable.get" | "variable.set" | "event") && !valid_identifier_path(&symbol) {
                 return Err(GraphError::new(format!("Node '{id}' has an invalid or missing symbol '{symbol}'")));
             }
+            if kind == "call" {
+                let types = data.get("parameterTypes").and_then(Json::array).unwrap_or(&[]);
+                let names = data.get("parameterNames").and_then(Json::array).unwrap_or(&[]);
+                if types.len() != names.len() ||
+                    types.iter().any(|value| value.string().is_none_or(|ty| !valid_type(ty) || ty == "void")) ||
+                    names.iter().any(|value| value.string().is_none_or(|name| !valid_identifier_path(name) || name.contains('.'))) {
+                    return Err(GraphError::new(format!("Call node '{id}' has invalid parameter names or types")));
+                }
+                let mut unique_names = HashSet::new();
+                if names.iter().filter_map(Json::string).any(|name| !unique_names.insert(name)) {
+                    return Err(GraphError::new(format!("Call node '{id}' has duplicate parameter names")));
+                }
+                if data.get("returnType").and_then(Json::string).is_some_and(|ty| !valid_type(ty)) {
+                    return Err(GraphError::new(format!("Call node '{id}' has an invalid return type")));
+                }
+            }
+            if kind == "operator" {
+                for key in ["inputType", "outputType"] {
+                    if data.get(key).and_then(Json::string).is_some_and(|ty| !valid_type(ty)) {
+                        return Err(GraphError::new(format!("Operator node '{id}' has an invalid {key}")));
+                    }
+                }
+            }
+            if kind == "literal" {
+                let ty = data.get("valueType").and_then(Json::string).unwrap_or("number");
+                if !matches!(ty, "number" | "bool" | "string") {
+                    return Err(GraphError::new(format!("Literal node '{id}' has unsupported value type '{ty}'")));
+                }
+                let value = data.get("value").cloned().unwrap_or_else(|| default_value(ty));
+                literal_source(&value, ty)?;
+            }
+            if matches!(kind.as_str(), "variable.get" | "variable.set") &&
+                data.get("type").and_then(Json::string).is_some_and(|ty| !valid_type(ty)) {
+                return Err(GraphError::new(format!("Variable node '{id}' has an invalid type")));
+            }
             by_id.insert(id.clone(), nodes.len());
             nodes.push(Node { id, kind, symbol, data });
         }
@@ -599,11 +634,8 @@ fn node_pin(node: &Node, name: &str) -> Option<Pin> {
 }
 
 fn valid_type(value: &str) -> bool {
-    !value.is_empty() && value.split('.').all(|part| {
-        let mut chars = part.chars();
-        chars.next().is_some_and(|first| (first == '_' || first.is_alphabetic()) &&
-            chars.all(|c| c == '_' || c == '\u{200c}' || c.is_alphanumeric()))
-    }) && (value.ends_with("[]") || !value.contains('['))
+    let base = value.strip_suffix("[]").unwrap_or(value);
+    valid_identifier_path(base) && !base.contains('[') && !base.contains(']')
 }
 
 fn default_value(ty: &str) -> Json {
@@ -676,9 +708,8 @@ mod tests {
     fn rejects_dangling_and_type_incompatible_connections() {
         let source = MOVEMENT.replace(r#""toNode":"move","toPin":"distance""#, r#""toNode":"missing","toPin":"distance""#);
         assert!(lower_to_source(&source).unwrap_err().message.contains("missing target node"));
-        let source = MOVEMENT.replace(r#""fromNode":"speed","fromPin":"value""#, r#""fromNode":"delta","fromPin":"value""#)
-            .replace(r#""toPin":"left""#, r#""toPin":"left""#);
-        assert!(lower_to_source(&source).is_ok());
+        let source = MOVEMENT.replace(r#""fromNode":"speed","fromPin":"value""#, r#""fromNode":"event","fromPin":"exec""#);
+        assert!(lower_to_source(&source).unwrap_err().message.contains("incompatible types"));
     }
 
     #[test]

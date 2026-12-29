@@ -30,6 +30,7 @@ pub struct Function {
     pub body: Vec<Statement>,
     pub line: usize,
     pub column: usize,
+    pub is_static: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -162,11 +163,14 @@ impl Parser {
         Ok(ty)
     }
 
-    fn skip_modifiers(&mut self) {
+    fn skip_modifiers(&mut self) -> bool {
+        let mut is_static = false;
         while self.check_keyword("public") || self.check_keyword("private") ||
               self.check_keyword("protected") || self.check_keyword("static") {
+            if self.check_keyword("static") { is_static = true; }
             self.advance();
         }
+        is_static
     }
 
     pub fn parse_program(mut self) -> Result<Program, ParseError> {
@@ -196,7 +200,7 @@ impl Parser {
                 self.expect_symbol("(")?;
                 let parameters = self.parse_parameters_after_open()?;
                 let body = self.parse_block()?;
-                items.push(Item::Function(Function { name, return_type, parameters, body, line, column }));
+                items.push(Item::Function(Function { name, return_type, parameters, body, line, column, is_static: false }));
             }
         }
         Ok(Program { items })
@@ -210,9 +214,10 @@ impl Parser {
         self.expect_symbol("{")?;
         let mut members = Vec::new();
         while !self.check_symbol("}") && !self.at_end() {
-            self.skip_modifiers();
+            let is_static = self.skip_modifiers();
             if self.peek().is_some_and(|t| t.kind == TokenKind::Identifier && t.lexeme == name)
                 && self.peek_n(1).is_some_and(|t| t.kind == TokenKind::Symbol && t.lexeme == "(") {
+                if is_static { return Err(self.error("سازنده نمی‌تواند ایستا باشد")); }
                 self.advance();
                 self.advance();
                 let parameters = self.parse_parameters_after_open()?;
@@ -228,8 +233,9 @@ impl Parser {
             if self.take_symbol("(") {
                 let parameters = self.parse_parameters_after_open()?;
                 let body = if self.take_symbol(";") { Vec::new() } else { self.parse_block()? };
-                members.push(Member::Method(Function { name: member_name, return_type: ty, parameters, body, line, column }));
+                members.push(Member::Method(Function { name: member_name, return_type: ty, parameters, body, line, column, is_static }));
             } else if self.take_symbol("{") {
+                if is_static { return Err(self.error("ویژگی ایستا هنوز در مدل اجرایی پشتیبانی نمی‌شود")); }
                 let mut has_get = false;
                 let mut has_set = false;
                 while !self.check_symbol("}") && !self.at_end() {
@@ -255,6 +261,7 @@ impl Parser {
                 if !has_get && !has_set { return Err(self.error("ویژگی باید دست‌کم یک دریافت یا گماردن داشته باشد")); }
                 members.push(Member::Property { name: member_name, ty, has_get, has_set });
             } else {
+                if is_static { return Err(self.error("فیلد ایستا هنوز در مدل اجرایی پشتیبانی نمی‌شود")); }
                 let initializer = if self.take_symbol("=") { Some(self.parse_expression(0)?) } else { None };
                 self.expect_symbol(";")?;
                 members.push(Member::Field { name: member_name, ty, initializer });

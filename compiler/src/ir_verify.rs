@@ -429,7 +429,7 @@ fn verify_instruction_shapes(function: &IrFunction) -> Result<(), IrVerification
 
 fn verify_function(
     function: &IrFunction,
-    signatures: &HashMap<String, Vec<(usize, String)>>,
+    signatures: &HashMap<String, Vec<(usize, Vec<String>, String)>>,
 ) -> Result<(), IrVerificationError> {
     let fail = |message: String| IrVerificationError {
         function: function.name.clone(),

@@ -57,7 +57,9 @@
     branch: { symbol: "شرط", fa: "بررسی شرط", en: "Check condition", badge: "◇",
       pins: [{id:"exec",dir:"in",type:"exec",label:"exec"},{id:"condition",dir:"in",type:"bool",label:"condition"},{id:"true",dir:"out",type:"exec",label:"true"},{id:"false",dir:"out",type:"exec",label:"false"}] },
     loop: { symbol: "حلقه", fa: "تکرار", en: "Repeat", badge: "↻",
-      pins: [{id:"exec",dir:"in",type:"exec",label:"exec"},{id:"body",dir:"out",type:"exec",label:"body"},{id:"done",dir:"out",type:"exec",label:"done"}] },
+      pins: [{id:"exec",dir:"in",type:"exec",label:"exec"},{id:"condition",dir:"in",type:"bool",label:"condition"},{id:"body",dir:"out",type:"exec",label:"body"},{id:"done",dir:"out",type:"exec",label:"done"}] },
+    "variable.set": { symbol: "سرعت", fa: "نوشتن متغیر", en: "Set variable", badge: "x=",
+      pins: [{id:"exec",dir:"in",type:"exec",label:"exec"},{id:"value",dir:"in",type:"number",label:"value"},{id:"next",dir:"out",type:"exec",label:"next"}] },
     "variable.get": { symbol: "سرعت", fa: "خواندن متغیر", en: "Get variable", badge: "x",
       pins: [{id:"value",dir:"out",type:"number",label:"value"}] },
     operator: { symbol: "*", fa: "محاسبه", en: "Math operation", badge: "×",
@@ -108,6 +110,13 @@
     if (node.kind === "literal" || node.kind === "variable.get") {
       const declaredType = node.data?.valueType || node.data?.type || "number";
       return [{ id: "value", dir: "out", type: graphPinType(declaredType), label: "value" }];
+    }
+    if (node.kind === "variable.set") {
+      return [
+        { id: "exec", dir: "in", type: "exec", label: "exec" },
+        { id: "value", dir: "in", type: graphPinType(node.data?.type || "number"), label: "value" },
+        { id: "next", dir: "out", type: "exec", label: "next" }
+      ];
     }
     if (node.kind === "operator") {
       const inputType = graphPinType(node.data?.inputType || "number");

@@ -1522,6 +1522,11 @@ mod tests {
         let source = "رده برنامه { تهی آغاز() { چاپ(۱)؛ Print(\"hello\"); } }";
         assert!(compile_check(source).is_ok());
     }
+    #[test]
+    fn typechecks_interpolated_strings_with_non_string_expressions() {
+        let source = "رشته قالب(عدد امتیاز) { بازگردان $\"Score: {امتیاز + ۱}\"؛ }";
+        assert!(compile_check(source).is_ok());
+    }
 
 
 

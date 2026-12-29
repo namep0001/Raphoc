@@ -4,6 +4,12 @@
 
 Raphoc is a general-purpose, statically typed language with a familiar component-oriented, brace-delimited programming style. It aims to combine native compilation and predictable memory behavior with a broad package ecosystem and approachable tooling.
 
+## Language independence
+
+Raphoc defines its own grammar, semantics, type system, runtime contract, standard library and tooling. Rust is currently used to implement the compiler; it is not the language Raphoc is designed to imitate or depend on. Do not inherit Rust syntax or semantics accidentally. Any adopted design must be an explicit, documented Raphoc language decision.
+
+The first complete compiler may be implemented in Rust as a bootstrap compiler. After the Raphoc language and standard library are sufficiently complete, the compiler must be reimplemented in Raphoc and must compile and rebuild itself. The self-hosted compiler must eventually be buildable and distributable without requiring the Rust compiler. See [the self-hosting plan](../architecture/compiler-self-hosting.md).
+
 ## Three authoring modes
 
 ### English text

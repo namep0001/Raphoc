@@ -20,12 +20,24 @@ Open `editor/index.html` in a modern browser. It has no build step or external J
 
 ## Current limitations
 
-- The editor does not execute graphs.
-- Graphs are not yet lowered into the compiler syntax tree.
+- The editor does not execute graphs directly; use the Rust compiler commands below to validate and inspect supported graphs.
+- Graph-to-source and graph-to-AST lowering support an initial subset of graph nodes. Text-to-graph conversion is not implemented.
 - Node type checking is limited to matching pin labels and basic pin types.
 - There is no undo/redo, zoom-to-fit, search, debugger, custom node editor or graph diff.
 - Text-to-graph conversion is not implemented.
 - The graph format and editor are prototypes and may change before stabilization.
+
+## Compile a graph
+
+From the repository root:
+
+```sh
+cargo run -p raphoc-compiler -- graph-source examples/move-forward.raphocgraph
+cargo run -p raphoc-compiler -- graph examples/move-forward.raphocgraph
+cargo run -p raphoc-compiler -- graph-ir examples/move-forward.raphocgraph
+```
+
+`graph-source` prints generated Raphoc source, `graph` prints the parsed shared AST, and `graph-ir` lowers that AST into verified IR. The graph compiler currently supports event entry points, typed literals and variables, arithmetic expressions, calls, branches, loops, assignments and returns. Unsupported or malformed graph connections are rejected with a node-specific error.
 
 ## Data format
 

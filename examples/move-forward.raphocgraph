@@ -36,7 +36,8 @@
       "kind": "call",
       "symbol": "حرکت",
       "position": { "x": 760, "y": 120 },
-      "data": { "parameterTypes": ["float"] }
+      "data": { "parameterTypes": ["float"],
+        "parameterNames": ["distance"] }
     }
   ],
   "connections": [

@@ -9,7 +9,7 @@ The visual editor is planned around a versioned, language-neutral graph document
 - Persian labels are stored in the Persian locale catalog; node symbols in Persian graphs use Persian library and user identifiers.
 - The graph is intended to lower into the same typed syntax tree and intermediate representation as text programs.
 
-The example `examples/move-forward.raphocgraph` is a format illustration only. The graph validator, editor, graph-to-AST lowering and code generation are not implemented yet.
+The browser editor validates graph structure and typed pin connections. The Rust compiler also validates graph documents and lowers the supported event, call, branch, loop, variable, literal, arithmetic and return nodes into Raphoc source, then parses that source into the shared AST. Use `raphoc graph-source`, `raphoc graph` and `raphoc graph-ir` to inspect each stage. The graph pipeline is an initial subset; text-to-graph conversion, full dataflow semantics and graph debugging remain unfinished.
 
 ## Round-trip policy
 

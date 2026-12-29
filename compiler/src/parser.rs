@@ -501,6 +501,13 @@ impl Parser {
                 index += 2;
                 continue;
             }
+            if body[index] as u32 == 125 {
+                if body.get(index + 1).is_some_and(|next| *next as u32 == 125) {
+                    index += 2;
+                    continue;
+                }
+                return Err(ParseError { message: "آکولاد بسته در رشتهٔ درون‌یابی‌شده باید به صورت «}}» نوشته شود".into(), line: token.line, column: token.column });
+            }
             if body[index] as u32 != 123 {
                 index += 1;
                 continue;

@@ -502,6 +502,14 @@ mod tests {
         let s = "رده پایه { عدد جان = ۷۵؛ عدد دریافت() { بازگردان این.جان؛ } } رده فرزند : پایه {} تهی آغاز() { فرزند مورد = نو فرزند()؛ چاپ(مورد.دریافت())؛ }";
         assert_eq!(execute(s).unwrap(), "75\n");
     }
+    #[test] fn resolves_unqualified_instance_method_calls_on_current_receiver() {
+        let s = "رده شمارنده { عدد یکی() { بازگردان ۱؛ } عدد دریافت() { بازگردان یکی() + ۴۱؛ } } تهی آغاز() { شمارنده مورد = نو شمارنده()؛ چاپ(مورد.دریافت())؛ }";
+        assert_eq!(execute(s).unwrap(), "42\n");
+    }
+    #[test] fn resolves_unqualified_inherited_method_calls_on_derived_receiver() {
+        let s = "رده پایه { عدد یکی() { بازگردان ۱؛ } } رده فرزند : پایه { عدد دریافت() { بازگردان یکی() + ۴۱؛ } } تهی آغاز() { فرزند مورد = نو فرزند()؛ چاپ(مورد.دریافت())؛ }";
+        assert_eq!(execute(s).unwrap(), "42\n");
+    }
     #[test] fn derived_methods_override_inherited_runtime_dispatch() {
         let s = "رده پایه { عدد دریافت() { بازگردان ۱؛ } } رده فرزند : پایه { عدد دریافت() { بازگردان ۲؛ } } تهی آغاز() { فرزند مورد = نو فرزند()؛ چاپ(مورد.دریافت())؛ }";
         assert_eq!(execute(s).unwrap(), "2\n");

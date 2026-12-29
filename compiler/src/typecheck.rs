@@ -20,6 +20,7 @@ enum Type {
 struct MethodInfo {
     return_type: Type,
     parameters: Vec<Type>,
+    is_static: bool,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -572,6 +573,9 @@ fn infer(expression: &Expr, context: &mut Context<'_>) -> Result<Type, TypeError
                 _ => None,
             };
             if let Some(methods) = method {
+                if methods.iter().any(|candidate| candidate.is_static) {
+                    return Err(type_error("فراخوانی روش ایستا هنوز در زمان اجرا پیاده‌سازی نشده است"));
+                }
                 Ok(resolve_overload(&methods, arguments, context)?.return_type)
             } else if matches!(unlocated(callee), Expr::Name(name) if matches!(name.as_str(), "Print" | "print" | "println" | "چاپ")) {
                 for argument in arguments { let _ = infer(argument, context)?; }
@@ -1025,6 +1029,7 @@ fn signature(function: &Function) -> MethodInfo {
     MethodInfo {
         return_type: type_from_name(&function.return_type),
         parameters: function.parameters.iter().map(|p| type_from_name(&p.ty)).collect(),
+        is_static: function.is_static,
     }
 }
 
@@ -1165,6 +1170,7 @@ pub fn check(program: &Program) -> Result<(), TypeError> {
                             info.methods.entry(name.clone()).or_default().push(MethodInfo {
                                 return_type: Type::Void,
                                 parameters: parameters.iter().map(|p| type_from_name(&p.ty)).collect(),
+                                is_static: false,
                             });
                         }
                     }

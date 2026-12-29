@@ -436,6 +436,10 @@ mod tests {
         let s = "عدد جمع(عدد الف، عدد ب) { بازگردان الف + ب؛ } تهی آغاز() { چاپ(جمع(۲۰، ۲۲)); }";
         assert_eq!(execute(s).unwrap(), "42\n");
     }
+    #[test] fn evaluates_interpolated_strings_and_embedded_expressions() {
+        let s = "تهی آغاز() { رشته نام = \"رافوک\"؛ عدد امتیاز = ۴۱؛ چاپ($\"Score: {امتیاز + ۱} / {نام}\")؛ }";
+        assert_eq!(execute(s).unwrap(), "Score: 42 / رافوک\n");
+    }
     #[test] fn floating_suffixes_preserve_floating_point_runtime_values() {
         let s = "تهی آغاز() { چاپ(5f / 2f)؛ چاپ(5d / 2d)؛ چاپ(5F / 2D)؛ }";
         assert_eq!(execute(s).unwrap(), "2.5\n2.5\n2.5\n");

@@ -576,6 +576,8 @@ impl Parser {
         Ok(match token.kind {
             TokenKind::Identifier => Expr::Name(token.lexeme),
             TokenKind::Number => Expr::Number(token.lexeme),
+            TokenKind::StringLiteral if token.lexeme.starts_with("$") =>
+                return Self::parse_interpolated_string(&token),
             TokenKind::StringLiteral => Expr::String(token.lexeme),
             TokenKind::CharacterLiteral => Expr::Character(token.lexeme),
             TokenKind::Keyword("true") => Expr::Boolean(true),

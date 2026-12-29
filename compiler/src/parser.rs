@@ -504,6 +504,7 @@ impl Parser {
             }
             if index > literal_start {
                 let text: String = body[literal_start..index].iter().collect();
+                let text = text.replace("{{", "{").replace("}}", "}");
                 parts.push(Expr::String(String::from("\"") + &text + "\""));
             }
             let expression_start = index + 1;
@@ -548,6 +549,7 @@ impl Parser {
         }
         if literal_start < body.len() || parts.is_empty() {
             let text: String = body[literal_start..].iter().collect();
+            let text = text.replace("{{", "{").replace("}}", "}");
             parts.push(Expr::String(String::from("\"") + &text + "\""));
         }
         let mut expression = parts.remove(0);

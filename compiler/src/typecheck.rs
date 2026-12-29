@@ -249,6 +249,36 @@ fn compatible_with_classes(target: &Type, value: &Type, classes: &HashMap<String
     }
 }
 
+fn validate_method_overrides(classes: &HashMap<String, ClassInfo>) -> Result<(), TypeError> {
+    for (class_name, info) in classes {
+        let Some(base_name) = info.base.as_deref() else { continue; };
+        for (method_name, local_methods) in &info.methods {
+            let Some(inherited_methods) = lookup_method(
+                classes,
+                base_name,
+                method_name,
+                &mut HashSet::new(),
+            ) else { continue; };
+
+            for local in local_methods {
+                for inherited in inherited_methods.iter().filter(|candidate| candidate.parameters == local.parameters) {
+                    let compatible_return = match (&inherited.return_type, &local.return_type) {
+                        (base, derived) if base == derived => true,
+                        (Type::Named(base), Type::Named(derived)) => is_subtype(derived, base, classes),
+                        _ => false,
+                    };
+                    if !compatible_return {
+                        return Err(type_error(format!(
+                            "گونهٔ بازگشتی روش بازنویسی‌شدهٔ «{method_name}» در ردهٔ «{class_name}» با روش پایه سازگار نیست"
+                        )));
+                    }
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 fn promoted(left: &Type, right: &Type) -> Type {
     if left == &Type::Double || right == &Type::Double { Type::Double }
     else if left == &Type::Float || right == &Type::Float { Type::Float }
@@ -1082,6 +1112,7 @@ pub fn check(program: &Program) -> Result<(), TypeError> {
     }
 
     validate_inheritance(&classes, allow_unresolved_external)?;
+    validate_method_overrides(&classes)?;
 
     for item in &program.items {
         match item {
@@ -1775,6 +1806,19 @@ mod tests {
     #[test]
     fn accepts_this_inside_class_methods() {
         let source = "رده بازیکن { بازیکن خود() { بازگردان this؛ } }";
+        assert!(compile_check(source).is_ok());
+    }
+
+    #[test]
+    fn rejects_override_with_incompatible_return_type() {
+        let source = "رده پایه { پایه بساز() { بازگردان this؛ } } رده فرزند : پایه { رشته بساز() { بازگردان \"اشتباه\"؛ } }";
+        let error = compile_check(source).unwrap_err();
+        assert!(error.message.contains("بازنویسی‌شده"));
+    }
+
+    #[test]
+    fn accepts_covariant_class_return_type_in_override() {
+        let source = "رده پایه { پایه بساز() { بازگردان this؛ } } رده فرزند : پایه { فرزند بساز() { بازگردان this؛ } }";
         assert!(compile_check(source).is_ok());
     }
 

@@ -286,7 +286,7 @@ impl Graph {
             return Err(GraphError::new("sourceLanguage must be 'en', 'fa' or 'mixed'"));
         }
         let name = root.get("name").and_then(Json::string).unwrap_or("Raphoc graph").to_string();
-        let mut imports = vec!["Raphoc.Core".to_string()];
+        let mut imports = Vec::new();
         if let Some(metadata) = root.get("metadata") {
             if !matches!(metadata, Json::Object(_)) {
                 return Err(GraphError::new("Graph metadata must be an object"));
@@ -303,6 +303,7 @@ impl Graph {
                 }
             }
         }
+        if imports.is_empty() { imports.push("Raphoc.Core".to_string()); }
         let node_values = root.get("nodes").and_then(Json::array)
             .ok_or_else(|| GraphError::new("Graph document requires a 'nodes' array"))?;
         let connection_values = root.get("connections").and_then(Json::array)

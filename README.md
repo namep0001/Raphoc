@@ -84,7 +84,7 @@ Both source vocabularies are normalized into a shared syntax model. The compiler
 | Type checking | Primitive expressions, local inference, overload resolution, inheritance checks and array typing |
 | Intermediate representation | Basic blocks, control-flow lowering, structural verification and conservative constant optimization |
 | Runtime | Bounded interpreter for supported scalar operations, calls, branches, loops, arrays and selected object features |
-| Visual editor | Browser prototype with node creation, dragging, typed connections, inspection and JSON save/load |
+| Visual programming | Versioned JSON graphs, compiler-side validation, initial graph-to-source/AST lowering, and verified graph IR output |
 | Tests | Rust unit tests and CI checks for examples, editor syntax, JSON assets and release builds |
 
 ## Quick start
@@ -129,6 +129,14 @@ cargo run -p raphoc-compiler -- ir examples/hello-fa.raphoc
 cargo run -p raphoc-compiler -- opt examples/hello-fa.raphoc
 ```
 
+### Compile a visual graph
+
+```sh
+cargo run -p raphoc-compiler -- graph-source examples/move-forward.raphocgraph
+cargo run -p raphoc-compiler -- graph examples/move-forward.raphocgraph
+cargo run -p raphoc-compiler -- graph-ir examples/move-forward.raphocgraph
+```
+
 ### Run the interpreter benchmark
 
 ```sh
@@ -154,7 +162,7 @@ For the supported commands, entry-point rules, and current limitations, see the 
 - Verified control-flow IR and conservative constant optimization.
 - A bounded interpreter with runtime protections.
 - English and Persian examples, tutorials, language specifications, and CI validation.
-- A first visual editor prototype and versioned graph document schema.
+- A bilingual visual editor prototype, versioned graph schema, compiler-side graph validation, and initial graph-to-AST/verified-IR integration.
 
 ### Major work remaining
 
@@ -165,7 +173,7 @@ For the supported commands, entry-point rules, and current limitations, see the 
 - Ownership, borrowing, lifetime analysis, and a defined memory-safety model.
 - Standard library, package manager, and stable foreign-function interface.
 - CPython interoperability and deployment tooling.
-- Graph validation, graph-to-AST lowering, text/graph round-tripping, and production visual tooling.
+- Complete graph dataflow semantics, text/graph round-tripping, graph debugging, and production visual tooling.
 - Fuzzing, security review, performance baselines, and release engineering.
 
 See [ROADMAP.md](ROADMAP.md) for milestone-level progress and the current implementation boundaries.

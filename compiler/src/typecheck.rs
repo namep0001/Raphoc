@@ -1931,6 +1931,11 @@ mod tests {
         let source = "رده ابزار { ایستا تهی بازنشانی() {} } رده برنامه { تهی آغاز() { ابزار.بازنشانی()؛ } }";
         assert!(compile_check(source).is_err());
     }
+    #[test]
+    fn rejects_static_methods_called_through_instances() {
+        let source = "رده ابزار { ایستا تهی بازنشانی() {} } رده برنامه { تهی آغاز() { ابزار مورد = نو ابزار()؛ مورد.بازنشانی()؛ } }";
+        assert!(compile_check(source).is_err());
+    }
 
 
     #[test]

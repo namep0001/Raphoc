@@ -796,6 +796,27 @@ mod tests {
     }
 
     #[test]
+    fn evaluates_execution_call_results_once_and_reuses_the_value() {
+        let graph = r#"{
+          "formatVersion":1,"sourceLanguage":"en",
+          "nodes":[
+            {"id":"event","kind":"event","symbol":"event.start","position":{"x":0,"y":0}},
+            {"id":"read","kind":"call","symbol":"fetch","position":{"x":1,"y":0},"data":{"returnType":"float"}},
+            {"id":"consume","kind":"call","symbol":"consume","position":{"x":2,"y":0},"data":{"parameterTypes":["float"],"parameterNames":["value"]}}
+          ],
+          "connections":[
+            {"fromNode":"event","fromPin":"exec","toNode":"read","toPin":"exec"},
+            {"fromNode":"read","fromPin":"next","toNode":"consume","toPin":"exec"},
+            {"fromNode":"read","fromPin":"value","toNode":"consume","toPin":"value"}
+          ]
+        }"#;
+        let source = lower_to_source(graph).unwrap();
+        assert_eq!(source.matches("fetch()").count(), 1);
+        assert!(source.contains("float __raphoc_graph_value_0 = fetch();"));
+        assert!(source.contains("consume(__raphoc_graph_value_0);"));
+    }
+
+    #[test]
     fn rejects_dangling_and_type_incompatible_connections() {
         let source = MOVEMENT.replace(r#""toNode":"move","toPin":"distance""#, r#""toNode":"missing","toPin":"distance""#);
         assert!(lower_to_source(&source).unwrap_err().message.contains("missing target node"));

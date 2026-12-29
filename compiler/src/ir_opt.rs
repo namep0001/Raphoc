@@ -294,6 +294,12 @@ mod tests {
         assert!(module.functions[0].blocks.iter().flat_map(|b| &b.instructions)
             .any(|i| matches!(i, Instruction::Constant { value: Constant::Number(n), .. } if n == "20")));
     }
+    #[test]
+    fn folds_float_suffix_arithmetic_without_integer_truncation() {
+        let module = optimized("عدد پاسخ() { بازگردان 5f / 2f؛ }");
+        assert!(module.functions[0].blocks.iter().flat_map(|b| &b.instructions)
+            .any(|i| matches!(i, Instruction::Constant { value: Constant::Number(n), .. } if n == "2.5")));
+    }
 
     #[test]
     fn folds_boolean_conditions_and_branches() {

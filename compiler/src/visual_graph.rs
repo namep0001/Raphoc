@@ -632,7 +632,10 @@ impl Graph {
     fn lower(&self) -> Result<String, GraphError> {
         let events: Vec<&Node> = self.nodes.iter().filter(|node| node.kind == "event").collect();
         if events.is_empty() { return Err(GraphError::new("A compilable graph requires at least one event node")); }
-        let mut output = format!("// Generated from Raphoc Visual graph: {}\n", self.name.replace('\n', " "));
+        let mut output = format!(
+            "using Raphoc.Core;\n// Generated from Raphoc Visual graph: {}\n",
+            self.name.replace('\n', " ")
+        );
         let mut emitted = HashSet::new();
         let mut event_names = HashSet::new();
         for (index, event) in events.iter().enumerate() {

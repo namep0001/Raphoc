@@ -1,66 +1,97 @@
 # Compiler architecture
 
-## Current implementation
+## Implemented pipeline
 
-The Rust workspace currently contains these front-end and execution stages:
+Raphoc currently has two input paths that converge on one compiler pipeline.
+
+\`\`\`text
+UTF-8 source
+    |
+    v
+Unicode-aware lexer
+    |
+    v
+Language-neutral parser
+    |
+    +-------------------------------+
+                                    |
+Visual graph JSON                  |
+    |                               |
+    v                               |
+Graph document validation          |
+    |                               |
+    v                               |
+Graph-to-Raphoc source lowering     |
+    |                               |
+    +----> Unicode-aware lexer <----+
+                  |
+                  v
+          Shared syntax tree
+                  |
+                  v
+          Semantic validation
+                  |
+                  v
+          Initial type checker
+                  |
+                  v
+          Control-flow IR lowering
+                  |
+                  v
+          IR verification
+             /       \\
+            v         v
+       Optimizer   Bounded interpreter
+            |
+            v
+       IR verification
+\`\`\`
+
+### Source path
 
 1. **Lexer** — recognizes identifiers, bilingual keywords, literals, comments and symbols. Tokens retain their original lexeme and line/column position.
-2. **Parser** — builds a language-neutral syntax tree for a small subset of class-oriented programs.
-3. **Semantic checks** — detects duplicate imports, classes, class members, parameters and selected local declarations; it also checks basic return-value rules.
-4. **Type checking** — validates the currently implemented primitive, array, inheritance and overload rules.
-5. **IR lowering and verification** — lowers the supported AST subset to control-flow IR and verifies structural and selected type invariants.
-6. **Interpreter** — executes a bounded subset of verified IR.
-7. **Visual graph lowering** — validates version-1 JSON graph documents, generates equivalent source for the supported graph subset, and sends it through the same parser, semantic checks, type checker and IR pipeline.
+2. **Parser** — builds a language-neutral syntax tree for the currently supported subset of the class-oriented language.
+3. **Semantic validation** — detects duplicate imports, types, members, overload signatures, parameters and selected local declarations; it also checks basic return and loop-control rules.
+4. **Type checking** — validates the implemented primitive, array, inheritance, local inference and overload rules.
+5. **IR lowering** — converts supported AST constructs into basic blocks, values, instructions and terminators.
+6. **IR verification** — checks structural invariants and selected value, call, array and control-flow constraints.
+7. **Optimization** — performs conservative constant folding/propagation, branch simplification and unreachable-block pruning, followed by another verification pass.
+8. **Interpreter** — executes a bounded subset of verified IR.
 
-The command-line program exposes `normalize`, `tokens`, `parse`, `check`, `run`, `ir`, `opt`, `bench`, `graph-source`, `graph` and `graph-ir`.
+### Visual path
 
-## Planned full pipeline
+The version-1 graph compiler validates node identifiers, supported node kinds, node positions, typed pin directions, connection endpoints, duplicate input connections, execution fan-out, and selected node-specific data. It then generates Raphoc source for the implemented event, call, branch, loop, variable, literal, arithmetic and return subset.
 
-```text
-UTF-8 source ---------------- visual graph JSON
-          |                         |
-          v                         v
-Unicode-aware lexer       Graph validation + source lowering
-          |                         |
-          +------------+------------+
-                       |
-                       v
-              Unicode-aware lexer
-          |
-          v
-Language-neutral parser / graph lowering
-          |
-          v
-Name resolution and type checking
-          |
-          v
-Ownership and lifetime analysis
-          |
-          v
-Typed intermediate representation
-          |
-          v
-Optimization pipeline
-          |
-          v
-LLVM native code generation
-          |
-          v
-Linker + selected runtime services
-          |
-          v
-Native executable or library
-```
+Generated source is passed through the same lexer, parser, semantic validator and type checker as handwritten source. The \`graph-ir\` command then uses the existing IR lowerer and verifier. This keeps one syntax tree and one execution representation instead of introducing a separate graph runtime.
 
-## Important boundaries
+The visual graph compiler is an initial implementation. Shared execution tails, data-dependent cycles, loop conditions containing value-returning call nodes, text-to-graph conversion, full graph dataflow semantics and graph debugging remain unfinished.
 
-- The parser must preserve original source spans and spelling.
+## Command-line entry points
+
+- \`graph-source\` — validate a graph and print generated source.
+- \`graph\` — lower a graph through the shared parser and checks, then print its AST.
+- \`graph-ir\` — lower a graph into IR and verify it.
+- \`parse\`, \`check\`, \`ir\`, \`opt\`, \`run\` and \`bench\` — operate on text source.
+
+See the [CLI guide](../usage/cli.md) for examples and current limitations.
+
+## Architectural constraints
+
+- The parser preserves original source spans and spelling.
 - Persian and English spellings must produce equivalent semantic nodes.
-- Visual graphs must lower into the same intermediate representation; they must not invent a separate execution model.
-- The language specification must remain independent of LLVM implementation details.
+- Visual graphs converge on the same parser, semantic model and IR; they do not define a second execution model.
+- The language specification remains independent of LLVM implementation details.
 - Python support will be an explicit interoperability bridge. It will not silently compile arbitrary Python modules into native Raphoc code.
 - Runtime services must be opt-in or clearly declared in build metadata.
 
 ## Not implemented yet
 
-There is no complete type checker, ownership checker, intermediate representation, LLVM integration, linker driver, package manager, Python bridge or visual editor. The current front end is a foundation for those components, not a finished compiler.
+- Complete grammar, module/package resolution and complete static type-system soundness.
+- Fully typed IR and complete instruction/call/control-flow type verification.
+- Complete runtime semantics, native code generation, linking and executable/library output.
+- Ownership, borrowing and lifetime analysis.
+- Standard library, package manager and stable foreign-function interface.
+- CPython interoperability.
+- Production visual editor, complete graph semantics, graph debugging and text/graph round-tripping.
+
+Raphoc remains an early-development compiler project. The current IR interpreter and visual graph compiler each support defined subsets; neither establishes production readiness.

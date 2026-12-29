@@ -4,13 +4,13 @@ The visual editor is planned around a versioned, language-neutral graph document
 
 - Nodes have stable identifiers, semantic kinds, optional symbols and canvas positions.
 - Pins are named and typed by node definitions.
-- Connections identify source and destination node/pin pairs.
+- Connections identify source and destination node/pin pairs. Branch nodes expose true/false execution paths plus a continuation output; loop nodes expose a Boolean condition, repeated body path and post-loop continuation.
 - The graph records the authoring language so the editor can restore the intended labels and source mode.
 - Optional graph-level variables declare a name, type and initial value. If omitted, the compiler infers declarations from variable-read/write nodes and initializes them with a type-appropriate default. Explicit graph-level declarations must agree with node-level types.
 - Persian labels are stored in the Persian locale catalog; node symbols in Persian graphs use Persian library and user identifiers.
 - The graph is intended to lower into the same typed syntax tree and intermediate representation as text programs.
 
-The browser editor validates graph structure and typed pin connections. Variable-read and variable-write nodes share a symbol and type; loop nodes require a Boolean condition input. The Rust compiler also validates graph documents and lowers the supported event, call, branch, loop, variable, literal, arithmetic and return nodes into Raphoc source, then parses that source into the shared AST. Use `raphoc graph-source`, `raphoc graph` and `raphoc graph-ir` to inspect each stage. The graph pipeline is an initial subset; text-to-graph conversion, full dataflow semantics and graph debugging remain unfinished.
+The browser editor validates graph structure and typed pin connections. Execution nodes can continue after a branch through its `next` pin; each branch arm is emitted before that continuation. Loop bodies repeat while their required Boolean condition remains true. Variable-read and variable-write nodes share a symbol and type; loop nodes require a Boolean condition input. The Rust compiler also validates graph documents and lowers the supported event, call, branch, loop, variable, literal, arithmetic and return nodes into Raphoc source, then parses that source into the shared AST. Use `raphoc graph-source`, `raphoc graph` and `raphoc graph-ir` to inspect each stage. The graph pipeline is an initial subset; text-to-graph conversion, full dataflow semantics and graph debugging remain unfinished.
 
 ## Round-trip policy
 

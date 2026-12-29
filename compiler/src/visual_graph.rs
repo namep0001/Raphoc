@@ -822,8 +822,8 @@ impl SourceGraphBuilder {
 
     fn add_node(&mut self, kind: &str, symbol: &str, data: &str) -> String {
         let id = format!("node-{}", self.next_id);
-        let x = 80 + (self.next_id % 5) * 220;
-        let y = 80 + (self.next_id / 5) * 150;
+        let x = 340 + (self.next_id % 4) * 220;
+        let y = 80 + (self.next_id / 4) * 150;
         self.next_id += 1;
         self.nodes.push(format!(
             "{{\"id\":{},\"kind\":{},\"symbol\":{},\"position\":{{\"x\":{},\"y\":{}}},\"data\":{}}}",

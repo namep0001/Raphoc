@@ -318,8 +318,10 @@ fn constant(c: &Constant) -> Result<Value, RuntimeError> {
     match c {
         Constant::Number(s) => {
             let s = normalize_number(s);
-            let n = s.trim_end_matches(['f','F','d','D','u','U','l','L']);
-            if !n.contains('.') && !n.contains('e') && !n.contains('E') {
+            let suffix = s.chars().last().filter(|c| matches!(c, 'f' | 'F' | 'd' | 'D' | 'u' | 'U' | 'l' | 'L'));
+            let is_float_suffix = matches!(suffix, Some('f' | 'F' | 'd' | 'D'));
+            let n = if suffix.is_some() { &s[..s.len() - 1] } else { &s };
+            if !is_float_suffix && !n.contains('.') && !n.contains('e') && !n.contains('E') {
                 if let Ok(v) = n.parse::<i64>() { return Ok(Value::Int(v)); }
             }
             n.parse::<f64>().map(Value::Float).map_err(|_| RuntimeError::new("عدد در زمان اجرا معتبر نیست"))

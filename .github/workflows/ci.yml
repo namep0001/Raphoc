@@ -53,6 +53,8 @@ jobs:
           python -m json.tool visual/locales/en.json > /dev/null
           cargo run -p raphoc-compiler -- graph-source examples/move-forward.raphocgraph > /tmp/raphoc-graph.raphoc
           grep -Fq 'void Update()' /tmp/raphoc-graph.raphoc
+          grep -Fq 'float __raphoc_graph_value_0 = زمان.گام();' /tmp/raphoc-graph.raphoc
+          grep -Fq 'حرکت((سرعت * __raphoc_graph_value_0));' /tmp/raphoc-graph.raphoc
           cargo run -p raphoc-compiler -- graph examples/move-forward.raphocgraph > /dev/null
           cargo run -p raphoc-compiler -- graph-ir examples/move-forward.raphocgraph > /dev/null
       - name: Build

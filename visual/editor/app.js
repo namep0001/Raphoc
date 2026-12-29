@@ -65,7 +65,7 @@
     literal: { symbol: "۵", fa: "مقدار ثابت", en: "Literal", badge: "#",
       pins: [{id:"value",dir:"out",type:"number",label:"value"}] },
     call: { symbol: "حرکت", fa: "فراخوانی", en: "Call function", badge: "ƒ",
-      pins: [{id:"exec",dir:"in",type:"exec",label:"exec"},{id:"value",dir:"in",type:"number",label:"value"},{id:"next",dir:"out",type:"exec",label:"next"}] },
+      pins: [{id:"exec",dir:"in",type:"exec",label:"exec"},{id:"next",dir:"out",type:"exec",label:"next"}] },
     return: { symbol: "بازگردان", fa: "بازگرداندن", en: "Return", badge: "↗",
       pins: [{id:"exec",dir:"in",type:"exec",label:"exec"},{id:"value",dir:"in",type:"any",label:"value"}] }
   };
@@ -90,11 +90,43 @@
     const k = map[pin.label] || pin.label;
     return t(k);
   }
+  function graphPinType(type) {
+    const value = String(type || "any").toLowerCase();
+    if (["int", "integer", "float", "double", "number", "long", "short", "byte"].includes(value)) return "number";
+    if (["bool", "boolean"].includes(value)) return "bool";
+    if (["string", "text", "char", "character"].includes(value)) return "string";
+    return value === "exec" ? "exec" : "any";
+  }
+
   function nodePins(node) {
     const def = definitions[node.kind];
     if (!def) return [];
     if (node.kind === "literal" || node.kind === "variable.get") {
-      return [{ id: "value", dir: "out", type: node.data?.valueType || "number", label: "value" }];
+      const declaredType = node.data?.valueType || node.data?.type || "number";
+      return [{ id: "value", dir: "out", type: graphPinType(declaredType), label: "value" }];
+    }
+    if (node.kind === "operator") {
+      const inputType = graphPinType(node.data?.inputType || "number");
+      const outputType = graphPinType(node.data?.outputType || node.data?.inputType || "number");
+      return [
+        { id: "left", dir: "in", type: inputType, label: "left" },
+        { id: "right", dir: "in", type: inputType, label: "right" },
+        { id: "value", dir: "out", type: outputType, label: "value" }
+      ];
+    }
+    if (node.kind === "call") {
+      const parameterTypes = Array.isArray(node.data?.parameterTypes) ? node.data.parameterTypes : [];
+      const parameterNames = Array.isArray(node.data?.parameterNames) ? node.data.parameterNames : [];
+      const pins = [{ id: "exec", dir: "in", type: "exec", label: "exec" }];
+      parameterTypes.forEach((type, index) => {
+        const name = parameterNames[index] || (parameterTypes.length === 1 ? "value" : "arg" + index);
+        pins.push({ id: name, dir: "in", type: graphPinType(type), label: name });
+      });
+      if (node.data?.returnType && node.data.returnType !== "void") {
+        pins.push({ id: "value", dir: "out", type: graphPinType(node.data.returnType), label: "value" });
+      }
+      pins.push({ id: "next", dir: "out", type: "exec", label: "next" });
+      return pins;
     }
     return def.pins;
   }
@@ -104,7 +136,8 @@
     return {
       id, kind, symbol: def.symbol,
       position: { x, y },
-      data: { label: "", value: kind === "literal" ? 5 : undefined, valueType: "number" }
+      data: { label: "", value: kind === "literal" ? 5 : undefined, valueType: "number",
+        ...(kind === "call" ? { parameterTypes: ["number"], parameterNames: ["value"] } : {}) }
     };
   }
   function addNode(kind) {
@@ -379,6 +412,23 @@
           }
           if (node.data?.label !== undefined && typeof node.data.label !== "string") {
             throw new Error("invalid node label");
+          }
+          if (node.kind === "call") {
+            const parameterTypes = node.data?.parameterTypes ?? [];
+            const parameterNames = node.data?.parameterNames ?? [];
+            if (!Array.isArray(parameterTypes) || parameterTypes.some(type => typeof type !== "string") ||
+                !Array.isArray(parameterNames) || parameterNames.some(name => typeof name !== "string") ||
+                (parameterNames.length > 0 && parameterNames.length !== parameterTypes.length) ||
+                (node.data?.returnType !== undefined && typeof node.data.returnType !== "string")) {
+              throw new Error("invalid call signature");
+            }
+          }
+          if (node.kind === "operator") {
+            for (const key of ["inputType", "outputType"]) {
+              if (node.data?.[key] !== undefined && typeof node.data[key] !== "string") {
+                throw new Error("invalid operator type");
+              }
+            }
           }
           if (["literal", "variable.get"].includes(node.kind)) {
             const valueType = node.data?.valueType || "number";

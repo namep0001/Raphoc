@@ -163,20 +163,27 @@ impl Parser {
         Ok(ty)
     }
 
-    fn skip_modifiers(&mut self) -> bool {
+    fn skip_modifiers(&mut self) -> (bool, bool) {
         let mut is_static = false;
+        let mut restricted_visibility = false;
         while self.check_keyword("public") || self.check_keyword("private") ||
               self.check_keyword("protected") || self.check_keyword("static") {
             if self.check_keyword("static") { is_static = true; }
+            if self.check_keyword("private") || self.check_keyword("protected") {
+                restricted_visibility = true;
+            }
             self.advance();
         }
-        is_static
+        (is_static, restricted_visibility)
     }
 
     pub fn parse_program(mut self) -> Result<Program, ParseError> {
         let mut items = Vec::new();
         while !self.at_end() {
-            self.skip_modifiers();
+            let (_, restricted_visibility) = self.skip_modifiers();
+            if restricted_visibility {
+                return Err(self.error("دسترسی private و protected تا زمان پیاده‌سازی کنترل دسترسی پشتیبانی نمی‌شود"));
+            }
             if self.take_keyword("using") {
                 if self.peek().is_some_and(|t| t.kind == TokenKind::Identifier && t.lexeme == "از") {
                     self.advance();
@@ -214,7 +221,10 @@ impl Parser {
         self.expect_symbol("{")?;
         let mut members = Vec::new();
         while !self.check_symbol("}") && !self.at_end() {
-            let is_static = self.skip_modifiers();
+            let (is_static, restricted_visibility) = self.skip_modifiers();
+            if restricted_visibility {
+                return Err(self.error("دسترسی private و protected تا زمان پیاده‌سازی کنترل دسترسی پشتیبانی نمی‌شود"));
+            }
             if self.peek().is_some_and(|t| t.kind == TokenKind::Identifier && t.lexeme == name)
                 && self.peek_n(1).is_some_and(|t| t.kind == TokenKind::Symbol && t.lexeme == "(") {
                 if is_static { return Err(self.error("سازنده نمی‌تواند ایستا باشد")); }
@@ -243,7 +253,10 @@ impl Parser {
                 let mut has_get = false;
                 let mut has_set = false;
                 while !self.check_symbol("}") && !self.at_end() {
-                    self.skip_modifiers();
+                    let (_, restricted_visibility) = self.skip_modifiers();
+                    if restricted_visibility {
+                        return Err(self.error("دسترسی private و protected برای ویژگی‌داده‌ها پشتیبانی نمی‌شود"));
+                    }
                     let accessor = self.expect_identifier()?;
                     match accessor.as_str() {
                         "get" | "دریافت" => has_get = true,

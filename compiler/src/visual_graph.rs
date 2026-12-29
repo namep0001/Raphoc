@@ -758,7 +758,8 @@ fn default_value(ty: &str) -> Json {
 fn literal_source(value: &Json, ty: &str) -> Result<String, GraphError> {
     match canonical_pin_type(ty) {
         "number" => match value {
-            Json::Number(number) => Ok(number.clone()),
+            Json::Number(number) if number.parse::<f64>().is_ok_and(f64::is_finite) => Ok(number.clone()),
+            Json::Number(_) => Err(GraphError::new("Numeric graph values must be finite")),
             _ => Err(GraphError::new("Numeric graph values must be JSON numbers")),
         },
         "bool" => match value {

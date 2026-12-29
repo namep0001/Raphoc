@@ -655,6 +655,7 @@ pub fn lower(program: &Program) -> IrModule {
                             body,
                             line: 1,
                             column: 1,
+                            is_static: false,
                         };
                         module.functions.push(lower_function(&function, format!("{name}::new"), fields.clone()));
                     }

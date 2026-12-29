@@ -320,6 +320,12 @@ mod tests {
         assert!(module.functions[0].blocks.iter().flat_map(|b| &b.instructions)
             .any(|i| matches!(i, Instruction::Constant { value: Constant::Number(n), .. } if n == "2.5d")));
     }
+    #[test]
+    fn preserves_double_precision_for_large_folded_values() {
+        let module = optimized("دوریز پاسخ() { بازگردان 16777217d + 0d؛ }");
+        assert!(module.functions[0].blocks.iter().flat_map(|b| &b.instructions)
+            .any(|i| matches!(i, Instruction::Constant { value: Constant::Number(n), .. } if n == "16777217d")));
+    }
 
     #[test]
     fn folds_boolean_conditions_and_branches() {

@@ -347,8 +347,11 @@ impl Graph {
                 if !matches!(ty, "number" | "bool" | "string") {
                     return Err(GraphError::new(format!("Literal node '{id}' has unsupported value type '{ty}'")));
                 }
+                if data.get("numericType").and_then(Json::string).is_some_and(|ty| !matches!(ty, "int" | "float" | "double" | "number")) {
+                    return Err(GraphError::new(format!("Literal node '{id}' has unsupported numericType")));
+                }
                 let value = data.get("value").cloned().unwrap_or_else(|| default_value(ty));
-                literal_source(&value, ty)?;
+                literal_source(&value, data.get("numericType").and_then(Json::string).unwrap_or(ty))?;
             }
             if matches!(kind.as_str(), "variable.get" | "variable.set") &&
                 data.get("type").and_then(Json::string).is_some_and(|ty| !valid_type(ty)) {
@@ -469,8 +472,9 @@ impl Graph {
         let expression = match node.kind.as_str() {
             "literal" if output_pin == "value" => {
                 let ty = node.data.get("valueType").and_then(Json::string).unwrap_or("number");
+                let numeric_type = node.data.get("numericType").and_then(Json::string).unwrap_or(ty);
                 let value = node.data.get("value").cloned().unwrap_or_else(|| default_value(ty));
-                literal_source(&value, ty)?
+                literal_source(&value, numeric_type)?
             }
             "variable.get" if output_pin == "value" => node.symbol.clone(),
             "operator" if output_pin == "value" => {
@@ -768,6 +772,14 @@ fn literal_source(value: &Json, ty: &str) -> Result<String, GraphError> {
             Json::Number(_) => Err(GraphError::new("Numeric graph values must be finite")),
             _ => Err(GraphError::new("Numeric graph values must be JSON numbers")),
         },
+        "int" | "float" | "double" | "number" => match value {
+            Json::Number(number) if number.parse::<f64>().is_ok_and(f64::is_finite) => {
+                let suffix = match ty { "float" => "f", "double" => "d", _ => "" };
+                Ok(format!("{number}{suffix}"))
+            }
+            Json::Number(_) => Err(GraphError::new("Numeric graph values must be finite")),
+            _ => Err(GraphError::new("Numeric graph values must be JSON numbers")),
+        },
         "bool" => match value {
             Json::Bool(value) => Ok(value.to_string()),
             _ => Err(GraphError::new("Boolean graph values must be true or false")),
@@ -848,10 +860,7 @@ impl SourceGraphBuilder {
     fn expression_type(&self, expression: &Expr) -> Result<String, GraphError> {
         match expression {
             Expr::Located { expression, .. } | Expr::Group(expression) => self.expression_type(expression),
-            Expr::Number(value) => {
-                let normalized = normalize_graph_number(value)?;
-                Ok(if normalized.contains('.') || normalized.contains('e') || normalized.contains('E') { "double" } else { "int" }.into())
-            }
+            Expr::Number(value) => Ok(source_number_type(value)?.into()),
             Expr::String(_) => Ok("string".into()),
             Expr::Boolean(_) => Ok("bool".into()),
             Expr::Name(name) => self.variable_types.get(name).cloned()
@@ -889,7 +898,9 @@ impl SourceGraphBuilder {
             Expr::Located { expression, .. } | Expr::Group(expression) => self.add_expression(expression),
             Expr::Number(value) => {
                 let normalized = normalize_graph_number(value)?;
-                let id = self.add_node("literal", &normalized, &format!("{{\"valueType\":\"number\",\"value\":{normalized}}}"));
+                let numeric_type = source_number_type(value)?;
+                let data = format!("{{\"valueType\":\"number\",\"numericType\":{},\"value\":{normalized}}}", json_quote(numeric_type));
+                let id = self.add_node("literal", &normalized, &data);
                 Ok(SourceEndpoint { node: id, pin: "value".into() })
             }
             Expr::String(value) => {

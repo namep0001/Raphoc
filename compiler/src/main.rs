@@ -236,10 +236,12 @@ fn usage() {
     eprintln!("Raphoc compiler foundation / راهنمای مترجم رافوک\n\nEnglish commands:\n  raphoc normalize <source-file>\n  raphoc tokens <source-file>\n  raphoc parse <source-file>\n  raphoc check <source-file>\n  raphoc run <source-file>\n  raphoc bench <source-file> [iterations]\n  raphoc ir <source-file>\n  raphoc opt <source-file>
   raphoc graph <graph-file>
   raphoc graph-source <graph-file>
-  raphoc graph-ir <graph-file>\n\nفرمان‌های فارسی:\n  raphoc همسان‌سازی <پرونده>\n  raphoc واژه‌ها <پرونده>\n  raphoc درخت <پرونده>\n  raphoc بررسی <پرونده>\n  raphoc اجرا <پرونده>\n  raphoc بنچمارک <پرونده> [تکرارها]\n  raphoc میانی <پرونده>\n  raphoc بهینه <پرونده>
+  raphoc graph-ir <graph-file>
+  raphoc graph-opt <graph-file>\n\nفرمان‌های فارسی:\n  raphoc همسان‌سازی <پرونده>\n  raphoc واژه‌ها <پرونده>\n  raphoc درخت <پرونده>\n  raphoc بررسی <پرونده>\n  raphoc اجرا <پرونده>\n  raphoc بنچمارک <پرونده> [تکرارها]\n  raphoc میانی <پرونده>\n  raphoc بهینه <پرونده>
   raphoc گراف <پرونده>
   raphoc گراف-منبع <پرونده>
-  raphoc گراف-میانی <پرونده>");
+  raphoc گراف-میانی <پرونده>
+  raphoc گراف-بهینه <پرونده>");
 }
 
 fn main() {
@@ -282,6 +284,28 @@ fn main() {
                     let module = ir::lower(&program);
                     if let Err(error) = ir_verify::verify(&module) {
                         eprintln!("Graph IR verification failed in {}: {}", error.function, error.message);
+                        process::exit(1);
+                    }
+                    println!("{module:#?}");
+                }
+                Err(error) => {
+                    eprintln!("Generated graph source failed at {}:{}: {}", error.line, error.column, error.message);
+                    process::exit(1);
+                }
+            },
+            Err(error) => { eprintln!("Graph lowering failed: {}", error.message); process::exit(1); }
+        },
+        "graph-opt" | "گراف-بهینه" => match visual_graph::lower_to_source(&source) {
+            Ok(generated) => match compile_source(&generated) {
+                Ok(program) => {
+                    let mut module = ir::lower(&program);
+                    if let Err(error) = ir_verify::verify(&module) {
+                        eprintln!("Graph IR verification failed in {}: {}", error.function, error.message);
+                        process::exit(1);
+                    }
+                    ir_opt::optimize(&mut module);
+                    if let Err(error) = ir_verify::verify(&module) {
+                        eprintln!("Optimized graph IR verification failed in {}: {}", error.function, error.message);
                         process::exit(1);
                     }
                     println!("{module:#?}");

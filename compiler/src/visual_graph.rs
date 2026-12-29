@@ -1349,7 +1349,7 @@ void Start() {
     fn lowers_sample_graph_to_compilable_source() {
         let source = lower_to_source(MOVEMENT).unwrap();
         assert!(source.contains("void Update()"));
-        assert!(source.contains("float سرعت = 5.0;"));
+        assert!(source.contains("float سرعت = 5.0f;"));
         assert!(source.contains("float __raphoc_graph_value_0 = زمان.گام();"));
         assert!(source.contains("حرکت((سرعت * __raphoc_graph_value_0));"));
     }
@@ -1382,7 +1382,7 @@ void Start() {
             r#""variables":[] "#
         );
         let source = lower_to_source(&graph).unwrap();
-        assert!(source.contains("float سرعت = 0;"));
+        assert!(source.contains("float سرعت = 0f;"));
     }
 
     #[test]

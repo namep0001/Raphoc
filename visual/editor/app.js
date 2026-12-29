@@ -439,6 +439,7 @@
               (node.data !== undefined && (!node.data || typeof node.data !== "object" || Array.isArray(node.data)))) {
             throw new Error("invalid node");
           }
+          node.data = node.data || {};
           if (node.data?.label !== undefined && typeof node.data.label !== "string") {
             throw new Error("invalid node label");
           }

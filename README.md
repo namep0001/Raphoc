@@ -1,28 +1,46 @@
 # Raphoc
 
 <p align="center">
-  <img src="assets/brand/raphoc-mark.svg" width="112" alt="Raphoc mark">
+  <img src="assets/brand/raphoc-wordmark.svg" width="420" alt="Raphoc">
 </p>
 
-<h1 align="center">Raphoc</h1>
-<p align="center"><strong>One language. Three ways to create.</strong></p>
+<p align="center">
+  <strong>A hybrid programming language built for English, Persian, and visual development.</strong>
+</p>
 
-<p align="center"><a href="https://github.com/namep0001/Raphoc/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/namep0001/Raphoc/actions/workflows/ci.yml/badge.svg?branch=main"></a> <img alt="License" src="https://img.shields.io/badge/license-Apache--2.0-blue.svg"></p>
-<p align="center">A planned native, multilingual and visual programming language.</p>
+<p align="center">
+  <a href="https://github.com/namep0001/Raphoc/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/namep0001/Raphoc/actions/workflows/ci.yml/badge.svg?branch=main"></a>
+  <a href="LICENSE"><img alt="License: Apache 2.0" src="https://img.shields.io/badge/License-Apache%202.0-blue.svg"></a>
+  <img alt="Language: Rust" src="https://img.shields.io/badge/compiler-Rust-orange.svg">
+  <img alt="Project status: Early development" src="https://img.shields.io/badge/status-early%20development-yellow.svg">
+</p>
 
-Raphoc is an ambitious general-purpose language project designed around three equally important authoring modes:
+<p align="center">
+  <a href="#overview">Overview</a> ·
+  <a href="#language-at-a-glance">Language</a> ·
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#project-status">Status</a> ·
+  <a href="ROADMAP.md">Roadmap</a> ·
+  <a href="docs/">Documentation</a>
+</p>
 
-- **English source** with a clean, Unity-inspired class and component style.
-- **Persian source** with a genuinely Persian vocabulary, standard-library surface and right-to-left editor experience.
-- **Visual programs** built from typed nodes and represented by the same language model.
+---
 
-The compiler currently includes a bounded interpreter for a useful subset of verified intermediate code. The long-term compiler direction is native code generation, explicit and predictable memory management, and optional runtime services. Python interoperability is planned as an integration layer so existing Python packages can be used where practical.
+## Overview
 
-> **Project status: early development.** This repository currently contains a bilingual compiler front end, initial static checks, overload resolution, a verified control-flow IR, and an interpreter for a defined subset of that IR. The interpreter supports scalar operations, functions, branches, loops, arrays and console output, with bounded execution. It is not a native compiler and does not yet implement all language features. Native code generation, complete type checking, ownership and memory safety, package support, and Python interoperability remain roadmap work. A first browser-based visual editor prototype exists, but it cannot execute graphs or generate Raphoc code yet.
+Raphoc is a general-purpose programming language project with three intended authoring modes:
 
-## A first look
+- **English source** — a familiar, class-oriented syntax with a component-oriented style.
+- **Persian source** — native Persian keywords, numerals, identifiers, diagnostics, and a right-to-left authoring experience.
+- **Visual programs** — typed graph documents designed to share the same semantic model as text programs.
 
-English:
+The compiler is written in Rust. Its current implementation includes a Unicode-aware lexer and parser, semantic validation, an evolving static type checker, a control-flow intermediate representation (IR), IR verification and conservative optimization, and a bounded interpreter for a supported subset of the language.
+
+The long-term direction includes native code generation, explicit and predictable memory management, a standard library, package tooling, Python interoperability, and a production visual editor.
+
+## Language at a glance
+
+### English
 
 ```raphoc
 using Raphoc.Core;
@@ -38,7 +56,7 @@ public class Player : Entity
 }
 ```
 
-Persian:
+### Persian
 
 ```raphoc
 استفاده از رافوک.پایه؛
@@ -54,38 +72,150 @@ Persian:
 }
 ```
 
-Persian mode has its own vocabulary and standard-library surface. It does not require English keywords, English type names or English API names. The compiler maps both source vocabularies to the same language-neutral syntax model while retaining original source spelling for diagnostics and tools.
+Both source vocabularies are normalized into a shared syntax model. The compiler retains source locations and original spelling for diagnostics and tooling. Persian mode is designed to use Persian keywords and library names rather than requiring English aliases.
 
-Array declarations, nested arrays, indexing, contextual empty literals and mutable-array invariance are covered by the current checker. See the [array tutorial](docs/tutorials/arrays.md), its [Persian counterpart](docs/fa/آرایه‌ها.md), and the validated [English](examples/arrays-en.raphoc) and [Persian](examples/arrays-fa.raphoc) examples.
+### Current implemented capabilities
 
-## Repository map
+| Area | Current implementation |
+|---|---|
+| Source languages | English and Persian keyword vocabularies |
+| Unicode | Unicode identifiers, Persian and Arabic-Indic digits, Unicode-aware source columns |
+| Front end | Lexer, parser, AST, delimiter checks and semantic validation |
+| Type checking | Primitive expressions, local inference, overload resolution, inheritance checks and array typing |
+| Intermediate representation | Basic blocks, control-flow lowering, structural verification and conservative constant optimization |
+| Runtime | Bounded interpreter for supported scalar operations, calls, branches, loops, arrays and selected object features |
+| Visual editor | Browser prototype with node creation, dragging, typed connections, inspection and JSON save/load |
+| Tests | Rust unit tests and CI checks for examples, editor syntax, JSON assets and release builds |
 
-- `compiler/` — compiler implementation.
-- `spec/` — normative language design, including the initial [intermediate representation](spec/intermediate-representation.md).
-- `docs/` — guides, tutorials, compiler usage, package design and reference material.
-- `examples/` — example programs.
-- `visual/` — visual graph format, editor prototype and localized node labels.
-- `benchmarks/` — reproducible interpreter benchmark methodology and CI baseline records.
-- `branding/` and `assets/` — identity, logo and project artwork.
+## Quick start
 
-## Getting started
+### Requirements
 
-Build and run the current Persian hello-world sample with `cargo run -p raphoc-compiler -- run examples/hello-fa.raphoc`. The interpreter currently requires exactly one zero-argument entry named `main`, `Main`, or `آغاز`. See the [CLI guide] for supported runtime features and limitations. The compiler is under active construction. See [the compiler guide](docs/compiler/building.md), [CLI guide](docs/usage/cli.md), [package design](docs/packages.md), [visual editor prototype](visual/editor/index.html), [Persian documentation hub](docs/fa/راهنما.md), [Persian beginner tutorial](docs/fa/آموزش-نخست.md), [array tutorial](docs/tutorials/arrays.md), [Persian language specification](docs/fa/زبان-فارسی.md), [Persian standard-library design](docs/fa/کتابخانه-پایه.md), and [roadmap](ROADMAP.md).
+- Rust stable toolchain
+- Cargo (included with Rust)
+
+### Build
+
+```sh
+git clone https://github.com/namep0001/Raphoc.git
+cd Raphoc
+cargo build --workspace
+```
+
+### Run a program
+
+```sh
+cargo run -p raphoc-compiler -- run examples/hello-fa.raphoc
+```
+
+### Check a program
+
+```sh
+cargo run -p raphoc-compiler -- check examples/hello-en.raphoc
+cargo run -p raphoc-compiler -- check examples/hello-fa.raphoc
+```
+
+### Inspect tokens and syntax
+
+```sh
+cargo run -p raphoc-compiler -- tokens examples/hello-fa.raphoc
+cargo run -p raphoc-compiler -- parse examples/hello-fa.raphoc
+```
+
+### Inspect and optimize IR
+
+```sh
+cargo run -p raphoc-compiler -- ir examples/hello-fa.raphoc
+cargo run -p raphoc-compiler -- opt examples/hello-fa.raphoc
+```
+
+### Run the interpreter benchmark
+
+```sh
+cargo run --release -p raphoc-compiler -- bench examples/run-en.raphoc 1000
+```
+
+The benchmark command reports five measured samples after warm-up. It measures the current IR interpreter, not native machine-code performance.
+
+For the supported commands, entry-point rules, and current limitations, see the [CLI guide](docs/usage/cli.md).
+
+## Project status
+
+<blockquote>
+  <strong>Early development — not production-ready.</strong>
+
+  Raphoc currently compiles and executes a defined subset of its language through a verified IR interpreter. The project does not yet generate native executables. Features described as future goals in the specification or roadmap must not be interpreted as implemented compiler functionality.
+</blockquote>
+
+### Implemented foundations
+
+- Bilingual lexical and syntax foundations.
+- Initial static checking, including overload resolution and array type rules.
+- Verified control-flow IR and conservative constant optimization.
+- A bounded interpreter with runtime protections.
+- English and Persian examples, tutorials, language specifications, and CI validation.
+- A first visual editor prototype and versioned graph document schema.
+
+### Major work remaining
+
+- Complete grammar, module resolution, diagnostics, and static type-system soundness.
+- Fully typed IR and complete instruction/call/control-flow verification.
+- Complete runtime semantics and comprehensive conformance testing.
+- Native backend, executable output, debug information, and cross-platform distribution.
+- Ownership, borrowing, lifetime analysis, and a defined memory-safety model.
+- Standard library, package manager, and stable foreign-function interface.
+- CPython interoperability and deployment tooling.
+- Graph validation, graph-to-AST lowering, text/graph round-tripping, and production visual tooling.
+- Fuzzing, security review, performance baselines, and release engineering.
+
+See [ROADMAP.md](ROADMAP.md) for milestone-level progress and the current implementation boundaries.
+
+## Repository structure
+
+| Path | Purpose |
+|---|---|
+| `compiler/` | Rust compiler implementation |
+| `spec/` | Language, type-system, memory, runtime, and IR specifications |
+| `docs/` | Guides, tutorials, CLI reference, architecture, and interoperability notes |
+| `docs/fa/` | Persian documentation |
+| `examples/` | English and Persian source examples and graph samples |
+| `visual/` | Graph format, JSON schema, browser editor, and locale catalogs |
+| `benchmarks/` | Interpreter benchmark methodology and baseline records |
+| `branding/`, `assets/` | Brand guidelines, logos, and project artwork |
+
+## Documentation
+
+- [Documentation index](docs/tutorials/README.md)
+- [Compiler build guide](docs/compiler/building.md)
+- [CLI reference](docs/usage/cli.md)
+- [Compiler pipeline](docs/architecture/compiler-pipeline.md)
+- [Language overview](spec/overview.md)
+- [Grammar](spec/grammar.md)
+- [Type system](spec/type-system.md)
+- [Memory model](spec/memory-model.md)
+- [Intermediate representation](spec/intermediate-representation.md)
+- [Package design](docs/packages.md)
+- [Python interoperability design](docs/interop/python.md)
+- [Visual programming prototype](visual/README.md)
+- [Persian documentation hub](docs/fa/راهنما.md)
+- [Persian language specification](docs/fa/زبان-فارسی.md)
+- [Persian standard-library design](docs/fa/کتابخانه-پایه.md)
+- [Roadmap](ROADMAP.md)
 
 ## Design principles
 
-1. Native performance must be measured, not advertised without benchmarks.
-2. Memory safety must be enforced by compiler rules, not marketing claims.
-3. English and Persian are first-class source languages.
-4. Persian mode must not require English keywords or English standard-library names.
-5. Visual graphs and text source must share one semantic model.
-6. Python interoperability must be explicit about runtime and packaging costs.
-7. The language specification is the contract; examples and compiler behavior must follow it.
+1. **Language parity:** English and Persian are first-class source languages.
+2. **One semantic model:** text and visual authoring should converge on the same compiler pipeline.
+3. **Verifiable execution:** IR must be validated before optimization or execution.
+4. **Honest performance claims:** performance is measured with reproducible workloads.
+5. **Explicit memory rules:** safety guarantees must come from enforceable language and compiler rules.
+6. **Practical interoperability:** external runtimes and packages must have clear ownership, conversion, and deployment costs.
+7. **Specification-led development:** compiler behavior, documentation, and examples must agree.
 
 ## Contributing
 
-Read [CONTRIBUTING.md](CONTRIBUTING.md), then open an issue before proposing a major language change.
+Contributions are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) and open an issue before making substantial language or architecture changes.
 
 ## License
 
-Apache-2.0. See [LICENSE](LICENSE).
+Raphoc is distributed under the [Apache License 2.0](LICENSE).

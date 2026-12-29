@@ -71,6 +71,7 @@ The visual graph compiler is an initial implementation. Shared execution tails, 
 - `graph-source` — validate a graph and print generated source.
 - `graph` — lower a graph through the shared parser and checks, then print its AST.
 - `graph-ir` — lower a graph into IR and verify it.
+- `graph-opt` — optimize graph-generated IR and verify the optimized module again.
 - `parse`, `check`, `ir`, `opt`, `run` and `bench` — operate on text source.
 
 See the [CLI guide](../usage/cli.md) for examples and current limitations.

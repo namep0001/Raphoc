@@ -92,7 +92,13 @@ Lower the graph AST into control-flow IR and verify it:
 cargo run -p raphoc-compiler -- graph-ir examples/move-forward.raphocgraph
 ```
 
-Persian aliases: `گراف-منبع`, `گراف` and `گراف-میانی`. The commands inspect and compile the graph; they do not execute external engine calls. Shared execution tails, data-dependent cycles and loop conditions containing value-returning call nodes are currently rejected or unsupported.
+Run the IR optimizer, verify the optimized graph module again, and print it:
+
+```sh
+cargo run -p raphoc-compiler -- graph-opt examples/move-forward.raphocgraph
+```
+
+Persian aliases: `گراف-منبع`, `گراف`, `گراف-میانی` and `گراف-بهینه`. The commands inspect and compile the graph; they do not execute external engine calls. Shared execution tails, data-dependent cycles and loop conditions containing value-returning call nodes are currently rejected or unsupported.
 
 ## Persian command aliases
 
@@ -127,6 +133,7 @@ The aliases run the same compiler stages as their English counterparts.
 | `graph-source` | Validate a visual graph and print generated Raphoc source |
 | `graph` | Lower a visual graph into the shared AST after semantic and type checks |
 | `graph-ir` | Lower a visual graph into verified control-flow IR |
+| `graph-opt` | Optimize graph-generated IR and verify the optimized result |
 
 ## Not available yet
 

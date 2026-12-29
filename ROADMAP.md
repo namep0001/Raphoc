@@ -74,7 +74,20 @@ This roadmap distinguishes implemented work from design goals. A feature is not 
 - [x] Add compiler CLI commands for generated graph source, the shared AST and verified IR; run the sample graph through CI.
 - [ ] Production editor, compiler integration and graph debugging.
 
-## Milestone 7 — Production readiness
+## Milestone 7 — Raphoc self-hosting and compiler independence
+
+- [ ] Freeze and document the complete Raphoc 1.0 language specification before bootstrapping.
+- [ ] Implement the Raphoc standard library and runtime primitives required to write compiler software.
+- [ ] Port compiler subsystems into Raphoc in stages, beginning with utilities, diagnostics, source management and command-line tooling.
+- [ ] Implement a Raphoc lexer and parser capable of compiling the full supported Raphoc language.
+- [ ] Implement name resolution, type checking, typed IR, verification and optimization in Raphoc.
+- [ ] Implement native code generation, linking and executable production from the Raphoc compiler.
+- [ ] Build the Raphoc compiler using the existing bootstrap compiler, then rebuild it using the newly built Raphoc compiler.
+- [ ] Verify bootstrap reproducibility: compiler A builds compiler B, compiler B builds compiler C, and B/C outputs are equivalent under a documented reproducibility policy.
+- [ ] Remove the Rust compiler as a required component of the normal Raphoc compiler build and release path.
+- [ ] Keep Rust only as an optional implementation/bootstrapping aid until the self-hosted toolchain is independently validated; document any remaining Rust dependencies explicitly.
+
+## Milestone 8 — Production readiness
 
 - [ ] Language and compiler conformance suites.
 - [ ] Security review and fuzzing.
@@ -82,6 +95,16 @@ This roadmap distinguishes implemented work from design goals. A feature is not 
 - [ ] Installer and platform distribution.
 - [ ] Full reference, tutorials and migration guides.
 - [ ] Release candidate feedback cycle.
+
+## Language independence and self-hosting rule
+
+Raphoc is its own programming language. Rust is an implementation and temporary bootstrapping tool, not the language's semantic foundation or permanent compiler requirement. The language specification, grammar, type rules, runtime behavior, standard library and tooling must be defined by Raphoc itself. Do not copy Rust syntax, semantics, ownership rules or runtime behavior by default; adopt a feature only through an explicit Raphoc design decision and specification.
+
+The project must reach a complete, stable Raphoc language and a usable compiler before the compiler is rewritten in Raphoc. Self-hosting is a later milestone, not a shortcut around completing the language. The first self-hosted compiler must compile real Raphoc projects and must be able to rebuild itself through a documented, repeatable bootstrap process.
+
+## Persian-first language rule
+
+Persian source mode must be fully usable without English keywords, type names, standard-library identifiers, compiler commands, diagnostics or documentation being required in user-facing code and workflows. When a technical concept has no clear, natural Persian equivalent, the project must coin a Persian term rather than expose the English term as the permanent user-facing vocabulary. Every coined term must have a precise definition, rationale, consistent spelling and tests, and must be recorded in the Persian glossary. English may remain an alternative source spelling; it must not be a dependency of Persian source mode.
 
 ## Current truth
 

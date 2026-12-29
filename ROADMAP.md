@@ -66,7 +66,7 @@ This roadmap distinguishes implemented work from design goals. A feature is not 
 - [ ] Complete typed data and execution pins.
 - [x] Initial event, branch, loop, call, return, variable, literal and arithmetic nodes in the browser prototype.
 - [x] Initial compiler-side graph JSON validation and graph-to-source/AST lowering for event, call, branch, loop, variable, literal, arithmetic and return nodes; route the generated source through the shared parser, semantic checks and type checker.
-- [x] Initial text-to-graph export for a single top-level parameterless `void` function with variables, assignments, calls, `if`/ `else`, `while` and void returns; validate exported graphs through the shared parser and verified IR pipeline.
+- [x] Initial bilingual text-to-graph export for a single top-level parameterless `void` function with variables, assignments, calls, `if`/ `else`, `while` and void returns; preserve imports and numeric literal types, then validate exported graphs through the shared parser and verified/optimized IR pipeline.
 - [ ] Complete graph dataflow semantics, full-language graph/text conversion, class and function support, lossless round-tripping and graph debugging.
 - [x] Browser editor prototype with node creation, dragging, connections, inspection and JSON save/load.
 - [x] Validate imported graph structure, node signatures, pin compatibility, and single-connection input constraints.

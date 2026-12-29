@@ -20,7 +20,7 @@
       true: "درست", false: "نادرست", input: "ورودی", output: "خروجی",
       selectOutput: "اکنون ورودی سازگار را برگزینید.", connected: "پیوند ساخته شد.",
       incompatible: "گونهٔ ورودی و خروجی سازگار نیست.", saved: "پرونده ذخیره شد.",
-      loaded: "پرونده بارگذاری شد.", deleted: "گره پاک شد.", newGraph: "برنامهٔ تازه ساخته شد.",
+      loaded: "پرونده بارگذاری شد.", deleted: "گره پاک شد.", deleteNode: "پاک کردن گره", invalidGraph: "پروندهٔ گراف معتبر نیست.", invalidValue: "مقدار واردشده معتبر نیست.", newGraph: "برنامهٔ تازه ساخته شد.",
       selectNode: "یک گره را برای ویرایش برگزینید.", zoom: "بزرگ‌نمایی",
       literalValue: "مقدار", variableName: "نام متغیر", functionName: "نام تابع",
       valueType: "گونهٔ مقدار", typeNumber: "عدد", typeBoolean: "درست‌نما", typeText: "رشته"
@@ -44,7 +44,7 @@
       true: "True", false: "False", input: "Input", output: "Output",
       selectOutput: "Now select a compatible input pin.", connected: "Connection created.",
       incompatible: "The input and output types do not match.", saved: "Graph saved.",
-      loaded: "Graph loaded.", deleted: "Node deleted.", newGraph: "New graph created.",
+      loaded: "Graph loaded.", deleted: "Node deleted.", deleteNode: "Delete node", invalidGraph: "The graph document is invalid.", invalidValue: "Enter a valid value for this type.", newGraph: "New graph created.",
       selectNode: "Select a node to edit it.", zoom: "Zoom",
       literalValue: "Value", variableName: "Variable name", functionName: "Function name",
       valueType: "Value type", typeNumber: "Number", typeBoolean: "Boolean", typeText: "Text"
@@ -360,11 +360,36 @@
     reader.onload = () => {
       try {
         const loaded = JSON.parse(String(reader.result));
-        if (loaded.formatVersion !== 1 || !Array.isArray(loaded.nodes) || !Array.isArray(loaded.connections)) throw new Error("invalid graph");
+        if (!loaded || loaded.formatVersion !== 1 ||
+            !["en", "fa", "mixed"].includes(loaded.sourceLanguage) ||
+            !Array.isArray(loaded.nodes) || !Array.isArray(loaded.connections) ||
+            (loaded.name !== undefined && typeof loaded.name !== "string") ||
+            (loaded.variables !== undefined && !Array.isArray(loaded.variables)) ||
+            (loaded.metadata !== undefined && (!loaded.metadata || typeof loaded.metadata !== "object" || Array.isArray(loaded.metadata)))) {
+          throw new Error("invalid graph document");
+        }
         const ids = new Set();
         for (const node of loaded.nodes) {
-          if (!node || typeof node.id !== "string" || ids.has(node.id) || !definitions[node.kind] ||
-              !node.position || !Number.isFinite(node.position.x) || !Number.isFinite(node.position.y)) throw new Error("invalid node");
+          if (!node || typeof node.id !== "string" || node.id.length === 0 || ids.has(node.id) ||
+              !definitions[node.kind] ||
+              (node.symbol !== undefined && typeof node.symbol !== "string") ||
+              !node.position || !Number.isFinite(node.position.x) || !Number.isFinite(node.position.y) ||
+              (node.data !== undefined && (!node.data || typeof node.data !== "object" || Array.isArray(node.data)))) {
+            throw new Error("invalid node");
+          }
+          if (node.data?.label !== undefined && typeof node.data.label !== "string") {
+            throw new Error("invalid node label");
+          }
+          if (["literal", "variable.get"].includes(node.kind)) {
+            const valueType = node.data?.valueType || "number";
+            if (!["number", "bool", "string"].includes(valueType)) throw new Error("invalid node value type");
+            if (node.kind === "literal") {
+              const value = node.data?.value ?? (valueType === "number" ? 5 : valueType === "bool" ? false : "");
+              const validValue = valueType === "number" ? typeof value === "number" && Number.isFinite(value) :
+                valueType === "bool" ? typeof value === "boolean" : typeof value === "string";
+              if (!validValue) throw new Error("invalid literal value");
+            }
+          }
           ids.add(node.id);
         }
         const nodesById = new Map(loaded.nodes.map(node => [node.id, node]));
@@ -396,7 +421,7 @@
         applyLocale();
         setStatus(t("loaded"));
       } catch {
-        setStatus("پروندهٔ گراف معتبر نیست.");
+        setStatus(t("invalidGraph"));
       }
     };
     reader.readAsText(file);
@@ -440,14 +465,29 @@
     if ($("literal-type")) node.data.valueType = $("literal-type").value;
     if ($("literal-value")) {
       const type = node.data.valueType || "number";
-      node.data.value = type === "number" ? Number($("literal-value").value) :
-        type === "bool" ? $("literal-value").value === "true" : $("literal-value").value;
+      const rawValue = $("literal-value").value;
+      if (type === "number") {
+        const numericValue = rawValue.trim() === "" ? NaN : Number(rawValue);
+        if (!Number.isFinite(numericValue)) {
+          setStatus(t("invalidValue"));
+          return;
+        }
+        node.data.value = numericValue;
+      } else if (type === "bool") {
+        if (rawValue !== "true" && rawValue !== "false") {
+          setStatus(t("invalidValue"));
+          return;
+        }
+        node.data.value = rawValue === "true";
+      } else {
+        node.data.value = rawValue;
+      }
     }
     render();
   });
   $("zoom-in").addEventListener("click", () => { zoom = Math.min(1.6, zoom + .1); $("nodes-layer").style.transform = "scale(" + zoom + ")"; $("nodes-layer").style.transformOrigin = "0 0"; $("connections").style.transform = "scale(" + zoom + ")"; $("connections").style.transformOrigin = "0 0"; $("zoom-reset").textContent = Math.round(zoom*100) + "%"; });
   $("zoom-out").addEventListener("click", () => { zoom = Math.max(.6, zoom - .1); $("nodes-layer").style.transform = "scale(" + zoom + ")"; $("nodes-layer").style.transformOrigin = "0 0"; $("connections").style.transform = "scale(" + zoom + ")"; $("connections").style.transformOrigin = "0 0"; $("zoom-reset").textContent = Math.round(zoom*100) + "%"; });
-  $("zoom-reset").addEventListener("click", () => { zoom = 1; $("nodes-layer").style.transform = ""; $("connections").style.transform = ""; $("zoom-reset").textContent = "۱۰۰٪"; });
+  $("zoom-reset").addEventListener("click", () => { zoom = 1; $("nodes-layer").style.transform = ""; $("connections").style.transform = ""; $("zoom-reset").textContent = locale === "fa" ? "۱۰۰٪" : "100%"; });
   document.addEventListener("keydown", event => { if ((event.key === "Delete" || event.key === "Backspace") && !["INPUT","TEXTAREA"].includes(document.activeElement.tagName)) deleteSelected(); });
   window.addEventListener("resize", drawConnections);
 

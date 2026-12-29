@@ -1223,20 +1223,7 @@ mod tests {
 
     #[test]
     fn reports_binary_type_errors_at_the_operator() {
-        let source = "رده برنامه {\n  تهی آغاز() {\n    چاپ(۱ + درست)؛\n  }
-    #[test]
-    fn rejects_this_in_top_level_functions() {
-        let source = "عدد شناسه() { بازگردان this؛ }";
-        let error = compile_check(source).unwrap_err();
-        assert!(error.message.contains("this"));
-    }
-
-    #[test]
-    fn accepts_this_inside_class_methods() {
-        let source = "رده بازیکن { بازیکن خود() { بازگردان this؛ } }";
-        assert!(compile_check(source).is_ok());
-    }
-\n}";
+        let source = "رده برنامه {\n  تهی آغاز() {\n    چاپ(۱ + درست)؛\n  }\n}";
         let error = compile_check(source).unwrap_err();
         assert_eq!((error.line, error.column), (3, 11));
         assert!(error.message.contains("عمل ریاضی"));
@@ -1775,6 +1762,19 @@ mod tests {
     #[test]
     fn ignores_returning_else_branch_when_checking_definite_assignment() {
         let source = "رده برنامه { تهی آغاز() { عدد شمار؛ اگر (درست) { شمار = ۱؛ } وگرنه { بازگردان؛ } چاپ(شمار)؛ } }";
+        assert!(compile_check(source).is_ok());
+    }
+
+    #[test]
+    fn rejects_this_in_top_level_functions() {
+        let source = "عدد شناسه() { بازگردان this؛ }";
+        let error = compile_check(source).unwrap_err();
+        assert!(error.message.contains("this"));
+    }
+
+    #[test]
+    fn accepts_this_inside_class_methods() {
+        let source = "رده بازیکن { بازیکن خود() { بازگردان this؛ } }";
         assert!(compile_check(source).is_ok());
     }
 

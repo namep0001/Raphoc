@@ -320,7 +320,7 @@ impl Graph {
                 let names = data.get("parameterNames").and_then(Json::array).unwrap_or(&[]);
                 if types.len() != names.len() ||
                     types.iter().any(|value| value.string().is_none_or(|ty| !valid_type(ty) || ty == "void")) ||
-                    names.iter().any(|value| value.string().is_none_or(|name| !valid_identifier_path(name) || name.contains('.'))) {
+                    names.iter().any(|value| value.string().is_none_or(|name| !valid_identifier_path(name) || name.contains('.') || matches!(name, "exec" | "next" | "value"))) {
                     return Err(GraphError::new(format!("Call node '{id}' has invalid parameter names or types")));
                 }
                 let mut unique_names = HashSet::new();
@@ -552,7 +552,10 @@ impl Graph {
                 output.push_str(&format!("if ({condition}) {{\n{then_body}}} else {{\n{else_body}}}\n"));
             }
             "loop" => {
-                let condition = if self.connection_to(node_id, "condition").is_some() {
+                if self.connection_to(node_id, "condition").is_none() {
+                    return Err(GraphError::new(format!("Loop node '{node_id}' requires a connected Boolean condition")));
+                }
+                let condition = {
                     let mut dependencies = HashSet::new();
                     let mut prelude = Vec::new();
                     let expression = self.expression(node_id, "condition", &mut dependencies, &mut prelude, temporary_index)?;
@@ -560,7 +563,7 @@ impl Graph {
                         return Err(GraphError::new("Loop conditions cannot contain value-returning call nodes yet"));
                     }
                     expression
-                } else { "true".to_string() };
+                };
                 let body = self.emit_chain(node_id, "body", active, emitted, temporary_index)?;
                 output.push_str(&format!("while ({condition}) {{\n{body}}}\n"));
                 output.push_str(&self.emit_chain(node_id, "done", active, emitted, temporary_index)?);
@@ -620,7 +623,9 @@ impl Graph {
             output.push_str("}\n");
         }
         for node in &self.nodes {
-            if matches!(node.kind.as_str(), "call" | "variable.set" | "branch" | "loop" | "return") && !emitted.contains(&node.id) {
+            let is_executable = matches!(node.kind.as_str(), "variable.set" | "branch" | "loop" | "return") ||
+                (node.kind == "call" && self.connection_to(&node.id, "exec").is_some());
+            if is_executable && !emitted.contains(&node.id) {
                 return Err(GraphError::new(format!("Execution node '{}' is not reachable from an event node", node.id)));
             }
         }
@@ -692,7 +697,7 @@ fn valid_type(value: &str) -> bool {
 fn default_value(ty: &str) -> Json {
     match ty {
         "bool" | "boolean" => Json::Bool(false),
-        "string" | "text" => Json::String(String::new()),
+        "string" | "text" | "char" | "character" => Json::String(String::new()),
         _ => Json::Number("0".into()),
     }
 }

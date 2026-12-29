@@ -9,14 +9,14 @@ const MAX_STEPS: usize = 1_000_000;
 
 #[derive(Clone, Debug)]
 enum Value {
-    Int(i64), Float(f64), Bool(bool), String(String), Character(char), Null,
+    Int(i64), Float(f32), Double(f64), Bool(bool), String(String), Character(char), Null,
     Array(Rc<RefCell<Vec<Value>>>),
     Object(Rc<RefCell<(String, HashMap<String, Value>)>>),
 }
 
 impl Value {
     fn number(&self) -> Result<f64, RuntimeError> {
-        match self { Self::Int(v) => Ok(*v as f64), Self::Float(v) => Ok(*v),
+        match self { Self::Int(v) => Ok(*v as f64), Self::Float(v) => Ok(*v as f64), Self::Double(v) => Ok(*v),
             _ => Err(RuntimeError::new("عملگر عددی به عدد نیاز دارد")) }
     }
     fn integer(&self) -> Result<i64, RuntimeError> {
@@ -27,7 +27,7 @@ impl Value {
     }
     fn display(&self) -> String {
         match self {
-            Self::Int(v) => v.to_string(), Self::Float(v) => v.to_string(),
+            Self::Int(v) => v.to_string(), Self::Float(v) => v.to_string(), Self::Double(v) => v.to_string(),
             Self::Bool(v) => if *v { "درست".into() } else { "نادرست".into() },
             Self::String(v) => v.clone(), Self::Character(v) => v.to_string(),
             Self::Null => "تهی‌ارجاع".into(),
@@ -49,8 +49,13 @@ impl Value {
         match (self, other) {
             (Self::Int(a), Self::Int(b)) => a == b,
             (Self::Float(a), Self::Float(b)) => a == b,
-            (Self::Int(a), Self::Float(b)) => integer_equals_float(*a, *b),
-            (Self::Float(a), Self::Int(b)) => integer_equals_float(*b, *a),
+            (Self::Double(a), Self::Double(b)) => a == b,
+            (Self::Float(a), Self::Double(b)) => (*a as f64) == *b,
+            (Self::Double(a), Self::Float(b)) => *a == (*b as f64),
+            (Self::Int(a), Self::Float(b)) => integer_equals_float(*a, *b as f64),
+            (Self::Float(a), Self::Int(b)) => integer_equals_float(*b, *a as f64),
+            (Self::Int(a), Self::Double(b)) => integer_equals_float(*a, *b),
+            (Self::Double(a), Self::Int(b)) => integer_equals_float(*b, *a),
             (Self::Bool(a), Self::Bool(b)) => a == b,
             (Self::String(a), Self::String(b)) => a == b,
             (Self::Character(a), Self::Character(b)) => a == b,
@@ -78,7 +83,7 @@ fn argument_conversion_cost(value: &Value, target_type: &str) -> Option<u32> {
     match target_type {
         "int" | "عدد" => if matches!(value, Value::Int(_)) { Some(0) } else { None },
         "float" | "اعشاری" => match value { Value::Float(_) => Some(0), Value::Int(_) => Some(1), _ => None },
-        "double" | "دوریز" => match value { Value::Float(_) => Some(1), Value::Int(_) => Some(2), _ => None },
+        "double" | "دوریز" => match value { Value::Double(_) => Some(0), Value::Float(_) => Some(1), Value::Int(_) => Some(2), _ => None },
         "bool" | "درست‌نما" => if matches!(value, Value::Bool(_)) { Some(0) } else { None },
         "string" | "رشته" => if matches!(value, Value::String(_)) { Some(0) } else if matches!(value, Value::Null) { Some(4) } else { None },
         "char" | "نویسه" => if matches!(value, Value::Character(_)) { Some(0) } else { None },
@@ -184,7 +189,7 @@ impl<'a> Interpreter<'a> {
                         let out = match operator.as_str() {
                             "!" => Value::Bool(!v.boolean()?),
                             "+" => v.clone(),
-                            "-" => match v { Value::Int(n) => Value::Int(n.checked_neg().ok_or_else(|| RuntimeError::new("سرریز عدد صحیح"))?), Value::Float(n) => Value::Float(-n), _ => return Err(RuntimeError::new("عملگر منفی به عدد نیاز دارد")) },
+                            "-" => match v { Value::Int(n) => Value::Int(n.checked_neg().ok_or_else(|| RuntimeError::new("سرریز عدد صحیح"))?), Value::Float(n) => Value::Float(-n), Value::Double(n) => Value::Double(-n), _ => return Err(RuntimeError::new("عملگر منفی به عدد نیاز دارد")) },
                             _ => return Err(RuntimeError::new("عملگر یکانی پشتیبانی نمی‌شود")),
                         };
                         values.insert(*result, out);
@@ -318,13 +323,19 @@ fn constant(c: &Constant) -> Result<Value, RuntimeError> {
     match c {
         Constant::Number(s) => {
             let s = normalize_number(s);
-            let suffix = s.chars().last().filter(|c| matches!(c, 'f' | 'F' | 'd' | 'D' | 'u' | 'U' | 'l' | 'L'));
-            let is_float_suffix = matches!(suffix, Some('f' | 'F' | 'd' | 'D'));
+            let suffix = s.chars().last();
             let n = s.trim_end_matches(['f','F','d','D','u','U','l','L']);
-            if !is_float_suffix && !n.contains('.') && !n.contains('e') && !n.contains('E') {
-                if let Ok(v) = n.parse::<i64>() { return Ok(Value::Int(v)); }
+            match suffix {
+                Some('f' | 'F') => n.parse::<f32>().map(Value::Float)
+                    .map_err(|_| RuntimeError::new("عدد اعشاری تک‌دقت معتبر نیست")),
+                Some('d' | 'D') => n.parse::<f64>().map(Value::Double)
+                    .map_err(|_| RuntimeError::new("عدد اعشاری دودقت معتبر نیست")),
+                _ if !n.contains('.') && !n.contains('e') && !n.contains('E') =>
+                    n.parse::<i64>().map(Value::Int)
+                        .map_err(|_| RuntimeError::new("عدد صحیح خارج از محدودهٔ پشتیبانی‌شده است")),
+                _ => n.parse::<f32>().map(Value::Float)
+                    .map_err(|_| RuntimeError::new("عدد اعشاری معتبر نیست")),
             }
-            n.parse::<f64>().map(Value::Float).map_err(|_| RuntimeError::new("عدد در زمان اجرا معتبر نیست"))
         }
         Constant::String(s) => Ok(Value::String(decode(s, '"')?)),
         Constant::Character(s) => {
@@ -353,8 +364,13 @@ fn compare_numeric(a: &Value, b: &Value) -> Option<std::cmp::Ordering> {
     match (a, b) {
         (Value::Int(x), Value::Int(y)) => Some(x.cmp(y)),
         (Value::Float(x), Value::Float(y)) => x.partial_cmp(y),
-        (Value::Int(x), Value::Float(y)) => int_float(*x, *y),
-        (Value::Float(x), Value::Int(y)) => int_float(*y, *x).map(Ordering::reverse),
+        (Value::Double(x), Value::Double(y)) => x.partial_cmp(y),
+        (Value::Float(x), Value::Double(y)) => (*x as f64).partial_cmp(y),
+        (Value::Double(x), Value::Float(y)) => x.partial_cmp(&(*y as f64)),
+        (Value::Int(x), Value::Float(y)) => int_float(*x, *y as f64),
+        (Value::Float(x), Value::Int(y)) => int_float(*y, *x as f64).map(Ordering::reverse),
+        (Value::Int(x), Value::Double(y)) => int_float(*x, *y),
+        (Value::Double(x), Value::Int(y)) => int_float(*y, *x).map(Ordering::reverse),
         _ => None,
     }
 }
@@ -372,7 +388,7 @@ fn binary(op: &str, a: Value, b: Value) -> Result<Value, RuntimeError> {
             };
             return Ok(Value::Bool(result));
         }
-        if matches!((&a, &b), (Value::Int(_) | Value::Float(_), Value::Int(_) | Value::Float(_))) {
+        if matches!((&a, &b), (Value::Int(_) | Value::Float(_) | Value::Double(_), Value::Int(_) | Value::Float(_) | Value::Double(_))) {
             return Ok(Value::Bool(false));
         }
     }
@@ -394,10 +410,15 @@ fn binary(op: &str, a: Value, b: Value) -> Result<Value, RuntimeError> {
             return result.map(Value::Int).ok_or_else(|| RuntimeError::new("سرریز عدد صحیح یا تقسیم بر صفر"));
         }
     }
-    match op {
-        "+" => Ok(Value::Float(x+y)), "-" => Ok(Value::Float(x-y)), "*" => Ok(Value::Float(x*y)),
-        "/" => Ok(Value::Float(x/y)), "%" => Ok(Value::Float(x%y)),
-        _ => Err(RuntimeError::new(format!("عملگر «{op}» پشتیبانی نمی‌شود"))),
+    let result = match op {
+        "+" => x + y, "-" => x - y, "*" => x * y,
+        "/" => x / y, "%" => x % y,
+        _ => return Err(RuntimeError::new(format!("عملگر «{op}» پشتیبانی نمی‌شود"))),
+    };
+    if matches!(a, Value::Double(_)) || matches!(b, Value::Double(_)) {
+        Ok(Value::Double(result))
+    } else {
+        Ok(Value::Float(result as f32))
     }
 }
 

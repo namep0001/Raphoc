@@ -51,6 +51,10 @@ jobs:
           python -m json.tool examples/move-forward.raphocgraph > /dev/null
           python -m json.tool visual/locales/fa.json > /dev/null
           python -m json.tool visual/locales/en.json > /dev/null
+          cargo run -p raphoc-compiler -- graph-source examples/move-forward.raphocgraph > /tmp/raphoc-graph.raphoc
+          grep -Fq 'void Update()' /tmp/raphoc-graph.raphoc
+          cargo run -p raphoc-compiler -- graph examples/move-forward.raphocgraph > /dev/null
+          cargo run -p raphoc-compiler -- graph-ir examples/move-forward.raphocgraph > /dev/null
       - name: Build
         run: cargo build --workspace --release
       - name: Benchmark interpreter

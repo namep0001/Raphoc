@@ -835,6 +835,16 @@ mod tests {
     }
 
     #[test]
+    fn infers_default_variable_declarations_from_variable_nodes() {
+        let graph = MOVEMENT.replace(
+            r#""variables":[{"name":"سرعت","type":"float","default":5.0}]"#,
+            r#""variables":[] "#
+        );
+        let source = lower_to_source(&graph).unwrap();
+        assert!(source.contains("float سرعت = 0;"));
+    }
+
+    #[test]
     fn rejects_dangling_and_type_incompatible_connections() {
         let source = MOVEMENT.replace(r#""toNode":"move","toPin":"distance""#, r#""toNode":"missing","toPin":"distance""#);
         assert!(lower_to_source(&source).unwrap_err().message.contains("missing target node"));

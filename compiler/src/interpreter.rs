@@ -472,8 +472,8 @@ mod tests {
         assert_eq!(execute(s).unwrap(), "2.5\n2.5\n2.5\n");
     }
     #[test] fn float_and_double_use_distinct_runtime_precision() {
-        let s = "تهی آغاز() { چاپ(16777217f)؛ چاپ(16777217d)؛ }";
-        assert_eq!(execute(s).unwrap(), "16777216\n16777217\n");
+        let s = "تهی آغاز() { چاپ(16777217f)؛ چاپ(16777217d)؛ چاپ(16777217f + 0f)؛ چاپ(16777217d + 0d)؛ }";
+        assert_eq!(execute(s).unwrap(), "16777216\n16777217\n16777216\n16777217\n");
     }
     #[test] fn integer_suffixes_remain_integer_literals() {
         let s = "تهی آغاز() { چاپ(12L / 2L)؛ }";

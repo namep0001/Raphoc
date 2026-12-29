@@ -48,7 +48,7 @@ impl JsonParser {
         Some(value)
     }
     fn whitespace(&mut self) {
-        while self.peek().is_some_and(char::is_whitespace) { self.cursor += 1; }
+        while matches!(self.peek(), Some(' ' | '\n' | '\r' | '\t')) { self.cursor += 1; }
     }
     fn expect(&mut self, expected: char) -> Result<(), GraphError> {
         if self.take() == Some(expected) { Ok(()) }

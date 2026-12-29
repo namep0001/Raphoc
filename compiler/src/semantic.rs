@@ -292,6 +292,7 @@ pub fn validate(program: &Program) -> Result<(), SemanticError> {
                                 body: body.clone(),
                                 line: 1,
                                 column: 1,
+                                is_static: false,
                             };
                             validate_function(&constructor)?;
                         }

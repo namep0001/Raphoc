@@ -68,6 +68,17 @@ enum PreparedTarget {
     Index { target: ValueId, index: ValueId },
 }
 
+fn is_i64_min_magnitude(expression: &Expr) -> bool {
+    let Expr::Number(value) = unlocated(expression) else { return false; };
+    let normalized: String = value.chars().map(|character| match character {
+        '۰'..='۹' => char::from_u32('0' as u32 + (character as u32 - '۰' as u32)).unwrap_or(character),
+        '٠'..='٩' => char::from_u32('0' as u32 + (character as u32 - '٠' as u32)).unwrap_or(character),
+        '٫' => '.',
+        other => other,
+    }).collect();
+    normalized.trim_end_matches(['l', 'L']) == "9223372036854775808"
+}
+
 fn unlocated(mut expression: &Expr) -> &Expr {
     while let Expr::Located { expression: inner, .. } = expression {
         expression = inner;
@@ -195,6 +206,17 @@ impl FunctionLowerer {
                 let result = self.new_value();
                 self.emit(Instruction::NewObject { result, ty: ty.clone(), arguments });
                 result
+            }
+            Expr::Unary { operator, operand }
+                if operator == "-" && is_i64_min_magnitude(operand) =>
+            {
+                // The positive magnitude of i64::MIN is one larger than i64::MAX.
+                // Lower this one spelling directly as a signed constant so the
+                // interpreter never has to represent the un-negated magnitude.
+                self.constant(Constant::Number(format!("-{}", match unlocated(operand) {
+                    Expr::Number(value) => value.clone(),
+                    _ => unreachable!("the guard only matches integer literals"),
+                })))
             }
             Expr::Unary { operator, operand } => {
                 let operand = self.lower_expression(operand);

@@ -36,6 +36,7 @@
               "functionName": { "type": "string", "minLength": 1 },
               "value": { "type": ["number", "boolean", "string"] },
               "valueType": { "enum": ["number", "bool", "string"] },
+              "numericType": { "enum": ["number", "int", "float", "double"] },
               "type": { "type": "string", "minLength": 1 },
               "operator": { "type": "string", "minLength": 1 },
               "inputType": { "type": "string", "minLength": 1 },

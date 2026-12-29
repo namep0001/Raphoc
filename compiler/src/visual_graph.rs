@@ -1367,6 +1367,30 @@ void Start() { Print(5f); }"#;
     }
 
     #[test]
+    fn exports_persian_source_with_original_identifiers_and_imports() {
+        let source = r#"استفاده رافوک.پایه؛
+تهی آغاز() {
+    عدد امتیاز = ۱۰؛
+    امتیاز = امتیاز + ۵؛
+    اگر (امتیاز > ۱۰) {
+        چاپ("برد")؛
+    } وگرنه {
+        چاپ("دوباره")؛
+    }
+}"#;
+        let tokens = crate::lexer::lex(source).unwrap();
+        let program = crate::parser::Parser::new(tokens).parse_program().unwrap();
+        crate::semantic::validate(&program).unwrap();
+        crate::typecheck::check(&program).unwrap();
+        let graph = source_to_graph(&program, "fa").unwrap();
+        let generated = validate_graph_pipeline(&graph);
+        assert!(generated.contains("void آغاز()"));
+        assert!(generated.contains("int امتیاز = 10;"));
+        assert!(generated.contains("چاپ(\"برد\");"));
+        assert!(graph.contains("\"sourceLanguage\": \"fa\""));
+    }
+
+    #[test]
     fn converts_supported_source_to_graph_and_back_through_verified_ir() {
         let source = r#"using Raphoc.Core;
 void Start() {

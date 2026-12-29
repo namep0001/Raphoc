@@ -45,6 +45,7 @@
               },
               "parameterNames": {
                 "type": "array",
+                "uniqueItems": true,
                 "items": { "type": "string", "minLength": 1 }
               },
               "returnType": { "type": "string", "minLength": 1 }

@@ -180,9 +180,12 @@ impl Parser {
     pub fn parse_program(mut self) -> Result<Program, ParseError> {
         let mut items = Vec::new();
         while !self.at_end() {
-            let (_, restricted_visibility) = self.skip_modifiers();
+            let (is_static, restricted_visibility) = self.skip_modifiers();
             if restricted_visibility {
                 return Err(self.error("دسترسی private و protected تا زمان پیاده‌سازی کنترل دسترسی پشتیبانی نمی‌شود"));
+            }
+            if is_static {
+                return Err(self.error("تعدیل‌گر static فقط برای روش‌های رده‌ای پشتیبانی می‌شود"));
             }
             if self.take_keyword("using") {
                 if self.peek().is_some_and(|t| t.kind == TokenKind::Identifier && t.lexeme == "از") {

@@ -576,6 +576,12 @@ fn verify_direct_call_arities(
                         .filter(|(arity, _, _)| *arity == arguments.len())
                         .collect();
                     if matching.is_empty() {
+                        if candidates.len() == 1 {
+                            return Err(fail(format!(
+                                "direct call to '{callee}' has {} arguments; expected {} in block {}",
+                                arguments.len(), candidates[0].0, block.id
+                            )));
+                        }
                         let expected = candidates.iter().map(|(arity, _, _)| *arity)
                             .collect::<HashSet<_>>();
                         let expected = expected.into_iter().collect::<Vec<_>>();

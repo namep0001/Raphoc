@@ -314,6 +314,12 @@ mod tests {
         assert!(module.functions[0].blocks.iter().flat_map(|b| &b.instructions)
             .any(|i| matches!(i, Instruction::Constant { value: Constant::Number(n), .. } if n == "2.5")));
     }
+    #[test]
+    fn preserves_double_suffix_when_folding() {
+        let module = optimized("دوریز پاسخ() { بازگردان 5d / 2d؛ }");
+        assert!(module.functions[0].blocks.iter().flat_map(|b| &b.instructions)
+            .any(|i| matches!(i, Instruction::Constant { value: Constant::Number(n), .. } if n == "2.5d")));
+    }
 
     #[test]
     fn folds_boolean_conditions_and_branches() {

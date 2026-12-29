@@ -237,11 +237,13 @@ fn usage() {
   raphoc graph <graph-file>
   raphoc graph-source <graph-file>
   raphoc graph-ir <graph-file>
-  raphoc graph-opt <graph-file>\n\nفرمان‌های فارسی:\n  raphoc همسان‌سازی <پرونده>\n  raphoc واژه‌ها <پرونده>\n  raphoc درخت <پرونده>\n  raphoc بررسی <پرونده>\n  raphoc اجرا <پرونده>\n  raphoc بنچمارک <پرونده> [تکرارها]\n  raphoc میانی <پرونده>\n  raphoc بهینه <پرونده>
+  raphoc graph-opt <graph-file>
+  raphoc source-to-graph <source-file>\n\nفرمان‌های فارسی:\n  raphoc همسان‌سازی <پرونده>\n  raphoc واژه‌ها <پرونده>\n  raphoc درخت <پرونده>\n  raphoc بررسی <پرونده>\n  raphoc اجرا <پرونده>\n  raphoc بنچمارک <پرونده> [تکرارها]\n  raphoc میانی <پرونده>\n  raphoc بهینه <پرونده>
   raphoc گراف <پرونده>
   raphoc گراف-منبع <پرونده>
   raphoc گراف-میانی <پرونده>
-  raphoc گراف-بهینه <پرونده>");
+  raphoc گراف-بهینه <پرونده>
+  raphoc متن-به-گراف <پرونده>");
 }
 
 fn main() {
@@ -264,6 +266,19 @@ fn main() {
     };
     match command.as_str() {
         "normalize" | "همسان‌سازی" => print!("{}", normalize(&source)),
+        "source-to-graph" | "متن-به-گراف" => match compile_source(&source) {
+            Ok(program) => {
+                let language = if is_persian_source(&source) { "fa" } else { "en" };
+                match visual_graph::source_to_graph(&program, language) {
+                    Ok(graph) => print!("{graph}"),
+                    Err(error) => { eprintln!("Source-to-graph conversion failed: {}", error.message); process::exit(1); }
+                }
+            }
+            Err(error) => {
+                eprintln!("Source compilation failed at {}:{}: {}", error.line, error.column, error.message);
+                process::exit(1);
+            }
+        },
         "graph-source" | "گراف-منبع" => match visual_graph::lower_to_source(&source) {
             Ok(generated) => print!("{generated}"),
             Err(error) => { eprintln!("Graph lowering failed: {}", error.message); process::exit(1); }

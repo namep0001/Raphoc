@@ -560,7 +560,12 @@ fn infer(expression: &Expr, context: &mut Context<'_>) -> Result<Type, TypeError
                     .or_else(|| context.functions.get(name).cloned()),
                 Expr::Member { object, name } => {
                     match infer_member_receiver(object, context)? {
-                        Type::Named(class_name) => lookup_method(context.classes, &class_name, name, &mut HashSet::new()),
+                        Type::Named(class_name) => {
+                            if context.classes.get(&class_name).is_some_and(|info| info.is_interface) {
+                                return Err(type_error(format!("فراخوانی روش از پیمان «{class_name}» تا زمان پیاده‌سازی رابط‌ها پشتیبانی نمی‌شود")));
+                            }
+                            lookup_method(context.classes, &class_name, name, &mut HashSet::new())
+                        }
                         _ => None,
                     }
                 }

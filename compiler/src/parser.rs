@@ -659,6 +659,16 @@ mod tests {
         let source = "پیمان حرکت { تهی جابه‌جا() {} }";
         assert!(Parser::new(lex(source).unwrap()).parse_program().is_err());
     }
+    #[test]
+    fn rejects_visibility_modifiers_that_are_not_enforced_yet() {
+        for source in [
+            "رده برنامه { private عدد جان؛ }",
+            "رده برنامه { protected تهی اجرا() {} }",
+            "private تهی اجرا() {}",
+        ] {
+            assert!(Parser::new(lex(source).unwrap()).parse_program().is_err(), "accepted unsupported visibility: {source}");
+        }
+    }
 
     #[test]
     fn parses_array_literals_and_index_access() {

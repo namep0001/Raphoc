@@ -232,7 +232,11 @@ impl Parser {
             let member_name = self.expect_identifier()?;
             if self.take_symbol("(") {
                 let parameters = self.parse_parameters_after_open()?;
-                let body = if self.take_symbol(";") { Vec::new() } else { self.parse_block()? };
+                let has_body = !self.take_symbol(";");
+                if kind == "interface" && has_body {
+                    return Err(self.error("پیمان تنها امضای روش را می‌پذیرد؛ بدنهٔ روش در رابط پشتیبانی نمی‌شود"));
+                }
+                let body = if has_body { self.parse_block()? } else { Vec::new() };
                 members.push(Member::Method(Function { name: member_name, return_type: ty, parameters, body, line, column, is_static }));
             } else if self.take_symbol("{") {
                 if is_static { return Err(self.error("ویژگی ایستا هنوز در مدل اجرایی پشتیبانی نمی‌شود")); }

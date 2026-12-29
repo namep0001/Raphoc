@@ -320,7 +320,7 @@ fn constant(c: &Constant) -> Result<Value, RuntimeError> {
             let s = normalize_number(s);
             let suffix = s.chars().last().filter(|c| matches!(c, 'f' | 'F' | 'd' | 'D' | 'u' | 'U' | 'l' | 'L'));
             let is_float_suffix = matches!(suffix, Some('f' | 'F' | 'd' | 'D'));
-            let n = if suffix.is_some() { &s[..s.len() - 1] } else { &s };
+            let n = s.trim_end_matches(['f','F','d','D','u','U','l','L']);
             if !is_float_suffix && !n.contains('.') && !n.contains('e') && !n.contains('E') {
                 if let Ok(v) = n.parse::<i64>() { return Ok(Value::Int(v)); }
             }
@@ -435,6 +435,14 @@ mod tests {
     #[test] fn runs_function_calls_and_arithmetic() {
         let s = "عدد جمع(عدد الف، عدد ب) { بازگردان الف + ب؛ } تهی آغاز() { چاپ(جمع(۲۰، ۲۲)); }";
         assert_eq!(execute(s).unwrap(), "42\n");
+    }
+    #[test] fn floating_suffixes_preserve_floating_point_runtime_values() {
+        let s = "تهی آغاز() { چاپ(5f / 2f)؛ چاپ(5d / 2d)؛ چاپ(5F / 2D)؛ }";
+        assert_eq!(execute(s).unwrap(), "2.5\n2.5\n2.5\n");
+    }
+    #[test] fn integer_suffixes_remain_integer_literals() {
+        let s = "تهی آغاز() { چاپ(12L / 2UL)؛ }";
+        assert_eq!(execute(s).unwrap(), "6\n");
     }
     #[test] fn runs_branches_and_loops() {
         let s = "تهی آغاز() { عدد شمار = ۰؛ تاوقتی (شمار < ۳) { چاپ(شمار)؛ شمار += ۱؛ } اگر (شمار == ۳) { چاپ(\"تمام\"); } }";

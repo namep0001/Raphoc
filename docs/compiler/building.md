@@ -6,12 +6,18 @@ The Rust compiler crate contains an early Unicode-aware bilingual lexer and pars
 
 The compiler performs structural semantic checks, primitive and class-aware type checks, definite-assignment checks, inheritance-aware member lookup, and overload resolution for functions, methods and constructors.
 
-An initial control-flow IR lowers functions, methods and constructors into numbered basic blocks. Its verifier checks block structure, value definitions and uses, dominance, return-value presence, unique parameter names, and a limited set of operand types when operands are direct constants. It validates Boolean branch conditions, numeric arithmetic/comparison operands, Boolean logical operands, and supported unary operators. It cannot infer types for values from loads, calls, fields, arrays, or object construction; this is not yet a complete typed IR. The optimizer performs constant folding, cross-block propagation for immutable temporaries, constant-branch simplification and unreachable-block pruning. There is no execution backend or native executable output.
+An initial control-flow IR lowers functions, methods and constructors into numbered basic blocks. Its verifier checks block structure, value definitions and uses, dominance, return-value presence, unique parameter names, and a limited set of operand types when operands are direct constants. It validates Boolean branch conditions, numeric arithmetic/comparison operands, Boolean logical operands, and supported unary operators. It cannot infer types for values from loads, calls, fields, arrays, or object construction; this is not yet a complete typed IR. The optimizer performs constant folding, cross-block propagation for immutable temporaries, constant-branch simplification and unreachable-block pruning. A bounded verified-IR interpreter executes a supported subset. There is not yet a native code-generation backend or native executable output.
 
-## Requirements
+## Current bootstrap requirements
 
 - Rust stable toolchain (edition 2021).
 - Cargo.
+
+Rust is required only because the current bootstrap compiler is implemented in Rust. This is a temporary implementation choice, not a Raphoc language requirement or the intended final toolchain. The language specification and runtime semantics belong to Raphoc.
+
+## Long-term build rule
+
+After the Raphoc language, runtime, standard library and native compilation path are complete, the compiler will be reimplemented in Raphoc. The self-hosted compiler must compile and rebuild itself, pass the same conformance and regression suites, and become the normal release toolchain without requiring users to install Rust. Follow the [compiler self-hosting plan](../architecture/compiler-self-hosting.md). Do not begin a line-by-line Rust translation before Raphoc can express the compiler correctly.
 
 ## Build
 

@@ -46,15 +46,22 @@ fn fold_unary(operator: &str, operand: &Constant) -> Option<Constant> {
             _ => None,
         },
         "+" | "-" => {
+            let (is_float_suffix, is_double_suffix) = match operand {
+                Constant::Number(text) => {
+                    let (_, is_float, is_double) = number_parts(text);
+                    (is_float, is_double)
+                }
+                _ => (false, false),
+            };
             if let Constant::Number(text) = operand {
-                let (normalized, is_float_suffix, is_double_suffix) = number_parts(text);
+                let (normalized, _, _) = number_parts(text);
                 if !is_float_suffix {
                     if let Ok(integer) = normalized.parse::<i64>() {
-                    return match operator {
-                        "+" => Some(Constant::Number(integer.to_string())),
-                        "-" => integer.checked_neg().map(|value| Constant::Number(value.to_string())),
-                        _ => None,
-                    };
+                        return match operator {
+                            "+" => Some(Constant::Number(integer.to_string())),
+                            "-" => integer.checked_neg().map(|value| Constant::Number(value.to_string())),
+                            _ => None,
+                        };
                     }
                 }
             }
@@ -67,7 +74,6 @@ fn fold_unary(operator: &str, operand: &Constant) -> Option<Constant> {
         _ => None,
     }
 }
-
 fn compare_integer_float(integer: i64, float: f64) -> Option<std::cmp::Ordering> {
     use std::cmp::Ordering;
     if float.is_nan() { return None; }

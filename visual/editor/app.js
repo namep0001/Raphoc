@@ -416,21 +416,34 @@
           if (node.kind === "call") {
             const parameterTypes = node.data?.parameterTypes ?? [];
             const parameterNames = node.data?.parameterNames ?? [];
-            if (!Array.isArray(parameterTypes) || parameterTypes.some(type => typeof type !== "string") ||
-                !Array.isArray(parameterNames) || parameterNames.some(name => typeof name !== "string") ||
+            if (!Array.isArray(parameterTypes) ||
+                parameterTypes.some(type => typeof type !== "string" || type.trim() === "" || type === "void") ||
+                !Array.isArray(parameterNames) ||
+                parameterNames.some(name => typeof name !== "string" || name.trim() === "" || ["exec", "next"].includes(name)) ||
+                new Set(parameterNames).size !== parameterNames.length ||
                 (parameterNames.length > 0 && parameterNames.length !== parameterTypes.length) ||
-                (node.data?.returnType !== undefined && typeof node.data.returnType !== "string")) {
+                (node.data?.returnType !== undefined &&
+                  (typeof node.data.returnType !== "string" || node.data.returnType.trim() === ""))) {
               throw new Error("invalid call signature");
             }
           }
           if (node.kind === "operator") {
             for (const key of ["inputType", "outputType"]) {
-              if (node.data?.[key] !== undefined && typeof node.data[key] !== "string") {
+              if (node.data?.[key] !== undefined &&
+                  (typeof node.data[key] !== "string" || node.data[key].trim() === "")) {
                 throw new Error("invalid operator type");
               }
             }
           }
+          if (node.kind === "variable.get" && node.data?.type !== undefined &&
+              (typeof node.data.type !== "string" || node.data.type.trim() === "")) {
+            throw new Error("invalid variable type");
+          }
           if (["literal", "variable.get"].includes(node.kind)) {
+            if (node.data?.valueType !== undefined &&
+                (typeof node.data.valueType !== "string" || node.data.valueType.trim() === "")) {
+              throw new Error("invalid node value type");
+            }
             const valueType = node.data?.valueType || "number";
             if (!["number", "bool", "string"].includes(valueType)) throw new Error("invalid node value type");
             if (node.kind === "literal") {

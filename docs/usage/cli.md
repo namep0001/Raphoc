@@ -70,6 +70,16 @@ Convert Persian keywords to their internal English spellings for compiler debugg
 cargo run -p raphoc-compiler -- normalize examples/hello-fa.raphoc
 ```
 
+## Export text source as a visual graph
+
+Convert one top-level, parameterless `void` function into a version-1 `.raphocgraph` document:
+
+```sh
+cargo run -p raphoc-compiler -- source-to-graph examples/graph-roundtrip.raphoc > program.raphocgraph
+```
+
+The initial exporter supports top-level local declarations, direct variable assignments, function-call statements, `if`/`else`, condition-driven `while`, and void returns. Classes, multiple functions, parameters, `for`, `break`, `continue`, nested local declarations and non-void returns are rejected with an explicit diagnostic. The exported graph can be passed to `graph`, `graph-ir` or `graph-opt`.
+
 ## Compile a visual graph
 
 The compiler accepts version-1 `.raphocgraph` JSON files. The initial lowering supports event entry points, typed literals and variables, arithmetic expressions, calls, branches, condition-driven loops, assignments and returns.
@@ -98,7 +108,7 @@ Run the IR optimizer, verify the optimized graph module again, and print it:
 cargo run -p raphoc-compiler -- graph-opt examples/move-forward.raphocgraph
 ```
 
-Persian aliases: `گراف-منبع`, `گراف`, `گراف-میانی` and `گراف-بهینه`. The commands inspect and compile the graph; they do not execute external engine calls. Shared execution tails, data-dependent cycles and loop conditions containing value-returning call nodes are currently rejected or unsupported.
+Persian aliases: `متن-به-گراف`, `گراف-منبع`, `گراف`, `گراف-میانی` and `گراف-بهینه`. The commands inspect and compile the graph; they do not execute external engine calls. Shared execution tails, data-dependent cycles and loop conditions containing value-returning call nodes are currently rejected or unsupported.
 
 ## Persian command aliases
 

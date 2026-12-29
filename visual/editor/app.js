@@ -4,7 +4,7 @@
     fa: {
       dir: "rtl", subtitle: "برنامه‌نویسی دیداری", document: "پرونده", fresh: "تازه", open: "گشودن", save: "ذخیره",
       palette: "افزودن گره", flow: "جریان برنامه", data: "داده و محاسبه", actions: "کنش‌ها",
-      event: "رویداد آغاز", branch: "شرط", loop: "حلقه", variable: "خواندن متغیر", operator: "عملگر ریاضی",
+      event: "رویداد آغاز", branch: "شرط", loop: "حلقه", variable: "خواندن متغیر", setVariable: "نوشتن متغیر", operator: "عملگر ریاضی",
       literal: "مقدار ثابت", call: "فراخوانی تابع", return: "بازگرداندن",
       help: "برای پیوند دادن گره‌ها، خروجی را برگزینید و سپس ورودی سازگار را بزنید.",
       canvasHint: "گره‌ها را بکشید و به هم پیوند دهید", emptyTitle: "برنامه‌ات را بساز",
@@ -28,7 +28,7 @@
     en: {
       dir: "ltr", subtitle: "Visual programming", document: "Document", fresh: "New", open: "Open", save: "Save",
       palette: "Add node", flow: "Program flow", data: "Data and math", actions: "Actions",
-      event: "Start event", branch: "Branch", loop: "Loop", variable: "Get variable", operator: "Math operator",
+      event: "Start event", branch: "Branch", loop: "Loop", variable: "Get variable", setVariable: "Set variable", operator: "Math operator",
       literal: "Literal value", call: "Call function", return: "Return",
       help: "Connect nodes by selecting an output pin, then a compatible input pin.",
       canvasHint: "Drag nodes and connect their pins", emptyTitle: "Build your program",
@@ -174,7 +174,7 @@
     const ids = {
       "editor-subtitle":"subtitle","document-label":"document","new-graph":"fresh","open-graph":"open","save-graph":"save",
       "palette-title":"palette","group-flow":"flow","group-data":"data","group-actions":"actions",
-      "add-event":"event","add-branch":"branch","add-loop":"loop","add-variable":"variable","add-operator":"operator",
+      "add-event":"event","add-branch":"branch","add-loop":"loop","add-variable":"variable","add-variable-set":"setVariable","add-operator":"operator",
       "add-literal":"literal","add-call":"call","add-return":"return","palette-help":"help",
       "canvas-hint":"canvasHint","empty-title":"emptyTitle","empty-description":"emptyDescription",
       "inspector-title":"inspector","inspector-empty-title":"noSelection","inspector-empty-description":"noSelectionText",

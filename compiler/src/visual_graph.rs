@@ -1301,6 +1301,20 @@ mod tests {
     }"#;
 
     #[test]
+    fn preserves_float_suffixes_in_text_to_graph_round_trips() {
+        let source = r#"using Raphoc.Core;
+void Start() { Print(5f); }"#;
+        let tokens = crate::lexer::lex(source).unwrap();
+        let program = crate::parser::Parser::new(tokens).parse_program().unwrap();
+        crate::semantic::validate(&program).unwrap();
+        crate::typecheck::check(&program).unwrap();
+        let graph = source_to_graph(&program, "en").unwrap();
+        assert!(graph.contains("\"numericType\":\"float\""));
+        let round_trip_source = validate_graph_pipeline(&graph);
+        assert!(round_trip_source.contains("Print(5f);"));
+    }
+
+    #[test]
     fn converts_supported_source_to_graph_and_back_through_verified_ir() {
         let source = r#"using Raphoc.Core;
 void Start() {

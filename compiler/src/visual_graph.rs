@@ -347,8 +347,9 @@ impl Graph {
                 if !matches!(ty, "number" | "bool" | "string") {
                     return Err(GraphError::new(format!("Literal node '{id}' has unsupported value type '{ty}'")));
                 }
-                if data.get("numericType").and_then(Json::string).is_some_and(|ty| !matches!(ty, "int" | "float" | "double" | "number")) {
-                    return Err(GraphError::new(format!("Literal node '{id}' has unsupported numericType")));
+                if data.get("numericType").and_then(Json::string).is_some_and(|numeric_type|
+                    ty != "number" || !matches!(numeric_type, "int" | "float" | "double" | "number")) {
+                    return Err(GraphError::new(format!("Literal node '{id}' has unsupported numericType for valueType '{ty}'")));
                 }
                 let value = data.get("value").cloned().unwrap_or_else(|| default_value(ty));
                 literal_source(&value, data.get("numericType").and_then(Json::string).unwrap_or(ty))?;

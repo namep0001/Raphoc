@@ -133,6 +133,7 @@ struct Context<'a> {
     functions: &'a HashMap<String, Vec<MethodInfo>>,
     scopes: Vec<HashMap<String, Type>>,
     expected_return: Type,
+    is_static: bool,
     allow_unresolved_external: bool,
     loop_depth: usize,
 }
@@ -150,6 +151,7 @@ impl<'a> Context<'a> {
             functions,
             scopes: vec![HashMap::new()],
             expected_return,
+            is_static: false,
             allow_unresolved_external: true,
             loop_depth: 0,
         }
@@ -172,7 +174,11 @@ impl<'a> Context<'a> {
         for scope in self.scopes.iter().rev() {
             if let Some(ty) = scope.get(name) { return ty.clone(); }
         }
-        lookup_field(self.classes, self.class_name, name, &mut HashSet::new()).unwrap_or(Type::Unknown)
+        if self.is_static {
+            Type::Unknown
+        } else {
+            lookup_field(self.classes, self.class_name, name, &mut HashSet::new()).unwrap_or(Type::Unknown)
+        }
     }
 }
 
@@ -412,7 +418,7 @@ fn infer(expression: &Expr, context: &mut Context<'_>) -> Result<Type, TypeError
         Expr::Boolean(_) => Ok(Type::Boolean),
         Expr::Null => Ok(Type::Null),
         Expr::This => {
-            if context.class_name.is_empty() {
+            if context.is_static || context.class_name.is_empty() {
                 Err(type_error("ارجاع «this» فقط درون عضو نمونه‌ای یک رده مجاز است"))
             } else {
                 Ok(Type::Named(context.class_name.to_string()))
@@ -1156,6 +1162,7 @@ pub fn check(program: &Program) -> Result<(), TypeError> {
                                 check_return_coverage(&function.name, &return_type, &function.body).map_err(|error| error.at(function.line, function.column))?;
                             }
                             let mut context = Context::new(name, &classes, &functions, return_type);
+                            context.is_static = function.is_static;
                             context.allow_unresolved_external = allow_unresolved_external;
                             for parameter in &function.parameters { context.declare(&parameter.name, type_from_name(&parameter.ty)); }
                             check_statements(&function.body, &mut context).map_err(|error| error.at(function.line, function.column))?;

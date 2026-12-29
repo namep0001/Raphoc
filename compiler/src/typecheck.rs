@@ -1886,6 +1886,11 @@ mod tests {
         let source = "رده برنامه { تهی اجرا() {} ایستا تهی آغاز() { اجرا()؛ } }";
         assert!(compile_check(source).is_err());
     }
+    #[test]
+    fn rejects_class_qualified_static_calls_until_runtime_dispatch_exists() {
+        let source = "رده ابزار { ایستا تهی بازنشانی() {} } رده برنامه { تهی آغاز() { ابزار.بازنشانی()؛ } }";
+        assert!(compile_check(source).is_err());
+    }
 
 
     #[test]

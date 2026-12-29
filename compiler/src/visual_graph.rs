@@ -416,13 +416,27 @@ impl Graph {
     }
     fn node(&self, id: &str) -> &Node { &self.nodes[self.by_id[id]] }
 
-    fn expression(&self, node_id: &str, pin_id: &str, active: &mut HashSet<String>) -> Result<String, GraphError> {
+    fn expression(
+        &self,
+        node_id: &str,
+        pin_id: &str,
+        active: &mut HashSet<String>,
+        prelude: &mut Vec<String>,
+        temporary_index: &mut usize,
+    ) -> Result<String, GraphError> {
         let connection = self.connection_to(node_id, pin_id)
             .ok_or_else(|| GraphError::new(format!("Required value input '{}.{}' is not connected", node_id, pin_id)))?;
-        self.expression_node(&connection.from_node, &connection.from_pin, active)
+        self.expression_node(&connection.from_node, &connection.from_pin, active, prelude, temporary_index)
     }
 
-    fn expression_node(&self, node_id: &str, output_pin: &str, active: &mut HashSet<String>) -> Result<String, GraphError> {
+    fn expression_node(
+        &self,
+        node_id: &str,
+        output_pin: &str,
+        active: &mut HashSet<String>,
+        prelude: &mut Vec<String>,
+        temporary_index: &mut usize,
+    ) -> Result<String, GraphError> {
         if !active.insert(node_id.to_string()) {
             return Err(GraphError::new(format!("Data dependency cycle detected at node '{node_id}'")));
         }
@@ -435,8 +449,8 @@ impl Graph {
             }
             "variable.get" if output_pin == "value" => node.symbol.clone(),
             "operator" if output_pin == "value" => {
-                let left = self.expression(node_id, "left", active)?;
-                let right = self.expression(node_id, "right", active)?;
+                let left = self.expression(node_id, "left", active, prelude, temporary_index)?;
+                let right = self.expression(node_id, "right", active, prelude, temporary_index)?;
                 let operator = node.data.get("operator").and_then(Json::string).unwrap_or(&node.symbol);
                 let operator = match operator {
                     "add" => "+", "subtract" => "-", "multiply" => "*", "divide" => "/", "modulo" => "%",
@@ -447,14 +461,24 @@ impl Graph {
                 }
                 format!("({left} {operator} {right})")
             }
-            "call" if output_pin == "value" => self.call_expression(node)?,
+            "call" if output_pin == "value" => {
+                let return_type = node.data.get("returnType").and_then(Json::string).unwrap_or("void");
+                if return_type == "void" {
+                    return Err(GraphError::new(format!("Void call node '{}' cannot be used as a value", node.id)));
+                }
+                let call = self.call_expression(node, prelude, temporary_index)?;
+                let temporary = format!("__raphoc_graph_value_{}", *temporary_index);
+                *temporary_index += 1;
+                prelude.push(format!("{return_type} {temporary} = {call};"));
+                temporary
+            },
             _ => return Err(GraphError::new(format!("Node '{node_id}' of kind '{}' cannot provide value pin '{output_pin}'", node.kind))),
         };
         active.remove(node_id);
         Ok(expression)
     }
 
-    fn call_expression(&self, node: &Node) -> Result<String, GraphError> {
+    fn call_expression(&self, node: &Node, prelude: &mut Vec<String>, temporary_index: &mut usize) -> Result<String, GraphError> {
         let return_type = node.data.get("returnType").and_then(Json::string).unwrap_or("void");
         if return_type == "void" {
             return Err(GraphError::new(format!("Void call node '{}' cannot be used as a value", node.id)));
@@ -468,7 +492,7 @@ impl Graph {
         for parameter in parameter_names {
             let name = parameter.string().ok_or_else(|| GraphError::new(format!("Call node '{}' has an invalid parameter name", node.id)))?;
             let mut active = HashSet::new();
-            arguments.push(self.expression(&node.id, name, &mut active)?);
+            arguments.push(self.expression(&node.id, name, &mut active, prelude, temporary_index)?);
         }
         Ok(format!("{}({})", node.symbol, arguments.join(", ")))
     }
@@ -489,20 +513,29 @@ impl Graph {
         let mut output = String::new();
         match node.kind.as_str() {
             "call" => {
-                let call = self.call_statement(node)?;
+                let mut prelude = Vec::new();
+                let mut temporary_index = 0;
+                let call = self.call_statement(node, &mut prelude, &mut temporary_index)?;
+                for statement in prelude { output.push_str(&statement); output.push('\n'); }
                 output.push_str(&call);
                 output.push('\n');
                 output.push_str(&self.emit_chain(node_id, "next", active, emitted)?);
             }
             "variable.set" => {
                 let mut dependencies = HashSet::new();
-                let value = self.expression(node_id, "value", &mut dependencies)?;
+                let mut prelude = Vec::new();
+                let mut temporary_index = 0;
+                let value = self.expression(node_id, "value", &mut dependencies, &mut prelude, &mut temporary_index)?;
+                for statement in prelude { output.push_str(&statement); output.push('\n'); }
                 output.push_str(&format!("{} = {};\n", node.symbol, value));
                 output.push_str(&self.emit_chain(node_id, "next", active, emitted)?);
             }
             "branch" => {
                 let mut dependencies = HashSet::new();
-                let condition = self.expression(node_id, "condition", &mut dependencies)?;
+                let mut prelude = Vec::new();
+                let mut temporary_index = 0;
+                let condition = self.expression(node_id, "condition", &mut dependencies, &mut prelude, &mut temporary_index)?;
+                for statement in prelude { output.push_str(&statement); output.push('\n'); }
                 let then_body = self.emit_chain(node_id, "true", active, emitted)?;
                 let else_body = self.emit_chain(node_id, "false", active, emitted)?;
                 output.push_str(&format!("if ({condition}) {{\n{then_body}}} else {{\n{else_body}}}\n"));
@@ -510,7 +543,13 @@ impl Graph {
             "loop" => {
                 let condition = if self.connection_to(node_id, "condition").is_some() {
                     let mut dependencies = HashSet::new();
-                    self.expression(node_id, "condition", &mut dependencies)?
+                    let mut prelude = Vec::new();
+                    let mut temporary_index = 0;
+                    let expression = self.expression(node_id, "condition", &mut dependencies, &mut prelude, &mut temporary_index)?;
+                    if !prelude.is_empty() {
+                        return Err(GraphError::new("Loop conditions cannot contain value-returning call nodes yet"));
+                    }
+                    expression
                 } else { "true".to_string() };
                 let body = self.emit_chain(node_id, "body", active, emitted)?;
                 output.push_str(&format!("while ({condition}) {{\n{body}}}\n"));
@@ -519,7 +558,10 @@ impl Graph {
             "return" => {
                 if self.connection_to(node_id, "value").is_some() {
                     let mut dependencies = HashSet::new();
-                    let value = self.expression(node_id, "value", &mut dependencies)?;
+                    let mut prelude = Vec::new();
+                    let mut temporary_index = 0;
+                    let value = self.expression(node_id, "value", &mut dependencies, &mut prelude, &mut temporary_index)?;
+                    for statement in prelude { output.push_str(&statement); output.push('\n'); }
                     output.push_str(&format!("return {value};\n"));
                 } else { output.push_str("return;\n"); }
             }
@@ -530,7 +572,7 @@ impl Graph {
         Ok(output)
     }
 
-    fn call_statement(&self, node: &Node) -> Result<String, GraphError> {
+    fn call_statement(&self, node: &Node, prelude: &mut Vec<String>, temporary_index: &mut usize) -> Result<String, GraphError> {
         let parameter_types = node.data.get("parameterTypes").and_then(Json::array).unwrap_or(&[]);
         let parameter_names = node.data.get("parameterNames").and_then(Json::array).unwrap_or(&[]);
         if parameter_names.len() != parameter_types.len() {
@@ -540,7 +582,7 @@ impl Graph {
         for parameter in parameter_names {
             let name = parameter.string().ok_or_else(|| GraphError::new(format!("Call node '{}' has an invalid parameter name", node.id)))?;
             let mut active = HashSet::new();
-            arguments.push(self.expression(&node.id, name, &mut active)?);
+            arguments.push(self.expression(&node.id, name, &mut active, prelude, temporary_index)?);
         }
         Ok(format!("{}({});", node.symbol, arguments.join(", ")))
     }

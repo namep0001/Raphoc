@@ -381,7 +381,13 @@ fn infer(expression: &Expr, context: &mut Context<'_>) -> Result<Type, TypeError
         Expr::Character(_) => Ok(Type::Character),
         Expr::Boolean(_) => Ok(Type::Boolean),
         Expr::Null => Ok(Type::Null),
-        Expr::This => Ok(Type::Named(context.class_name.to_string())),
+        Expr::This => {
+            if context.class_name.is_empty() {
+                Err(type_error("ارجاع «this» فقط درون عضو نمونه‌ای یک رده مجاز است"))
+            } else {
+                Ok(Type::Named(context.class_name.to_string()))
+            }
+        },
         Expr::New { ty, arguments } => {
             let info = context.classes.get(ty)
                 .ok_or_else(|| type_error(format!("رده یا ساختار «{ty}» شناخته‌شده نیست")))?;
@@ -1217,7 +1223,20 @@ mod tests {
 
     #[test]
     fn reports_binary_type_errors_at_the_operator() {
-        let source = "رده برنامه {\n  تهی آغاز() {\n    چاپ(۱ + درست)؛\n  }\n}";
+        let source = "رده برنامه {\n  تهی آغاز() {\n    چاپ(۱ + درست)؛\n  }
+    #[test]
+    fn rejects_this_in_top_level_functions() {
+        let source = "عدد شناسه() { بازگردان this؛ }";
+        let error = compile_check(source).unwrap_err();
+        assert!(error.message.contains("this"));
+    }
+
+    #[test]
+    fn accepts_this_inside_class_methods() {
+        let source = "رده بازیکن { بازیکن خود() { بازگردان this؛ } }";
+        assert!(compile_check(source).is_ok());
+    }
+\n}";
         let error = compile_check(source).unwrap_err();
         assert_eq!((error.line, error.column), (3, 11));
         assert!(error.message.contains("عمل ریاضی"));

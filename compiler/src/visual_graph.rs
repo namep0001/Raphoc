@@ -765,7 +765,7 @@ mod tests {
     fn rejects_dangling_and_type_incompatible_connections() {
         let source = MOVEMENT.replace(r#""toNode":"move","toPin":"distance""#, r#""toNode":"missing","toPin":"distance""#);
         assert!(lower_to_source(&source).unwrap_err().message.contains("missing target node"));
-        let source = MOVEMENT.replace(r#""fromNode":"speed","fromPin":"value""#, r#""fromNode":"event","fromPin":"exec""#);
+        let source = MOVEMENT.replace(r#""inputType":"float""#, r#""inputType":"bool""#);
         assert!(lower_to_source(&source).unwrap_err().message.contains("incompatible types"));
     }
 

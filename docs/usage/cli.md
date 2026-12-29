@@ -70,6 +70,30 @@ Convert Persian keywords to their internal English spellings for compiler debugg
 cargo run -p raphoc-compiler -- normalize examples/hello-fa.raphoc
 ```
 
+## Compile a visual graph
+
+The compiler accepts version-1 `.raphocgraph` JSON files. The initial lowering supports event entry points, typed literals and variables, arithmetic expressions, calls, branches, condition-driven loops, assignments and returns.
+
+Print the generated Raphoc source:
+
+```sh
+cargo run -p raphoc-compiler -- graph-source examples/move-forward.raphocgraph
+```
+
+Print the shared syntax tree after graph validation, source lowering, parsing, semantic validation and type checking:
+
+```sh
+cargo run -p raphoc-compiler -- graph examples/move-forward.raphocgraph
+```
+
+Lower the graph AST into control-flow IR and verify it:
+
+```sh
+cargo run -p raphoc-compiler -- graph-ir examples/move-forward.raphocgraph
+```
+
+Persian aliases: `گراف-منبع`, `گراف` and `گراف-میانی`. The commands inspect and compile the graph; they do not execute external engine calls. Shared execution tails, data-dependent cycles and loop conditions containing value-returning call nodes are currently rejected or unsupported.
+
 ## Persian command aliases
 
 Persian source projects may use fully Persian command names:
@@ -80,6 +104,9 @@ raphoc درخت examples/hello-fa.raphoc
 raphoc بررسی examples/hello-fa.raphoc
 raphoc میانی examples/hello-fa.raphoc
 raphoc بهینه examples/hello-fa.raphoc
+raphoc گراف-منبع examples/move-forward.raphocgraph
+raphoc گراف examples/move-forward.raphocgraph
+raphoc گراف-میانی examples/move-forward.raphocgraph
 raphoc همسان‌سازی examples/hello-fa.raphoc
 ```
 
@@ -97,6 +124,9 @@ The aliases run the same compiler stages as their English counterparts.
 | `bench` | Measure repeated execution of a supported IR program |
 | `ir` | Validate a source file and print its control-flow IR |
 | `opt` | Validate, propagate and fold constants, simplify constant branches, remove unreachable blocks, verify again, and print optimized IR |
+| `graph-source` | Validate a visual graph and print generated Raphoc source |
+| `graph` | Lower a visual graph into the shared AST after semantic and type checks |
+| `graph-ir` | Lower a visual graph into verified control-flow IR |
 
 ## Not available yet
 

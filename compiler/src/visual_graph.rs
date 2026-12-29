@@ -750,7 +750,8 @@ fn default_value(ty: &str) -> Json {
     match ty {
         "bool" | "boolean" => Json::Bool(false),
         "string" | "text" | "char" | "character" => Json::String(String::new()),
-        _ => Json::Number("0".into()),
+        "int" | "integer" | "float" | "double" | "number" | "long" | "short" | "byte" => Json::Number("0".into()),
+        _ => Json::Null,
     }
 }
 
@@ -768,6 +769,7 @@ fn literal_source(value: &Json, ty: &str) -> Result<String, GraphError> {
             Json::String(value) => Ok(quote_source_string(value)),
             _ => Err(GraphError::new("Text graph values must be JSON strings")),
         },
+        _ if matches!(value, Json::Null) => Ok("null".into()),
         _ => Err(GraphError::new(format!("Unsupported graph literal type '{ty}'"))),
     }
 }

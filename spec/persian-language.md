@@ -94,6 +94,18 @@ These names are design proposals, not implemented APIs. The final library must a
 
 The language should accept ASCII digits in all modes and may accept Persian and Arabic-Indic digits in Persian mode. Decimal separators and digit normalization must be specified precisely; the editor must never silently alter string contents.
 
-## Coined terminology
+## Complete Persian terminology policy
 
-New terms belong in `persian-glossary.md` with a definition, pronunciation where useful, and rationale. Coining a word is not permission to produce unnatural or inconsistent Persian. Review by fluent Persian technical writers is required before stabilization.
+Persian mode must cover the entire user-facing language experience: grammar, primitive and compound type names, built-ins, standard library, package tools, compiler commands, diagnostics, editor interface, tutorials and reference documentation. A Persian user must not need English vocabulary to write, build, debug or understand a normal program.
+
+Use an established Persian word when it is clear and natural. If no suitable Persian equivalent exists, coin a Persian word. Do not leave an English technical term as the permanent Persian-facing name, and do not rely on transliteration as a substitute for Persian word formation. A coined term must be technically precise, pronounceable, concise where practical, distinguishable from existing terms and reviewed by fluent Persian technical writers.
+
+Every proposal must be recorded in `persian-glossary.md` with:
+- The underlying technical concept and exact definition.
+- Persian spelling and pronunciation where useful.
+- Word-formation rationale and rejected alternatives.
+- Status: proposed, reviewed or accepted.
+- First release/version in which it becomes stable.
+- Tests and documentation locations proving consistent use.
+
+No proposed term becomes a stable keyword or public API until its meaning and spelling are reviewed. Once accepted, it must be used consistently throughout the Persian compiler, library, editor and documentation. English remains a parallel authoring mode and may map to the same semantic representation; it must never be a prerequisite for Persian mode.

@@ -315,6 +315,9 @@ impl Graph {
             if matches!(kind.as_str(), "call" | "variable.get" | "variable.set" | "event") && !valid_identifier_path(&symbol) {
                 return Err(GraphError::new(format!("Node '{id}' has an invalid or missing symbol '{symbol}'")));
             }
+            if kind == "event" && data.get("functionName").and_then(Json::string).is_some_and(|name| !valid_identifier_path(name) || name.contains('.')) {
+                return Err(GraphError::new(format!("Event node '{id}' has an invalid functionName")));
+            }
             if kind == "call" {
                 let types = data.get("parameterTypes").and_then(Json::array).unwrap_or(&[]);
                 let names = data.get("parameterNames").and_then(Json::array).unwrap_or(&[]);
@@ -582,6 +585,7 @@ impl Graph {
                 let then_body = self.emit_chain(node_id, "true", active, emitted, temporary_index, call_values)?;
                 let else_body = self.emit_chain(node_id, "false", active, emitted, temporary_index, call_values)?;
                 output.push_str(&format!("if ({condition}) {{\n{then_body}}} else {{\n{else_body}}}\n"));
+                output.push_str(&self.emit_chain(node_id, "next", active, emitted, temporary_index, call_values)?);
             }
             "loop" => {
                 if self.connection_to(node_id, "condition").is_none() {
@@ -660,7 +664,8 @@ impl Graph {
             let event_name = match event.symbol.as_str() {
                 "event.start" | "رویداد.آغاز" => "Start".to_string(),
                 "event.update" | "رویداد.به‌روزرسانی" => "Update".to_string(),
-                _ => format!("Event{}", index + 1),
+                _ => event.data.get("functionName").and_then(Json::string)
+                    .map(str::to_string).unwrap_or_else(|| format!("Event{}", index + 1)),
             };
             if !event_names.insert(event_name.clone()) {
                 return Err(GraphError::new(format!("Multiple event nodes map to function '{event_name}'")));
@@ -717,7 +722,7 @@ fn node_pin(node: &Node, name: &str) -> Option<Pin> {
         "branch" => match name {
             "exec" => Pin { direction: Direction::Input, kind: "exec".into() },
             "condition" => Pin { direction: Direction::Input, kind: "bool".into() },
-            "true" | "false" => Pin { direction: Direction::Output, kind: "exec".into() },
+            "true" | "false" | "next" => Pin { direction: Direction::Output, kind: "exec".into() },
             _ => return None,
         },
         "loop" => match name {

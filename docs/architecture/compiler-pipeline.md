@@ -39,7 +39,7 @@ Graph-to-Raphoc source lowering     |
                   |
                   v
           IR verification
-             /       \\
+             /       \
             v         v
        Optimizer   Bounded interpreter
             |

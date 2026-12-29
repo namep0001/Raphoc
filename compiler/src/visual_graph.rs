@@ -1,4 +1,5 @@
 use std::collections::{HashMap, HashSet};
+use crate::parser::{Expr, Function, Item, Program, Statement};
 
 #[derive(Debug, Clone, PartialEq)]
 enum Json {
@@ -782,6 +783,468 @@ fn literal_source(value: &Json, ty: &str) -> Result<String, GraphError> {
 
 pub fn lower_to_source(source: &str) -> Result<String, GraphError> {
     Graph::parse(source)?.lower()
+}
+
+
+
+#[derive(Clone)]
+struct SourceFunctionSignature {
+    parameters: Vec<(String, String)>,
+    return_type: String,
+}
+
+#[derive(Clone)]
+struct SourceEndpoint {
+    node: String,
+    pin: String,
+}
+
+struct SourceGraphBuilder {
+    nodes: Vec<String>,
+    connections: Vec<String>,
+    variables: Vec<(String, String, String)>,
+    variable_types: HashMap<String, String>,
+    signatures: HashMap<String, SourceFunctionSignature>,
+    next_id: usize,
+}
+
+impl SourceGraphBuilder {
+    fn new(signatures: HashMap<String, SourceFunctionSignature>) -> Self {
+        Self {
+            nodes: Vec::new(),
+            connections: Vec::new(),
+            variables: Vec::new(),
+            variable_types: HashMap::new(),
+            signatures,
+            next_id: 0,
+        }
+    }
+
+    fn add_node(&mut self, kind: &str, symbol: &str, data: &str) -> String {
+        let id = format!("node-{}", self.next_id);
+        let x = 80 + (self.next_id % 5) * 220;
+        let y = 80 + (self.next_id / 5) * 150;
+        self.next_id += 1;
+        self.nodes.push(format!(
+            "{{\"id\":{},\"kind\":{},\"symbol\":{},\"position\":{{\"x\":{},\"y\":{}}},\"data\":{}}}",
+            json_quote(&id), json_quote(kind), json_quote(symbol), x, y, data
+        ));
+        id
+    }
+
+    fn connect(&mut self, from_node: &str, from_pin: &str, to_node: &str, to_pin: &str) {
+        self.connections.push(format!(
+            "{{\"fromNode\":{},\"fromPin\":{},\"toNode\":{},\"toPin\":{}}}",
+            json_quote(from_node), json_quote(from_pin), json_quote(to_node), json_quote(to_pin)
+        ));
+    }
+
+    fn connect_exec(&mut self, previous: Option<SourceEndpoint>, node: &str) {
+        if let Some(previous) = previous {
+            self.connect(&previous.node, &previous.pin, node, "exec");
+        }
+    }
+
+    fn expression_type(&self, expression: &Expr) -> Result<String, GraphError> {
+        match expression {
+            Expr::Located { expression, .. } | Expr::Group(expression) => self.expression_type(expression),
+            Expr::Number(value) => {
+                let normalized = normalize_graph_number(value)?;
+                Ok(if normalized.contains('.') || normalized.contains('e') || normalized.contains('E') { "double" } else { "int" }.into())
+            }
+            Expr::String(_) => Ok("string".into()),
+            Expr::Boolean(_) => Ok("bool".into()),
+            Expr::Name(name) => self.variable_types.get(name).cloned()
+                .ok_or_else(|| GraphError::new(format!("Cannot export unresolved variable '{name}' to a graph"))),
+            Expr::Binary { left, operator, right } => {
+                if matches!(operator.as_str(), "==" | "!=" | "<" | "<=" | ">" | ">=" | "&&" | "||") {
+                    Ok("bool".into())
+                } else if operator == "+" {
+                    let left_type = self.expression_type(left)?;
+                    let right_type = self.expression_type(right)?;
+                    if left_type == "string" || right_type == "string" { Ok("string".into()) }
+                    else if left_type == "double" || right_type == "double" { Ok("double".into()) }
+                    else if left_type == "float" || right_type == "float" { Ok("float".into()) }
+                    else { Ok("int".into()) }
+                } else {
+                    let left_type = self.expression_type(left)?;
+                    let right_type = self.expression_type(right)?;
+                    if left_type == "double" || right_type == "double" { Ok("double".into()) }
+                    else if left_type == "float" || right_type == "float" { Ok("float".into()) }
+                    else { Ok("int".into()) }
+                }
+            }
+            Expr::Call { callee, .. } => {
+                let name = expression_path(callee)
+                    .ok_or_else(|| GraphError::new("Only named function calls can be exported to visual graphs"))?;
+                self.signatures.get(&name).map(|signature| signature.return_type.clone())
+                    .ok_or_else(|| GraphError::new(format!("Return type for call '{name}' is not known; declare its signature before exporting it")))
+            }
+            _ => Err(GraphError::new("This expression is outside the initial text-to-graph subset")),
+        }
+    }
+
+    fn add_expression(&mut self, expression: &Expr) -> Result<SourceEndpoint, GraphError> {
+        match expression {
+            Expr::Located { expression, .. } | Expr::Group(expression) => self.add_expression(expression),
+            Expr::Number(value) => {
+                let normalized = normalize_graph_number(value)?;
+                let id = self.add_node("literal", &normalized, &format!("{{\"valueType\":\"number\",\"value\":{normalized}}}"));
+                Ok(SourceEndpoint { node: id, pin: "value".into() })
+            }
+            Expr::String(value) => {
+                let decoded = decode_source_string(value)?;
+                let id = self.add_node("literal", "text", &format!("{{\"valueType\":\"string\",\"value\":{}}}", json_quote(&decoded)));
+                Ok(SourceEndpoint { node: id, pin: "value".into() })
+            }
+            Expr::Boolean(value) => {
+                let id = self.add_node("literal", if *value { "true" } else { "false" }, &format!("{{\"valueType\":\"bool\",\"value\":{value}}}"));
+                Ok(SourceEndpoint { node: id, pin: "value".into() })
+            }
+            Expr::Name(name) => {
+                let ty = self.variable_types.get(name).cloned()
+                    .ok_or_else(|| GraphError::new(format!("Variable '{name}' has no graph declaration")))?;
+                let id = self.add_node("variable.get", name, &format!("{{\"type\":{}}}", json_quote(&ty)));
+                Ok(SourceEndpoint { node: id, pin: "value".into() })
+            }
+            Expr::Binary { left, operator, right } => {
+                if !matches!(operator.as_str(), "+" | "-" | "*" | "/" | "%" | "==" | "!=" | "<" | "<=" | ">" | ">=" | "&&" | "||") {
+                    return Err(GraphError::new(format!("Operator '{operator}' is not supported by text-to-graph conversion")));
+                }
+                let left_type = self.expression_type(left)?;
+                let right_type = self.expression_type(right)?;
+                let input_type = if matches!(operator.as_str(), "&&" | "||") { "bool" }
+                    else if left_type == "string" || right_type == "string" { "string" }
+                    else { "number" };
+                let output_type = self.expression_type(expression)?;
+                let data = format!(
+                    "{{\"operator\":{},\"inputType\":{},\"outputType\":{}}}",
+                    json_quote(operator), json_quote(input_type), json_quote(&output_type)
+                );
+                let id = self.add_node("operator", operator, &data);
+                let left_node = self.add_expression(left)?;
+                let right_node = self.add_expression(right)?;
+                self.connect(&left_node.node, &left_node.pin, &id, "left");
+                self.connect(&right_node.node, &right_node.pin, &id, "right");
+                Ok(SourceEndpoint { node: id, pin: "value".into() })
+            }
+            Expr::Call { callee, arguments } => self.add_call_value(callee, arguments),
+            _ => Err(GraphError::new("This expression is outside the initial text-to-graph subset")),
+        }
+    }
+
+    fn add_call_value(&mut self, callee: &Expr, arguments: &[Expr]) -> Result<SourceEndpoint, GraphError> {
+        let name = expression_path(callee)
+            .ok_or_else(|| GraphError::new("Only named function calls can be exported to visual graphs"))?;
+        let signature = self.signatures.get(&name).cloned()
+            .ok_or_else(|| GraphError::new(format!("Return type for call '{name}' is not known; declare its signature before exporting it")))?;
+        if signature.return_type == "void" || signature.parameters.len() != arguments.len() {
+            return Err(GraphError::new(format!("Call '{name}' cannot be represented as a value node")));
+        }
+        let parameter_names: Vec<String> = signature.parameters.iter().map(|(name, _)| name.clone()).collect();
+        let parameter_types: Vec<String> = signature.parameters.iter().map(|(_, ty)| ty.clone()).collect();
+        let data = format!(
+            "{{\"parameterTypes\":[{}],\"parameterNames\":[{}],\"returnType\":{}}}",
+            parameter_types.iter().map(|ty| json_quote(ty)).collect::<Vec<_>>().join(","),
+            parameter_names.iter().map(|name| json_quote(name)).collect::<Vec<_>>().join(","),
+            json_quote(&signature.return_type)
+        );
+        let id = self.add_node("call", &name, &data);
+        for (argument, parameter_name) in arguments.iter().zip(parameter_names.iter()) {
+            let value = self.add_expression(argument)?;
+            self.connect(&value.node, &value.pin, &id, parameter_name);
+        }
+        Ok(SourceEndpoint { node: id, pin: "value".into() })
+    }
+
+    fn add_call_statement(&mut self, callee: &Expr, arguments: &[Expr], previous: Option<SourceEndpoint>) -> Result<SourceEndpoint, GraphError> {
+        let name = expression_path(callee)
+            .ok_or_else(|| GraphError::new("Only named function calls can be exported to visual graphs"))?;
+        let signature = self.signatures.get(&name).cloned();
+        if signature.as_ref().is_some_and(|signature| signature.parameters.len() != arguments.len()) {
+            return Err(GraphError::new(format!("Call '{name}' has an argument count that does not match its declaration")));
+        }
+        let (parameter_names, parameter_types) = if let Some(signature) = signature {
+            (
+                signature.parameters.iter().map(|(name, _)| name.clone()).collect::<Vec<_>>(),
+                signature.parameters.iter().map(|(_, ty)| ty.clone()).collect::<Vec<_>>(),
+            )
+        } else {
+            let mut types = Vec::new();
+            for argument in arguments { types.push(self.expression_type(argument)?); }
+            ((0..arguments.len()).map(|index| format!("arg{index}")).collect(), types)
+        };
+        let data = format!(
+            "{{\"parameterTypes\":[{}],\"parameterNames\":[{}]}}",
+            parameter_types.iter().map(|ty| json_quote(ty)).collect::<Vec<_>>().join(","),
+            parameter_names.iter().map(|name| json_quote(name)).collect::<Vec<_>>().join(",")
+        );
+        let id = self.add_node("call", &name, &data);
+        self.connect_exec(previous, &id);
+        for (argument, parameter_name) in arguments.iter().zip(parameter_names.iter()) {
+            let value = self.add_expression(argument)?;
+            self.connect(&value.node, &value.pin, &id, parameter_name);
+        }
+        Ok(SourceEndpoint { node: id, pin: "next".into() })
+    }
+
+    fn add_assignment(&mut self, name: &str, value: &Expr, previous: Option<SourceEndpoint>) -> Result<SourceEndpoint, GraphError> {
+        let ty = self.variable_types.get(name).cloned()
+            .ok_or_else(|| GraphError::new(format!("Assignment target '{name}' is not a declared graph variable")))?;
+        let data = format!("{{\"type\":{}}}", json_quote(&ty));
+        let id = self.add_node("variable.set", name, &data);
+        self.connect_exec(previous, &id);
+        let expression = self.add_expression(value)?;
+        self.connect(&expression.node, &expression.pin, &id, "value");
+        Ok(SourceEndpoint { node: id, pin: "next".into() })
+    }
+
+    fn add_variable(&mut self, name: &str, declared_type: &str, initializer: &Option<Expr>, previous: Option<SourceEndpoint>) -> Result<Option<SourceEndpoint>, GraphError> {
+        if self.variable_types.contains_key(name) {
+            return Err(GraphError::new(format!("Variable '{name}' is declared more than once in the graph")));
+        }
+        let ty = if declared_type == "var" {
+            let initializer = initializer.as_ref().ok_or_else(|| GraphError::new(format!("Inferred variable '{name}' requires an initializer")))?;
+            self.expression_type(initializer)?
+        } else { declared_type.to_string() };
+        if !valid_type(&ty) { return Err(GraphError::new(format!("Variable '{name}' has unsupported type '{ty}'"))); }
+        self.variable_types.insert(name.to_string(), ty.clone());
+
+        let literal_default = initializer.as_ref().and_then(|expression| literal_graph_default(expression, &ty).ok().flatten());
+        let default = literal_default.unwrap_or_else(|| default_graph_default(&ty));
+        self.variables.push((name.to_string(), ty.clone(), default));
+
+        if let Some(initializer) = initializer {
+            if literal_graph_default(initializer, &ty)?.is_none() {
+                let endpoint = self.add_assignment(name, initializer, previous)?;
+                return Ok(Some(endpoint));
+            }
+        }
+        Ok(previous)
+    }
+
+    fn add_statement(&mut self, statement: &Statement, previous: Option<SourceEndpoint>, allow_declaration: bool) -> Result<Option<SourceEndpoint>, GraphError> {
+        match statement {
+            Statement::Located { statement, .. } => self.add_statement(statement, previous, allow_declaration),
+            Statement::Block(statements) => self.add_sequence(statements, previous, false),
+            Statement::Variable { name, ty, initializer } => {
+                if !allow_declaration {
+                    return Err(GraphError::new(format!("Nested local declaration '{name}' is outside the initial text-to-graph subset")));
+                }
+                self.add_variable(name, ty, initializer, previous)
+            }
+            Statement::Expression(Expr::Call { callee, arguments }) => {
+                self.add_call_statement(callee, arguments, previous).map(Some)
+            }
+            Statement::Expression(Expr::Binary { left, operator, right }) if operator == "=" => {
+                let Expr::Name(name) = unlocated_expr(left) else {
+                    return Err(GraphError::new("Only direct variable assignments can be exported to visual graphs"));
+                };
+                self.add_assignment(name, right, previous).map(Some)
+            }
+            Statement::If { condition, then_branch, else_branch } => {
+                let condition_value = self.add_expression(condition)?;
+                let id = self.add_node("branch", "if", "{}");
+                self.connect_exec(previous, &id);
+                self.connect(&condition_value.node, &condition_value.pin, &id, "condition");
+                let then_statements = statement_slice(then_branch);
+                let then_end = self.add_sequence(then_statements, Some(SourceEndpoint { node: id.clone(), pin: "true".into() }), false)?;
+                let else_end = if let Some(branch) = else_branch {
+                    self.add_sequence(statement_slice(branch), Some(SourceEndpoint { node: id.clone(), pin: "false".into() }), false)?
+                } else {
+                    Some(SourceEndpoint { node: id.clone(), pin: "false".into() })
+                };
+                if then_end.is_none() && else_end.is_none() { Ok(None) }
+                else { Ok(Some(SourceEndpoint { node: id, pin: "next".into() })) }
+            }
+            Statement::While { condition, body } => {
+                let condition_value = self.add_expression(condition)?;
+                let id = self.add_node("loop", "while", "{}");
+                self.connect_exec(previous, &id);
+                self.connect(&condition_value.node, &condition_value.pin, &id, "condition");
+                self.add_sequence(statement_slice(body), Some(SourceEndpoint { node: id.clone(), pin: "body".into() }), false)?;
+                Ok(Some(SourceEndpoint { node: id, pin: "done".into() }))
+            }
+            Statement::Return(None) => {
+                let id = self.add_node("return", "return", "{}");
+                self.connect_exec(previous, &id);
+                Ok(None)
+            }
+            Statement::Return(Some(_)) => Err(GraphError::new("Non-void returns cannot be represented by the current event graph format")),
+            Statement::Break | Statement::Continue | Statement::For { .. } =>
+                Err(GraphError::new("For loops, break and continue are outside the initial text-to-graph subset")),
+            _ => Err(GraphError::new("This statement is outside the initial text-to-graph subset")),
+        }
+    }
+
+    fn add_sequence(&mut self, statements: &[Statement], mut previous: Option<SourceEndpoint>, allow_declarations: bool) -> Result<Option<SourceEndpoint>, GraphError> {
+        for statement in statements {
+            if previous.is_none() {
+                return Err(GraphError::new("Unreachable statements after a return cannot be exported to a visual graph"));
+            }
+            previous = self.add_statement(statement, previous, allow_declarations)?;
+        }
+        Ok(previous)
+    }
+
+    fn finish(self, function_name: &str, source_language: &str) -> String {
+        let (event_symbol, event_data) = match function_name {
+            "Start" => ("event.start", "{}".to_string()),
+            "Update" => ("event.update", "{}".to_string()),
+            other => ("event.custom", format!("{{\"functionName\":{}}}", json_quote(other))),
+        };
+        let mut nodes = self.nodes;
+        let event_id = "event-entry";
+        nodes.insert(0, format!(
+            "{{\"id\":{},\"kind\":\"event\",\"symbol\":{},\"position\":{{\"x\":80,\"y\":80}},\"data\":{}}}",
+            json_quote(event_id), json_quote(event_symbol), event_data
+        ));
+        let variables = self.variables.iter().map(|(name, ty, default)| format!(
+            "{{\"name\":{},\"type\":{},\"default\":{}}}",
+            json_quote(name), json_quote(ty), default
+        )).collect::<Vec<_>>().join(",");
+        format!(
+            "{{\n  \"formatVersion\": 1,\n  \"sourceLanguage\": {},\n  \"name\": {},\n  \"nodes\": [{}],\n  \"connections\": [{}],\n  \"variables\": [{}],\n  \"metadata\": {{\"generator\":\"Raphoc text-to-graph\"}}\n}}\n",
+            json_quote(source_language), json_quote(function_name), nodes.join(","), self.connections.join(","), variables
+        )
+    }
+}
+
+fn unlocated_expr(mut expression: &Expr) -> &Expr {
+    while let Expr::Located { expression: inner, .. } = expression { expression = inner; }
+    expression
+}
+
+fn statement_slice(statement: &Statement) -> &[Statement] {
+    match statement {
+        Statement::Block(statements) => statements,
+        Statement::Located { statement, .. } => statement_slice(statement),
+        other => std::slice::from_ref(other),
+    }
+}
+
+fn expression_path(expression: &Expr) -> Option<String> {
+    match unlocated_expr(expression) {
+        Expr::Name(name) => Some(name.clone()),
+        Expr::Member { object, name } => Some(format!("{}.{}", expression_path(object)?, name)),
+        _ => None,
+    }
+}
+
+fn json_quote(value: &str) -> String {
+    let mut output = String::from("\"");
+    for character in value.chars() {
+        match character {
+            '"' => output.push_str("\\\""),
+            '\\' => output.push_str("\\\\"),
+            '\n' => output.push_str("\\n"),
+            '\r' => output.push_str("\\r"),
+            '\t' => output.push_str("\\t"),
+            c if c.is_control() => output.push_str(&format!("\\u{:04X}", c as u32)),
+            c => output.push(c),
+        }
+    }
+    output.push('"');
+    output
+}
+
+fn normalize_graph_number(value: &str) -> Result<String, GraphError> {
+    let normalized: String = value.chars().filter(|character| *character != '_').map(|character| match character {
+        '۰'..='۹' => char::from_u32('0' as u32 + character as u32 - '۰' as u32).unwrap(),
+        '٠'..='٩' => char::from_u32('0' as u32 + character as u32 - '٠' as u32).unwrap(),
+        '٫' => '.',
+        '٬' => ',',
+        other => other,
+    }).collect();
+    let normalized = normalized.trim_end_matches(['f', 'F', 'd', 'D', 'u', 'U', 'l', 'L']).to_string();
+    if normalized.parse::<f64>().is_ok_and(f64::is_finite) { Ok(normalized) }
+    else { Err(GraphError::new(format!("Number literal '{value}' cannot be represented as a finite JSON number"))) }
+}
+
+fn decode_source_string(value: &str) -> Result<String, GraphError> {
+    let inner = value.strip_prefix('"').and_then(|value| value.strip_suffix('"'))
+        .ok_or_else(|| GraphError::new("Malformed source string literal"))?;
+    let mut chars = inner.chars();
+    let mut output = String::new();
+    while let Some(character) = chars.next() {
+        if character != '\\' { output.push(character); continue; }
+        match chars.next() {
+            Some('"') => output.push('"'),
+            Some('\\') => output.push('\\'),
+            Some('n') => output.push('\n'),
+            Some('r') => output.push('\r'),
+            Some('t') => output.push('\t'),
+            Some('0') => output.push('\0'),
+            Some('\'') => output.push('\''),
+            Some('u') => {
+                if chars.next() != Some('{') { return Err(GraphError::new("Unsupported Unicode escape in source string")); }
+                let mut digits = String::new();
+                loop {
+                    match chars.next() {
+                        Some('}') => break,
+                        Some(digit) if digit.is_ascii_hexdigit() => digits.push(digit),
+                        _ => return Err(GraphError::new("Malformed Unicode scalar escape in source string")),
+                    }
+                }
+                let scalar = u32::from_str_radix(&digits, 16).map_err(|_| GraphError::new("Malformed Unicode scalar escape in source string"))?;
+                output.push(char::from_u32(scalar).ok_or_else(|| GraphError::new("Invalid Unicode scalar in source string"))?);
+            }
+            _ => return Err(GraphError::new("Unsupported escape in source string literal")),
+        }
+    }
+    Ok(output)
+}
+
+fn default_graph_default(ty: &str) -> String {
+    match canonical_pin_type(ty) {
+        "bool" => "false".into(),
+        "string" => json_quote(""),
+        "number" => "0".into(),
+        _ => "null".into(),
+    }
+}
+
+fn literal_graph_default(expression: &Expr, ty: &str) -> Result<Option<String>, GraphError> {
+    match unlocated_expr(expression) {
+        Expr::Number(value) => Ok(Some(normalize_graph_number(value)?)),
+        Expr::String(value) => Ok(Some(json_quote(&decode_source_string(value)?))),
+        Expr::Boolean(value) => Ok(Some(value.to_string())),
+        _ => {
+            let _ = ty;
+            Ok(None)
+        }
+    }
+}
+
+pub fn source_to_graph(program: &Program, source_language: &str) -> Result<String, GraphError> {
+    if !matches!(source_language, "en" | "fa" | "mixed") {
+        return Err(GraphError::new("source language must be 'en', 'fa' or 'mixed'"));
+    }
+    let functions: Vec<&Function> = program.items.iter().filter_map(|item| match item {
+        Item::Function(function) => Some(function),
+        _ => None,
+    }).collect();
+    if program.items.iter().any(|item| !matches!(item, Item::Function(_) | Item::Import(_))) {
+        return Err(GraphError::new("Classes, structs and interfaces are outside the initial text-to-graph subset"));
+    }
+    if functions.len() != 1 {
+        return Err(GraphError::new("Text-to-graph currently requires exactly one top-level function"));
+    }
+    let function = functions[0];
+    if function.return_type != "void" || !function.parameters.is_empty() {
+        return Err(GraphError::new("Text-to-graph event functions must return void and have no parameters"));
+    }
+    let mut signatures = HashMap::new();
+    for candidate in &functions {
+        signatures.insert(candidate.name.clone(), SourceFunctionSignature {
+            parameters: candidate.parameters.iter().map(|parameter| (parameter.name.clone(), parameter.ty.clone())).collect(),
+            return_type: candidate.return_type.clone(),
+        });
+    }
+    let mut builder = SourceGraphBuilder::new(signatures);
+    let event_id = "event-entry".to_string();
+    builder.add_sequence(&function.body, Some(SourceEndpoint { node: event_id, pin: "exec".into() }), true)?;
+    Ok(builder.finish(&function.name, source_language))
 }
 
 #[cfg(test)]

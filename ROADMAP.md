@@ -65,10 +65,12 @@ This roadmap distinguishes implemented work from design goals. A feature is not 
 - [x] Initial versioned graph document format and JSON schema.
 - [ ] Complete typed data and execution pins.
 - [x] Initial event, branch, loop, call, return, variable, literal and arithmetic nodes in the browser prototype.
-- [ ] Full graph validation, graph-to-AST lowering and text-to-graph support.
+- [x] Initial compiler-side graph JSON validation and graph-to-source/AST lowering for event, call, branch, loop, variable, literal, arithmetic and return nodes; route the generated source through the shared parser, semantic checks and type checker.
+- [ ] Complete graph dataflow semantics, graph-to-AST lowering for the full language, text-to-graph conversion and lossless round-tripping.
 - [x] Browser editor prototype with node creation, dragging, connections, inspection and JSON save/load.
 - [x] Validate imported graph structure, node signatures, pin compatibility, and single-connection input constraints.
 - [x] Derive call argument and return pins from declared signatures; normalize primitive numeric types to shared graph pin categories.
+- [x] Add compiler CLI commands for generated graph source, the shared AST and verified IR; run the sample graph through CI.
 - [ ] Production editor, compiler integration and graph debugging.
 
 ## Milestone 7 — Production readiness
@@ -82,4 +84,4 @@ This roadmap distinguishes implemented work from design goals. A feature is not 
 
 ## Current truth
 
-Raphoc remains in early front-end, type-system, control-flow IR and visual-editor development. The IR has limited constant-derived operand validation and is not fully typed. An initial bounded interpreter now executes a useful subset of verified IR, but it is not a native backend and does not yet support all language constructs. Native code generation, complete language semantics, ownership checking, Python interoperability and production tooling remain unfinished.
+Raphoc remains in early front-end, type-system, control-flow IR and visual-editor development. The visual graph compiler now validates version-1 JSON, lowers its implemented node subset into source, parses it into the shared AST, and can emit verified IR; full graph semantics and text/graph round-tripping remain unfinished. The IR has limited constant-derived operand validation and is not fully typed. An initial bounded interpreter now executes a useful subset of verified IR, but it is not a native backend and does not yet support all language constructs. Native code generation, complete language semantics, ownership checking, Python interoperability and production tooling remain unfinished.

@@ -287,14 +287,13 @@ fn verify_known_operand_types(
                     // Validate each known operand independently. A dynamic operand
                     // must not hide an invalid literal on the other side.
                     if operator == "+" {
-                        for (side, ty) in [("left", left_type), ("right", right_type)] {
-                            if ty.is_some_and(|ty| !is_numeric_type(*ty) && *ty != KnownType::String) {
-                                return Err(fail(format!("binary operator '+' requires numeric or String {side} operand, found {ty:?} in block {}", block.id)));
-                            }
-                        }
-                        if let (Some(left), Some(right)) = (left_type, right_type) {
-                            if (*left == KnownType::String) != (*right == KnownType::String) {
-                                return Err(fail(format!("binary operator '+' has incompatible known operands {left:?} and {right:?} in block {}", block.id)));
+                        let string_concatenation =
+                            left_type == Some(&KnownType::String) || right_type == Some(&KnownType::String);
+                        if !string_concatenation {
+                            for (side, ty) in [("left", left_type), ("right", right_type)] {
+                                if ty.is_some_and(|ty| !is_numeric_type(*ty)) {
+                                    return Err(fail(format!("binary operator '+' requires numeric operands unless concatenating a String, found {ty:?} on {side} in block {}", block.id)));
+                                }
                             }
                         }
                     } else if numeric_operator {

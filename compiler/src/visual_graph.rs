@@ -1324,6 +1324,20 @@ mod tests {
     }"#;
 
     #[test]
+    fn exports_while_loops_to_condition_driven_graphs() {
+        let source = r#"using Raphoc.Core;
+void Start() { while (false) { Print("tick"); } Print("done"); }"#;
+        let tokens = crate::lexer::lex(source).unwrap();
+        let program = crate::parser::Parser::new(tokens).parse_program().unwrap();
+        crate::semantic::validate(&program).unwrap();
+        crate::typecheck::check(&program).unwrap();
+        let graph = source_to_graph(&program, "en").unwrap();
+        let generated = validate_graph_pipeline(&graph);
+        assert!(generated.contains("while (false)"));
+        assert!(generated.find("Print(\"done\");").unwrap() > generated.find("while (false)").unwrap());
+    }
+
+    #[test]
     fn preserves_imports_when_exporting_text_to_graph() {
         let source = r#"using Raphoc.Core;
 using My.Game;

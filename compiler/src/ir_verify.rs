@@ -1056,23 +1056,23 @@ mod tests {
     }
 
     #[test]
-    fn rejects_mixed_known_string_and_numeric_addition() {
+    fn accepts_mixed_known_string_and_numeric_addition() {
         let module = function(vec![block(0, vec![
             Instruction::Constant { result: 0, value: Constant::String("hello".into()) },
             Instruction::Constant { result: 1, value: Constant::Number("2".into()) },
             Instruction::Binary { result: 2, operator: "+".into(), left: 0, right: 1 },
         ], Terminator::Return(None))]);
-        assert!(verify(&module).unwrap_err().message.contains("incompatible known operands"));
+        assert!(verify(&module).is_ok());
     }
 
     #[test]
-    fn rejects_known_non_numeric_arithmetic_operands() {
+    fn rejects_non_numeric_addition_without_string_concatenation() {
         let module = function(vec![block(0, vec![
-            Instruction::Constant { result: 0, value: Constant::String("hello".into()) },
+            Instruction::Constant { result: 0, value: Constant::Boolean(true) },
             Instruction::Constant { result: 1, value: Constant::Number("2".into()) },
             Instruction::Binary { result: 2, operator: "+".into(), left: 0, right: 1 },
         ], Terminator::Return(None))]);
-        assert!(verify(&module).unwrap_err().message.contains("incompatible known operands"));
+        assert!(verify(&module).unwrap_err().message.contains("requires numeric operands"));
     }
 
     #[test]

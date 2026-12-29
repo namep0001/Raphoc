@@ -1,4 +1,5 @@
 use crate::parser::{Expr, Function, Item, Member, Program, Statement};
+use std::collections::{HashMap, HashSet};
 
 pub type ValueId = usize;
 pub type BlockId = usize;
@@ -49,6 +50,7 @@ pub struct BasicBlock {
 pub struct IrFunction {
     pub name: String,
     pub parameters: Vec<String>,
+    pub parameter_types: Vec<String>,
     pub return_type: String,
     pub entry: BlockId,
     pub blocks: Vec<BasicBlock>,
@@ -61,6 +63,7 @@ pub struct IrModule {
 
 enum PreparedTarget {
     Name(String),
+    ThisField(String),
     Field { object: ValueId, name: String },
     Index { target: ValueId, index: ValueId },
 }
@@ -77,15 +80,66 @@ struct FunctionLowerer {
     current: Option<BlockId>,
     next_value: ValueId,
     loops: Vec<(BlockId, BlockId)>,
+    local_scopes: Vec<HashMap<String, String>>,
+    next_local: usize,
+    parameter_names: Vec<String>,
+    fields: HashSet<String>,
 }
 
 impl FunctionLowerer {
-    fn new() -> Self {
+    fn new(parameters: &[crate::parser::Parameter], fields: HashSet<String>) -> Self {
+        let mut root = HashMap::new();
+        let mut parameter_names = Vec::with_capacity(parameters.len());
+        for (index, parameter) in parameters.iter().enumerate() {
+            let internal = format!("$arg_{index}_{}", parameter.name);
+            root.insert(parameter.name.clone(), internal.clone());
+            parameter_names.push(internal);
+        }
         Self {
             blocks: vec![BasicBlock { id: 0, instructions: Vec::new(), terminator: None }],
             current: Some(0),
             next_value: 0,
             loops: Vec::new(),
+            local_scopes: vec![root],
+            next_local: 0,
+            parameter_names,
+            fields,
+        }
+    }
+
+    fn resolve_local(&self, name: &str) -> Option<String> {
+        self.local_scopes.iter().rev().find_map(|scope| scope.get(name).cloned())
+    }
+
+    fn declare_local(&mut self, name: &str) -> String {
+        let internal = format!("$local_{}_{}", self.next_local, name);
+        self.next_local += 1;
+        if let Some(scope) = self.local_scopes.last_mut() {
+            scope.insert(name.to_string(), internal.clone());
+        }
+        internal
+    }
+
+    fn push_scope(&mut self) { self.local_scopes.push(HashMap::new()); }
+    fn pop_scope(&mut self) {
+        if self.local_scopes.len() > 1 { self.local_scopes.pop(); }
+    }
+
+    fn load_name(&mut self, name: &str) -> ValueId {
+        if let Some(local) = self.resolve_local(name) {
+            let result = self.new_value();
+            self.emit(Instruction::Load { result, name: local });
+            result
+        } else if self.fields.contains(name) {
+            let object = self.new_value();
+            self.emit(Instruction::LoadThis { result: object });
+            let result = self.new_value();
+            self.emit(Instruction::GetField { result, object, name: name.to_string() });
+            result
+        } else {
+            let result = self.new_value();
+            self.emit(Instruction::Load { result, name: name.to_string() });
+            result
         }
     }
 
@@ -124,11 +178,7 @@ impl FunctionLowerer {
             Expr::Character(value) => self.constant(Constant::Character(value.clone())),
             Expr::Boolean(value) => self.constant(Constant::Boolean(*value)),
             Expr::Null => self.constant(Constant::Null),
-            Expr::Name(name) => {
-                let result = self.new_value();
-                self.emit(Instruction::Load { result, name: name.clone() });
-                result
-            }
+            Expr::Name(name) => self.load_name(name),
             Expr::This => {
                 let result = self.new_value();
                 self.emit(Instruction::LoadThis { result });
@@ -251,7 +301,15 @@ impl FunctionLowerer {
     fn prepare_target(&mut self, target: &Expr) -> PreparedTarget {
         match target {
             Expr::Located { expression, .. } => self.prepare_target(expression),
-            Expr::Name(name) => PreparedTarget::Name(name.clone()),
+            Expr::Name(name) => {
+                if let Some(local) = self.resolve_local(name) {
+                    PreparedTarget::Name(local)
+                } else if self.fields.contains(name) {
+                    PreparedTarget::ThisField(name.clone())
+                } else {
+                    PreparedTarget::Name(name.clone())
+                }
+            },
             Expr::Member { object, name } => PreparedTarget::Field {
                 object: self.lower_expression(object),
                 name: name.clone(),
@@ -266,22 +324,40 @@ impl FunctionLowerer {
     }
 
     fn load_prepared_target(&mut self, target: &PreparedTarget) -> ValueId {
-        let result = self.new_value();
         match target {
-            PreparedTarget::Name(name) => self.emit(Instruction::Load { result, name: name.clone() }),
-            PreparedTarget::Field { object, name } => self.emit(Instruction::GetField {
-                result, object: *object, name: name.clone(),
-            }),
-            PreparedTarget::Index { target, index } => self.emit(Instruction::GetIndex {
-                result, target: *target, index: *index,
-            }),
+            PreparedTarget::Name(name) => {
+                let result = self.new_value();
+                self.emit(Instruction::Load { result, name: name.clone() });
+                result
+            }
+            PreparedTarget::ThisField(name) => {
+                let object = self.new_value();
+                self.emit(Instruction::LoadThis { result: object });
+                let result = self.new_value();
+                self.emit(Instruction::GetField { result, object, name: name.clone() });
+                result
+            }
+            PreparedTarget::Field { object, name } => {
+                let result = self.new_value();
+                self.emit(Instruction::GetField { result, object: *object, name: name.clone() });
+                result
+            }
+            PreparedTarget::Index { target, index } => {
+                let result = self.new_value();
+                self.emit(Instruction::GetIndex { result, target: *target, index: *index });
+                result
+            }
         }
-        result
     }
 
     fn store_prepared_target(&mut self, target: PreparedTarget, value: ValueId) {
         match target {
             PreparedTarget::Name(name) => self.emit(Instruction::Store { name, value }),
+            PreparedTarget::ThisField(name) => {
+                let object = self.new_value();
+                self.emit(Instruction::LoadThis { result: object });
+                self.emit(Instruction::SetField { object, name, value });
+            }
             PreparedTarget::Field { object, name } => self.emit(Instruction::SetField { object, name, value }),
             PreparedTarget::Index { target, index } => self.emit(Instruction::SetIndex { target, index, value }),
         }
@@ -309,21 +385,41 @@ impl FunctionLowerer {
         value
     }
 
+    fn lower_scoped_statement(&mut self, statement: &Statement) {
+        fn is_block(statement: &Statement) -> bool {
+            match statement {
+                Statement::Located { statement, .. } => is_block(statement),
+                Statement::Block(_) => true,
+                _ => false,
+            }
+        }
+        if is_block(statement) {
+            self.lower_statement(statement);
+        } else {
+            self.push_scope();
+            self.lower_statement(statement);
+            self.pop_scope();
+        }
+    }
+
     fn lower_statement(&mut self, statement: &Statement) {
         if self.current.is_none() { return; }
         match statement {
             Statement::Located { statement, .. } => self.lower_statement(statement),
             Statement::Block(statements) => {
+                self.push_scope();
                 for statement in statements { self.lower_statement(statement); }
+                self.pop_scope();
             }
             Statement::Return(value) => {
                 let value = value.as_ref().map(|value| self.lower_expression(value));
                 self.terminate(Terminator::Return(value));
             }
             Statement::Variable { name, initializer, .. } => {
-                if let Some(initializer) = initializer {
-                    let value = self.lower_expression(initializer);
-                    self.emit(Instruction::Store { name: name.clone(), value });
+                let value = initializer.as_ref().map(|initializer| self.lower_expression(initializer));
+                let local = self.declare_local(name);
+                if let Some(value) = value {
+                    self.emit(Instruction::Store { name: local, value });
                 }
             }
             Statement::If { condition, then_branch, else_branch } => {
@@ -334,12 +430,12 @@ impl FunctionLowerer {
                 self.terminate(Terminator::Branch { condition, then_block, else_block });
 
                 self.switch_to(then_block);
-                self.lower_statement(then_branch);
+                self.lower_scoped_statement(then_branch);
                 let then_falls_through = self.current.is_some();
                 if then_falls_through { self.terminate(Terminator::Jump(merge_block)); }
 
                 self.switch_to(else_block);
-                if let Some(branch) = else_branch { self.lower_statement(branch); }
+                if let Some(branch) = else_branch { self.lower_scoped_statement(branch); }
                 let else_falls_through = self.current.is_some();
                 if else_falls_through { self.terminate(Terminator::Jump(merge_block)); }
 
@@ -366,12 +462,13 @@ impl FunctionLowerer {
 
                 self.loops.push((exit_block, condition_block));
                 self.switch_to(body_block);
-                self.lower_statement(body);
+                self.lower_scoped_statement(body);
                 if self.current.is_some() { self.terminate(Terminator::Jump(condition_block)); }
                 self.loops.pop();
                 self.switch_to(exit_block);
             }
             Statement::For { initializer, condition, increment, body } => {
+                self.push_scope();
                 if let Some(initializer) = initializer { self.lower_statement(initializer); }
                 let condition_block = self.new_block();
                 let body_block = self.new_block();
@@ -389,7 +486,7 @@ impl FunctionLowerer {
 
                 self.loops.push((exit_block, increment_block));
                 self.switch_to(body_block);
-                self.lower_statement(body);
+                self.lower_scoped_statement(body);
                 if self.current.is_some() { self.terminate(Terminator::Jump(increment_block)); }
 
                 self.switch_to(increment_block);
@@ -397,6 +494,7 @@ impl FunctionLowerer {
                 self.terminate(Terminator::Jump(condition_block));
                 self.loops.pop();
                 self.switch_to(exit_block);
+                self.pop_scope();
             }
             Statement::Break => {
                 if let Some((break_block, _)) = self.loops.last().copied() {
@@ -417,7 +515,8 @@ impl FunctionLowerer {
         if self.current.is_some() { self.terminate(Terminator::Return(None)); }
         IrFunction {
             name,
-            parameters: function.parameters.iter().map(|parameter| parameter.name.clone()).collect(),
+            parameters: self.parameter_names,
+            parameter_types: function.parameters.iter().map(|parameter| parameter.ty.clone()).collect(),
             return_type: function.return_type.clone(),
             entry: 0,
             blocks: self.blocks,
@@ -425,8 +524,45 @@ impl FunctionLowerer {
     }
 }
 
-fn lower_function(function: &Function, name: String) -> IrFunction {
-    FunctionLowerer::new().finish(function, name)
+fn lower_function(function: &Function, name: String, fields: HashSet<String>) -> IrFunction {
+    FunctionLowerer::new(&function.parameters, fields).finish(function, name)
+}
+
+fn class_field_names(members: &[Member]) -> HashSet<String> {
+    members.iter().filter_map(|member| match member {
+        Member::Field { name, .. } | Member::Property { name, .. } => Some(name.clone()),
+        _ => None,
+    }).collect()
+}
+
+fn default_field_value(ty: &str) -> Expr {
+    match ty {
+        "int" | "عدد" => Expr::Number("0".into()),
+        "float" | "اعشاری" | "double" | "دوریز" => Expr::Number("0.0".into()),
+        "bool" | "درست‌نما" => Expr::Boolean(false),
+        "char" | "نویسه" => Expr::Character("'\\0'".into()),
+        _ => Expr::Null,
+    }
+}
+
+fn field_initializers(members: &[Member]) -> Vec<Statement> {
+    members.iter().filter_map(|member| {
+        let (name, value) = match member {
+            Member::Field { name, ty, initializer } => {
+                (name, initializer.clone().unwrap_or_else(|| default_field_value(ty)))
+            }
+            Member::Property { name, ty, .. } => (name, default_field_value(ty)),
+            _ => return None,
+        };
+        Some(Statement::Expression(Expr::Binary {
+            left: Box::new(Expr::Member {
+                object: Box::new(Expr::This),
+                name: name.clone(),
+            }),
+            operator: "=".into(),
+            right: Box::new(value),
+        }))
+    }).collect()
 }
 
 pub fn lower(program: &Program) -> IrModule {
@@ -434,32 +570,50 @@ pub fn lower(program: &Program) -> IrModule {
     for item in &program.items {
         match item {
             Item::Function(function) => {
-                module.functions.push(lower_function(function, function.name.clone()));
+                module.functions.push(lower_function(function, function.name.clone(), HashSet::new()));
             }
-            Item::Class { name, members, .. }
-            | Item::Struct { name, members }
-            | Item::Interface { name, members } => {
+            Item::Class { name, members, .. } | Item::Struct { name, members } => {
+                let fields = class_field_names(members);
+                let initializers = field_initializers(members);
+                let constructors: Vec<_> = members.iter().filter_map(|member| {
+                    if let Member::Constructor { parameters, body } = member {
+                        let mut combined = initializers.clone();
+                        combined.extend(body.clone());
+                        Some((parameters.clone(), combined))
+                    } else { None }
+                }).collect();
+
                 for member in members {
-                    match member {
-                        Member::Method(function) => {
-                            module.functions.push(lower_function(function, format!("{name}::{}", function.name)));
-                        }
-                        Member::Constructor { parameters, body } => {
-                            let function = Function {
-                                name: name.clone(),
-                                return_type: "void".into(),
-                                parameters: parameters.clone(),
-                                body: body.clone(),
-                                line: 1,
-                                column: 1,
-                            };
-                            module.functions.push(lower_function(&function, format!("{name}::new")));
-                        }
-                        Member::Field { .. } | Member::Property { .. } => {}
+                    if let Member::Method(function) = member {
+                        module.functions.push(lower_function(function, format!("{name}::{}", function.name), fields.clone()));
+                    }
+                }
+
+                if constructors.is_empty() {
+                    let function = Function {
+                        name: name.clone(),
+                        return_type: "void".into(),
+                        parameters: Vec::new(),
+                        body: initializers,
+                        line: 1,
+                        column: 1,
+                    };
+                    module.functions.push(lower_function(&function, format!("{name}::new"), fields.clone()));
+                } else {
+                    for (parameters, body) in constructors {
+                        let function = Function {
+                            name: name.clone(),
+                            return_type: "void".into(),
+                            parameters,
+                            body,
+                            line: 1,
+                            column: 1,
+                        };
+                        module.functions.push(lower_function(&function, format!("{name}::new"), fields.clone()));
                     }
                 }
             }
-            Item::Import(_) => {}
+            Item::Interface { .. } | Item::Import(_) => {}
         }
     }
     module
@@ -527,6 +681,21 @@ mod tests {
         let module = lower_source("تهی اجرا() { تاوقتی (درست) { اگر (نادرست) { ادامه؛ } بشکن؛ } }");
         let function = &module.functions[0];
         assert!(function.blocks.iter().filter(|block| matches!(block.terminator, Some(Terminator::Jump(_)))).count() >= 3);
+    }
+
+    #[test]
+    fn lowers_default_and_explicit_field_initializers_into_constructors() {
+        let source = "رده بازیکن { عدد جان = ۱۰۰؛ درست‌نما زنده؛ بازیکن(عدد آغازین) { این.جان = آغازین؛ } }";
+        let module = lower_source(source);
+        let constructor = module.functions.iter().find(|f| f.name == "بازیکن::new").unwrap();
+        assert!(constructor.blocks.iter().flat_map(|b| &b.instructions).any(|i| matches!(i, Instruction::SetField { name, .. } if name == "جان")));
+        assert!(constructor.blocks.iter().flat_map(|b| &b.instructions).any(|i| matches!(i, Instruction::SetField { name, .. } if name == "زنده")));
+    }
+
+    #[test]
+    fn does_not_emit_interface_signatures_as_executable_functions() {
+        let module = lower_source("پیمان قابل‌حرکت { تهی حرکت(); }");
+        assert!(module.functions.is_empty());
     }
 
     #[test]

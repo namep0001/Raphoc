@@ -1,6 +1,6 @@
 # Array types and indexing
 
-This tutorial covers the array subset currently checked by the Raphoc compiler. The compiler validates source code; it does not yet execute programs or emit native binaries.
+This tutorial covers the array subset currently checked by the Raphoc compiler and executed by its bounded IR interpreter. The compiler does not yet emit native binaries.
 
 ## Declaring arrays
 
@@ -54,4 +54,4 @@ Array parameter types participate in overload resolution. An empty literal is am
 
 ## Current limitations
 
-Bounds checking, runtime array allocation, resizing, collection APIs, immutable array views and native code generation are not implemented. The current milestone covers parsing and static type validation only.
+Runtime array literals, indexed reads and indexed mutation are supported by the interpreter, with bounds errors reported at runtime. Resizing, collection APIs, immutable array views and native code generation are not implemented.

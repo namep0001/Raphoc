@@ -1,0 +1,11 @@
+int sum_to(int limit) {
+    int total = 0;
+    for (int current = 1; current <= limit; current += 1) {
+        total += current;
+    }
+    return total;
+}
+
+void main() {
+    Print("Sum:", sum_to(10));
+}

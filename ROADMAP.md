@@ -16,11 +16,14 @@ This roadmap distinguishes implemented work from design goals. A feature is not 
 - [x] Initial parser and syntax tree for imports, classes, fields, methods, parameters, blocks, variables, return, if, while and basic expressions (not complete).
 - [x] Initial English and Persian keywords mapped to the same syntax tree.
 - [ ] Complete diagnostic localization and source-span reporting.
+- [x] Delimiter diagnostics report Unicode-aware positions for mismatched and unclosed delimiters, unterminated quoted literals and block comments.
 - [ ] Complete imports, namespaces, functions, variables and control flow.
 
 ## Milestone 2 — Type system
 
 - [ ] Complete static type system and inference (initial primitive-expression and local inference checks, inheritance, overload resolution, nested array type declarations, contextual empty-array literals, array overload selection, lexical control-body scopes, integer indexing checks and mutable-array invariance exist).
+- [x] Reject unresolved local value identifiers and unknown members on locally known types even when imports are present; preserve provisional external static API and imported-call compatibility until a real module resolver exists.
+- [x] Reject duplicate type declarations, duplicate member names, duplicate overload signatures (including bilingual built-in aliases), and duplicate parameter names.
 - [ ] Classes, structs, interfaces and generics.
 - [ ] Pattern matching and exhaustive checks.
 - [ ] Ownership, borrowing and lifetime analysis.
@@ -29,6 +32,12 @@ This roadmap distinguishes implemented work from design goals. A feature is not 
 ## Milestone 3 — Native compiler
 
 - [x] Initial control-flow IR, AST lowering, structural verification and conservative constant optimization (dominance, return contracts, cross-block constant propagation and unreachable-block pruning).
+- [x] Reject duplicate function signatures in verified IR modules, canonicalizing bilingual built-in parameter type aliases while preserving distinct overloads.
+- [x] Initial verified-IR interpreter for scalar expressions, direct overload dispatch, branches, loops, arrays, supported constructors/methods, auto-property storage and console output; bounded execution prevents runaway programs.
+- [x] Decode common string/character escapes and Unicode scalar escapes (`\\u{HEX}`), with lexer support for escaped Unicode character literals and invalid-scalar rejection.
+- [x] Initial repeatable interpreter benchmark command with warm-up, five samples, and min/median/max reporting; wired into release CI.
+- [ ] Add a full benchmark suite covering compiler phases, memory use, representative workloads and cross-platform baselines.
+- [ ] Complete interpreter semantics, overload target binding, object initialization, runtime diagnostics and test harness.
 - [ ] Fully typed IR with type information for every value and instruction.
 - [ ] Complete instruction, call-signature, return-type and control-flow type verification (current checks cover known constants, conservatively inferred locals, unique direct-call arity and primitive call results, array indices, and known array element categories).
 - [ ] LLVM backend and optimization pipeline.
@@ -71,4 +80,4 @@ This roadmap distinguishes implemented work from design goals. A feature is not 
 
 ## Current truth
 
-Raphoc remains in early front-end, type-system, control-flow IR and visual-editor development. The IR has limited constant-derived operand validation but is not fully typed and has no execution backend. Native code generation, complete language semantics, ownership checking, Python interoperability and production tooling remain unfinished.
+Raphoc remains in early front-end, type-system, control-flow IR and visual-editor development. The IR has limited constant-derived operand validation and is not fully typed. An initial bounded interpreter now executes a useful subset of verified IR, but it is not a native backend and does not yet support all language constructs. Native code generation, complete language semantics, ownership checking, Python interoperability and production tooling remain unfinished.

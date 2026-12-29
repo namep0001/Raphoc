@@ -1,52 +1,86 @@
-use std::collections::HashSet;
-use crate::parser::{Function, Item, Member, Program, Statement};
+use std::collections::{HashMap, HashSet};
+use crate::parser::{Expr, Function, Item, Member, Program, Statement};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SemanticError {
     pub message: String,
+    pub line: usize,
+    pub column: usize,
+}
+
+impl SemanticError {
+    fn at(message: impl Into<String>, line: usize, column: usize) -> Self {
+        Self { message: message.into(), line, column }
+    }
+
+    fn unknown(message: impl Into<String>) -> Self {
+        Self::at(message, 1, 1)
+    }
 }
 
 fn validate_function(function: &Function) -> Result<(), SemanticError> {
     let mut parameters = HashSet::new();
     for parameter in &function.parameters {
         if !parameters.insert(parameter.name.as_str()) {
-            return Err(SemanticError { message: format!("نام ورودی «{}» بیش از یک بار آمده است", parameter.name) });
+            return Err(SemanticError::at(
+                format!("نام ورودی «{}» بیش از یک بار آمده است", parameter.name),
+                function.line,
+                function.column,
+            ));
         }
     }
     validate_statements(&function.body, function.return_type == "void", 0)
 }
 
-fn validate_statements(statements: &[Statement], is_void: bool, loop_depth: usize) -> Result<(), SemanticError> {
+fn validate_statements(
+    statements: &[Statement],
+    is_void: bool,
+    loop_depth: usize,
+) -> Result<(), SemanticError> {
     let mut locals = HashSet::new();
     for statement in statements {
         match statement {
-            Statement::Located { statement, .. } => {
+            Statement::Located { statement, line, column } => {
                 if let Statement::Variable { name, .. } = statement.as_ref() {
                     if !locals.insert(name.as_str()) {
-                        return Err(SemanticError { message: format!("نام متغیر «{name}» در این بخش تکرار شده است") });
+                        return Err(SemanticError::at(
+                            format!("نام متغیر «{name}» در این بخش تکرار شده است"),
+                            *line,
+                            *column,
+                        ));
                     }
                 } else {
-                    validate_statement(statement, is_void, loop_depth)?;
+                    validate_statement(statement, is_void, loop_depth, *line, *column)?;
                 }
             }
             Statement::Variable { name, .. } => {
                 if !locals.insert(name.as_str()) {
-                    return Err(SemanticError { message: format!("نام متغیر «{name}» در این بخش تکرار شده است") });
+                    return Err(SemanticError::unknown(
+                        format!("نام متغیر «{name}» در این بخش تکرار شده است"),
+                    ));
                 }
             }
-            Statement::Return(value) => validate_return(value, is_void)?,
+            Statement::Return(value) => validate_return(value, is_void, 1, 1)?,
             Statement::Block(inner) => validate_statements(inner, is_void, loop_depth)?,
             Statement::If { then_branch, else_branch, .. } => {
-                validate_statement(then_branch, is_void, loop_depth)?;
-                if let Some(branch) = else_branch { validate_statement(branch, is_void, loop_depth)?; }
+                validate_statement(then_branch, is_void, loop_depth, 1, 1)?;
+                if let Some(branch) = else_branch {
+                    validate_statement(branch, is_void, loop_depth, 1, 1)?;
+                }
             }
-            Statement::While { body, .. } => validate_statement(body, is_void, loop_depth + 1)?,
+            Statement::While { body, .. } => {
+                validate_statement(body, is_void, loop_depth + 1, 1, 1)?
+            }
             Statement::For { initializer, body, .. } => {
-                if let Some(initializer) = initializer { validate_statement(initializer, is_void, loop_depth)?; }
-                validate_statement(body, is_void, loop_depth + 1)?;
+                if let Some(initializer) = initializer {
+                    validate_statement(initializer, is_void, loop_depth, 1, 1)?;
+                }
+                validate_statement(body, is_void, loop_depth + 1, 1, 1)?;
             }
             Statement::Break | Statement::Continue if loop_depth == 0 => {
-                return Err(SemanticError { message: "دستور شکستن یا ادامه دادن تنها درون حلقه مجاز است".into() });
+                return Err(SemanticError::unknown(
+                    "دستور شکستن یا ادامه دادن تنها درون حلقه مجاز است",
+                ));
             }
             Statement::Break | Statement::Continue | Statement::Expression(_) => {}
         }
@@ -54,96 +88,180 @@ fn validate_statements(statements: &[Statement], is_void: bool, loop_depth: usiz
     Ok(())
 }
 
-fn validate_return(value: &Option<crate::parser::Expr>, is_void: bool) -> Result<(), SemanticError> {
+fn validate_return(
+    value: &Option<Expr>,
+    is_void: bool,
+    line: usize,
+    column: usize,
+) -> Result<(), SemanticError> {
     if is_void && value.is_some() {
-        Err(SemanticError { message: "تابع بی‌بازگشت نمی‌تواند مقداری بازگرداند".into() })
+        Err(SemanticError::at(
+            "تابع بی‌بازگشت نمی‌تواند مقداری بازگرداند",
+            line,
+            column,
+        ))
     } else if !is_void && value.is_none() {
-        Err(SemanticError { message: "این تابع باید مقداری بازگرداند".into() })
+        Err(SemanticError::at(
+            "این تابع باید مقداری بازگرداند",
+            line,
+            column,
+        ))
     } else {
         Ok(())
     }
 }
 
-fn validate_statement(statement: &Statement, is_void: bool, loop_depth: usize) -> Result<(), SemanticError> {
+fn validate_statement(
+    statement: &Statement,
+    is_void: bool,
+    loop_depth: usize,
+    line: usize,
+    column: usize,
+) -> Result<(), SemanticError> {
     match statement {
-        Statement::Located { statement, .. } => validate_statement(statement, is_void, loop_depth),
+        Statement::Located { statement, line, column } => {
+            validate_statement(statement, is_void, loop_depth, *line, *column)
+        }
         Statement::Block(inner) => validate_statements(inner, is_void, loop_depth),
-        Statement::Return(value) => validate_return(value, is_void),
+        Statement::Return(value) => validate_return(value, is_void, line, column),
         Statement::If { then_branch, else_branch, .. } => {
-            validate_statement(then_branch, is_void, loop_depth)?;
-            if let Some(branch) = else_branch { validate_statement(branch, is_void, loop_depth)?; }
+            validate_statement(then_branch, is_void, loop_depth, line, column)?;
+            if let Some(branch) = else_branch {
+                validate_statement(branch, is_void, loop_depth, line, column)?;
+            }
             Ok(())
         }
-        Statement::While { body, .. } => validate_statement(body, is_void, loop_depth + 1),
+        Statement::While { body, .. } => {
+            validate_statement(body, is_void, loop_depth + 1, line, column)
+        }
         Statement::For { initializer, body, .. } => {
-            if let Some(initializer) = initializer { validate_statement(initializer, is_void, loop_depth)?; }
-            validate_statement(body, is_void, loop_depth + 1)
+            if let Some(initializer) = initializer {
+                validate_statement(initializer, is_void, loop_depth, line, column)?;
+            }
+            validate_statement(body, is_void, loop_depth + 1, line, column)
         }
-        Statement::Break | Statement::Continue if loop_depth == 0 => {
-            Err(SemanticError { message: "دستور شکستن یا ادامه دادن تنها درون حلقه مجاز است".into() })
-        }
-        Statement::Break | Statement::Continue | Statement::Variable { .. } | Statement::Expression(_) => Ok(()),
+        Statement::Break | Statement::Continue if loop_depth == 0 => Err(
+            SemanticError::at(
+                "دستور شکستن یا ادامه دادن تنها درون حلقه مجاز است",
+                line,
+                column,
+            ),
+        ),
+        Statement::Break
+        | Statement::Continue
+        | Statement::Variable { .. }
+        | Statement::Expression(_) => Ok(()),
     }
 }
 
 pub fn validate(program: &Program) -> Result<(), SemanticError> {
     let mut imports = HashSet::new();
     let mut classes = HashSet::new();
-    let mut functions: std::collections::HashMap<&str, HashSet<Vec<&str>>> = std::collections::HashMap::new();
+    let mut functions: HashMap<&str, HashSet<Vec<&str>>> = HashMap::new();
+
     for item in &program.items {
         match item {
             Item::Import(path) => {
                 if !imports.insert(path.as_str()) {
-                    return Err(SemanticError { message: format!("فضای نام «{path}» دوبار وارد شده است") });
+                    return Err(SemanticError::unknown(format!(
+                        "فضای نام «{path}» دوبار وارد شده است"
+                    )));
                 }
             }
             Item::Class { name, members, .. }
             | Item::Struct { name, members }
             | Item::Interface { name, members } => {
                 if !classes.insert(name.as_str()) {
-                    return Err(SemanticError { message: format!("ردهٔ «{name}» دوبار تعریف شده است") });
+                    return Err(SemanticError::unknown(format!(
+                        "ردهٔ «{name}» دوبار تعریف شده است"
+                    )));
                 }
                 let mut member_names = HashSet::new();
                 let mut method_names = HashSet::new();
                 let mut method_signatures = HashSet::new();
                 let mut constructor_signatures = HashSet::new();
+
                 for member in members {
                     match member {
                         Member::Field { name, ty, .. } => {
-                            if ty == "var" { return Err(SemanticError { message: "گونهٔ خودکار تنها برای متغیرهای محلی مجاز است".into() }); }
+                            if ty == "var" {
+                                return Err(SemanticError::unknown(
+                                    "گونهٔ خودکار تنها برای متغیرهای محلی مجاز است",
+                                ));
+                            }
                             if !member_names.insert(name.as_str()) {
-                                return Err(SemanticError { message: format!("عضو «{name}» در این رده تکرار شده است") });
+                                return Err(SemanticError::unknown(format!(
+                                    "عضو «{name}» در این رده تکرار شده است"
+                                )));
                             }
                         }
                         Member::Method(function) => {
-                            if function.return_type == "var" || function.parameters.iter().any(|p| p.ty == "var") {
-                                return Err(SemanticError { message: "گونهٔ خودکار در ورودی یا نتیجهٔ روش مجاز نیست".into() });
+                            if function.return_type == "var"
+                                || function.parameters.iter().any(|p| p.ty == "var")
+                            {
+                                return Err(SemanticError::at(
+                                    "گونهٔ خودکار در ورودی یا نتیجهٔ روش مجاز نیست",
+                                    function.line,
+                                    function.column,
+                                ));
                             }
                             if !method_names.contains(function.name.as_str()) {
                                 if !member_names.insert(function.name.as_str()) {
-                                    return Err(SemanticError { message: format!("نام روش «{}» با عضو دیگری تداخل دارد", function.name) });
+                                    return Err(SemanticError::at(
+                                        format!(
+                                            "نام روش «{}» با عضو دیگری تداخل دارد",
+                                            function.name
+                                        ),
+                                        function.line,
+                                        function.column,
+                                    ));
                                 }
                                 method_names.insert(function.name.as_str());
                             }
-                            let signature = (function.name.as_str(), function.parameters.iter().map(|p| p.ty.as_str()).collect::<Vec<_>>());
+                            let signature = (
+                                function.name.as_str(),
+                                function
+                                    .parameters
+                                    .iter()
+                                    .map(|p| p.ty.as_str())
+                                    .collect::<Vec<_>>(),
+                            );
                             if !method_signatures.insert(signature) {
-                                return Err(SemanticError { message: format!("سربار روش «{}» با همین گونه‌های ورودی تکراری است", function.name) });
+                                return Err(SemanticError::at(
+                                    format!(
+                                        "سربار روش «{}» با همین گونه‌های ورودی تکراری است",
+                                        function.name
+                                    ),
+                                    function.line,
+                                    function.column,
+                                ));
                             }
                             validate_function(function)?;
                         }
                         Member::Property { name, ty, .. } => {
-                            if ty == "var" { return Err(SemanticError { message: "ویژگی باید گونهٔ آشکار داشته باشد".into() }); }
+                            if ty == "var" {
+                                return Err(SemanticError::unknown(
+                                    "ویژگی باید گونهٔ آشکار داشته باشد",
+                                ));
+                            }
                             if !member_names.insert(name.as_str()) {
-                                return Err(SemanticError { message: format!("نام ویژگی «{name}» در رده تکرار شده است") });
+                                return Err(SemanticError::unknown(format!(
+                                    "نام ویژگی «{name}» در رده تکرار شده است"
+                                )));
                             }
                         }
                         Member::Constructor { parameters, body } => {
-                            let signature = parameters.iter().map(|p| p.ty.as_str()).collect::<Vec<_>>();
+                            let signature =
+                                parameters.iter().map(|p| p.ty.as_str()).collect::<Vec<_>>();
                             if !constructor_signatures.insert(signature) {
-                                return Err(SemanticError { message: "سازنده‌ای با همین گونه‌های ورودی تکراری است".into() });
+                                return Err(SemanticError::unknown(
+                                    "سازنده‌ای با همین گونه‌های ورودی تکراری است",
+                                ));
                             }
                             if parameters.iter().any(|p| p.ty == "var") {
-                                return Err(SemanticError { message: "گونهٔ خودکار در ورودی سازنده مجاز نیست".into() });
+                                return Err(SemanticError::unknown(
+                                    "گونهٔ خودکار در ورودی سازنده مجاز نیست",
+                                ));
                             }
                             let constructor = Function {
                                 name: "سازنده".into(),
@@ -159,12 +277,33 @@ pub fn validate(program: &Program) -> Result<(), SemanticError> {
                 }
             }
             Item::Function(function) => {
-                if function.return_type == "var" || function.parameters.iter().any(|p| p.ty == "var") {
-                    return Err(SemanticError { message: "گونهٔ خودکار در تابع سراسری مجاز نیست".into() });
+                if function.return_type == "var"
+                    || function.parameters.iter().any(|p| p.ty == "var")
+                {
+                    return Err(SemanticError::at(
+                        "گونهٔ خودکار در تابع سراسری مجاز نیست",
+                        function.line,
+                        function.column,
+                    ));
                 }
-                let signature = function.parameters.iter().map(|p| p.ty.as_str()).collect::<Vec<_>>();
-                if !functions.entry(function.name.as_str()).or_default().insert(signature) {
-                    return Err(SemanticError { message: format!("سربار تابع «{}» با همین گونه‌های ورودی تکراری است", function.name) });
+                let signature = function
+                    .parameters
+                    .iter()
+                    .map(|p| p.ty.as_str())
+                    .collect::<Vec<_>>();
+                if !functions
+                    .entry(function.name.as_str())
+                    .or_default()
+                    .insert(signature)
+                {
+                    return Err(SemanticError::at(
+                        format!(
+                            "سربار تابع «{}» با همین گونه‌های ورودی تکراری است",
+                            function.name
+                        ),
+                        function.line,
+                        function.column,
+                    ));
                 }
                 validate_function(function)?;
             }
@@ -185,7 +324,6 @@ mod tests {
         assert!(validate(&program).is_err());
     }
 
-
     #[test]
     fn accepts_overloaded_functions_and_methods() {
         let source = "عدد گزینش(عدد مقدار) { بازگردان مقدار؛ } رشته گزینش(رشته مقدار) { بازگردان مقدار؛ } رده ابزار { عدد تبدیل(عدد مقدار) { بازگردان مقدار؛ } رشته تبدیل(رشته مقدار) { بازگردان مقدار؛ } ابزار(عدد مقدار) {} ابزار(رشته مقدار) {} }";
@@ -205,6 +343,22 @@ mod tests {
         let source = "رده برنامه { تهی آغاز() { عدد شمار = ۱؛ عدد شمار = ۲؛ } }";
         let program = Parser::new(lex(source).unwrap()).parse_program().unwrap();
         assert!(validate(&program).is_err());
+    }
+
+    #[test]
+    fn reports_duplicate_local_at_the_second_declaration() {
+        let source = "رده برنامه {\n  تهی آغاز() {\n    عدد شمار = ۱؛\n    عدد شمار = ۲؛\n  }\n}";
+        let program = Parser::new(lex(source).unwrap()).parse_program().unwrap();
+        let error = validate(&program).unwrap_err();
+        assert_eq!((error.line, error.column), (4, 5));
+    }
+
+    #[test]
+    fn reports_loop_control_at_its_source_location() {
+        let source = "رده برنامه {\n  تهی آغاز() {\n    بشکن؛\n  }\n}";
+        let program = Parser::new(lex(source).unwrap()).parse_program().unwrap();
+        let error = validate(&program).unwrap_err();
+        assert_eq!((error.line, error.column), (3, 5));
     }
 
     #[test]

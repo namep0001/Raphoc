@@ -5,8 +5,9 @@ mod ir_verify;
 mod ir_opt;
 mod semantic;
 mod typecheck;
+mod interpreter;
 
-use std::{env, fs, process};
+use std::{env, fs, process, time::Instant};
 
 fn keyword(word: &str) -> Option<&'static str> {
     Some(match word {
@@ -124,10 +125,10 @@ fn source_position(source: &str, byte_offset: usize) -> (usize, usize) {
 fn check_delimiters(source: &str) -> Result<(), (String, usize, usize)> {
     let mut stack: Vec<(char, usize)> = Vec::new();
     let mut chars = source.char_indices().peekable();
-    let mut quote: Option<char> = None;
+    let mut quote: Option<(char, usize)> = None;
     let mut escaped = false;
     let mut line_comment = false;
-    let mut block_comment = false;
+    let mut block_comment: Option<usize> = None;
 
     while let Some((byte, c)) = chars.next() {
         let next = chars.peek().map(|(_, c)| *c);
@@ -135,14 +136,14 @@ fn check_delimiters(source: &str) -> Result<(), (String, usize, usize)> {
             if c == '\n' { line_comment = false; }
             continue;
         }
-        if block_comment {
+        if block_comment.is_some() {
             if c == '*' && next == Some('/') {
                 chars.next();
-                block_comment = false;
+                block_comment = None;
             }
             continue;
         }
-        if let Some(q) = quote {
+        if let Some((q, _)) = quote {
             if escaped { escaped = false; }
             else if c == '\\' { escaped = true; }
             else if c == q { quote = None; }
@@ -155,10 +156,10 @@ fn check_delimiters(source: &str) -> Result<(), (String, usize, usize)> {
         }
         if c == '/' && next == Some('*') {
             chars.next();
-            block_comment = true;
+            block_comment = Some(byte);
             continue;
         }
-        if c == '"' || c == '\'' { quote = Some(c); continue; }
+        if c == '"' || c == '\'' { quote = Some((c, byte)); continue; }
         if c == '(' || c == '{' || c == '[' {
             stack.push((c, byte));
         } else if c == ')' || c == '}' || c == ']' {
@@ -181,9 +182,32 @@ fn check_delimiters(source: &str) -> Result<(), (String, usize, usize)> {
         let (line, column) = source_position(source, pos);
         return Err((format!("نشان آغازین «{open}» بسته نشده است"), line, column));
     }
-    if quote.is_some() { return Err(("رشته یا نویسهٔ متنی بسته نشده است".into(), 1, 1)); }
-    if block_comment { return Err(("دیدگاه چندخطی بسته نشده است".into(), 1, 1)); }
+    if let Some((_, start)) = quote {
+        let (line, column) = source_position(source, start);
+        return Err(("رشته یا نویسهٔ متنی بسته نشده است".into(), line, column));
+    }
+    if let Some(start) = block_comment {
+        let (line, column) = source_position(source, start);
+        return Err(("دیدگاه چندخطی بسته نشده است".into(), line, column));
+    }
     Ok(())
+}
+
+fn compile_source(source: &str) -> Result<parser::Program, lexer::LexError> {
+    let tokens = lexer::lex(source)?;
+    check_delimiters(source).map_err(|(message, line, column)| lexer::LexError {
+        message, line, column,
+    })?;
+    let program = parser::Parser::new(tokens).parse_program().map_err(|error| lexer::LexError {
+        message: error.message, line: error.line, column: error.column,
+    })?;
+    semantic::validate(&program).map_err(|error| lexer::LexError {
+        message: error.message, line: error.line, column: error.column,
+    })?;
+    typecheck::check(&program).map_err(|error| lexer::LexError {
+        message: error.message, line: error.line, column: error.column,
+    })?;
+    Ok(program)
 }
 
 fn is_persian_source(source: &str) -> bool {
@@ -208,13 +232,19 @@ fn token_label(kind: lexer::TokenKind, persian: bool) -> &'static str {
 }
 
 fn usage() {
-    eprintln!("Raphoc compiler foundation / راهنمای مترجم رافوک\n\nEnglish commands:\n  raphoc normalize <source-file>\n  raphoc tokens <source-file>\n  raphoc parse <source-file>\n  raphoc check <source-file>\n  raphoc ir <source-file>\n  raphoc opt <source-file>\n\nفرمان‌های فارسی:\n  raphoc همسان‌سازی <پرونده>\n  raphoc واژه‌ها <پرونده>\n  raphoc درخت <پرونده>\n  raphoc بررسی <پرونده>\n  raphoc میانی <پرونده>\n  raphoc بهینه <پرونده>");
+    eprintln!("Raphoc compiler foundation / راهنمای مترجم رافوک\n\nEnglish commands:\n  raphoc normalize <source-file>\n  raphoc tokens <source-file>\n  raphoc parse <source-file>\n  raphoc check <source-file>\n  raphoc run <source-file>\n  raphoc bench <source-file> [iterations]\n  raphoc ir <source-file>\n  raphoc opt <source-file>\n\nفرمان‌های فارسی:\n  raphoc همسان‌سازی <پرونده>\n  raphoc واژه‌ها <پرونده>\n  raphoc درخت <پرونده>\n  raphoc بررسی <پرونده>\n  raphoc اجرا <پرونده>\n  raphoc بنچمارک <پرونده> [تکرارها]\n  raphoc میانی <پرونده>\n  raphoc بهینه <پرونده>");
 }
 
 fn main() {
     let args: Vec<String> = env::args().collect();
-    if args.len() != 3 { usage(); process::exit(2); }
+    if args.len() < 3 || args.len() > 4 || (args.len() == 4 && !matches!(args[1].as_str(), "bench" | "بنچمارک")) { usage(); process::exit(2); }
     let command = &args[1];
+    let iterations = if args.len() == 4 {
+        match args[3].parse::<usize>() {
+            Ok(value) if (1..=1_000_000).contains(&value) => value,
+            _ => { eprintln!("benchmark iterations must be between 1 and 1,000,000"); process::exit(2); }
+        }
+    } else { 1_000 };
     let source = match fs::read_to_string(&args[2]) {
         Ok(s) => s,
         Err(e) => { eprintln!("raphoc: cannot read {}: {e}", args[2]); process::exit(1); }
@@ -246,19 +276,59 @@ fn main() {
                 process::exit(1);
             }
         },
-        "ir" | "میانی" => match lexer::lex(&source).and_then(|tokens| {
-            check_delimiters(&source).map_err(|(message, line, column)| lexer::LexError { message, line, column })?;
-            let program = parser::Parser::new(tokens).parse_program().map_err(|error| lexer::LexError {
-                message: error.message, line: error.line, column: error.column
-            })?;
-            semantic::validate(&program).map_err(|error| lexer::LexError {
-                message: error.message, line: 1, column: 1
-            })?;
-            typecheck::check(&program).map_err(|error| lexer::LexError {
-                message: error.message, line: error.line, column: error.column
-            })?;
-            Ok(program)
-        }) {
+        "run" | "اجرا" => match compile_source(&source) {
+            Ok(program) => {
+                let module = ir::lower(&program);
+                if let Err(error) = ir_verify::verify(&module) {
+                    eprintln!("IR verification failed in {}: {}", error.function, error.message);
+                    process::exit(1);
+                }
+                match interpreter::run(&module) {
+                    Ok(output) => print!("{output}"),
+                    Err(error) => { eprintln!("Runtime error: {}", error.message); process::exit(1); }
+                }
+            },
+            Err(e) => { eprintln!("{}:{}:{}: {}", args[2], e.line, e.column, e.message); process::exit(1); }
+        },
+        "bench" | "بنچمارک" => match compile_source(&source) {
+            Ok(program) => {
+                let module = ir::lower(&program);
+                if let Err(error) = ir_verify::verify(&module) {
+                    eprintln!("IR verification failed in {}: {}", error.function, error.message);
+                    process::exit(1);
+                }
+                for _ in 0..10 {
+                    if let Err(error) = interpreter::run(&module) {
+                        eprintln!("Benchmark execution failed: {}", error.message);
+                        process::exit(1);
+                    }
+                }
+                let mut samples = Vec::with_capacity(5);
+                let mut output_bytes = 0usize;
+                for _ in 0..5 {
+                    let start = Instant::now();
+                    for _ in 0..iterations {
+                        match interpreter::run(&module) {
+                            Ok(output) => { output_bytes = output.len(); std::hint::black_box(output); }
+                            Err(error) => { eprintln!("Benchmark execution failed: {}", error.message); process::exit(1); }
+                        }
+                    }
+                    samples.push(start.elapsed().as_nanos() / iterations as u128);
+                }
+                samples.sort_unstable();
+                println!("benchmark,raphoc-ir-interpreter");
+                println!("source,{}", args[2]);
+                println!("iterations_per_sample,{iterations}");
+                println!("warmup_runs,10");
+                println!("samples,5");
+                println!("min_ns_per_run,{}", samples[0]);
+                println!("median_ns_per_run,{}", samples[2]);
+                println!("max_ns_per_run,{}", samples[4]);
+                println!("output_bytes,{output_bytes}");
+            },
+            Err(e) => { eprintln!("{}:{}:{}: {}", args[2], e.line, e.column, e.message); process::exit(1); }
+        },
+        "ir" | "میانی" => match compile_source(&source) {
             Ok(program) => {
                 let module = ir::lower(&program);
                 if let Err(error) = ir_verify::verify(&module) {
@@ -269,19 +339,7 @@ fn main() {
             },
             Err(e) => { eprintln!("{}:{}:{}: {}", args[2], e.line, e.column, e.message); process::exit(1); }
         },
-        "opt" | "بهینه" => match lexer::lex(&source).and_then(|tokens| {
-            check_delimiters(&source).map_err(|(message, line, column)| lexer::LexError { message, line, column })?;
-            let program = parser::Parser::new(tokens).parse_program().map_err(|error| lexer::LexError {
-                message: error.message, line: error.line, column: error.column
-            })?;
-            semantic::validate(&program).map_err(|error| lexer::LexError {
-                message: error.message, line: 1, column: 1
-            })?;
-            typecheck::check(&program).map_err(|error| lexer::LexError {
-                message: error.message, line: error.line, column: error.column
-            })?;
-            Ok(program)
-        }) {
+        "opt" | "بهینه" => match compile_source(&source) {
             Ok(program) => {
                 let mut module = ir::lower(&program);
                 if let Err(error) = ir_verify::verify(&module) {
@@ -297,19 +355,7 @@ fn main() {
             },
             Err(e) => { eprintln!("{}:{}:{}: {}", args[2], e.line, e.column, e.message); process::exit(1); }
         },
-        "check" | "بررسی" => match lexer::lex(&source).and_then(|tokens| {
-            check_delimiters(&source).map_err(|(message, line, column)| lexer::LexError { message, line, column })?;
-            let program = parser::Parser::new(tokens).parse_program().map_err(|error| lexer::LexError {
-                message: error.message, line: error.line, column: error.column
-            })?;
-            semantic::validate(&program).map_err(|error| lexer::LexError {
-                message: error.message, line: 1, column: 1
-            })?;
-            typecheck::check(&program).map_err(|error| lexer::LexError {
-                message: error.message, line: error.line, column: error.column
-            })?;
-            Ok(program)
-        }) {
+        "check" | "بررسی" => match compile_source(&source) {
             Ok(_) => {
                 if is_persian_source(&source) {
                     println!("بررسی انجام شد: ساختار برنامه در بخش پیاده‌سازی‌شده درست است.");
@@ -394,5 +440,17 @@ mod tests {
     #[test]
     fn rejects_unterminated_string() {
         assert!(check_delimiters(r#"چاپ("درود)"#).is_err());
+    }
+
+    #[test]
+    fn locates_unterminated_string_at_its_opening_quote() {
+        let error = check_delimiters("\n  چاپ(\"متن").unwrap_err();
+        assert_eq!((error.1, error.2), (2, 6));
+    }
+
+    #[test]
+    fn locates_unterminated_block_comment_at_its_opening_delimiter() {
+        let error = check_delimiters("\n  /* دیدگاه").unwrap_err();
+        assert_eq!((error.1, error.2), (2, 3));
     }
 }

@@ -7,7 +7,7 @@
 <h1 align="center">Raphoc</h1>
 <p align="center"><strong>One language. Three ways to create.</strong></p>
 
-<p align="center"><a href="https://github.com/namep0001/Raphoc/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/namep0001/Raphoc/actions/workflows/ci.yml/badge.svg?branch=development%2Fraphoc-language-foundation"></a> <img alt="License" src="https://img.shields.io/badge/license-Apache--2.0-blue.svg"></p>
+<p align="center"><a href="https://github.com/namep0001/Raphoc/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/namep0001/Raphoc/actions/workflows/ci.yml/badge.svg?branch=main"></a> <img alt="License" src="https://img.shields.io/badge/license-Apache--2.0-blue.svg"></p>
 <p align="center">A planned native, multilingual and visual programming language.</p>
 
 Raphoc is an ambitious general-purpose language project designed around three equally important authoring modes:
@@ -16,9 +16,9 @@ Raphoc is an ambitious general-purpose language project designed around three eq
 - **Persian source** with a genuinely Persian vocabulary, standard-library surface and right-to-left editor experience.
 - **Visual programs** built from typed nodes and represented by the same language model.
 
-The long-term compiler direction is native code generation, explicit and predictable memory management, and optional runtime services. Python interoperability is planned as an integration layer so existing Python packages can be used where practical.
+The compiler currently includes a bounded interpreter for a useful subset of verified intermediate code. The long-term compiler direction is native code generation, explicit and predictable memory management, and optional runtime services. Python interoperability is planned as an integration layer so existing Python packages can be used where practical.
 
-> **Project status: early development.** This repository currently contains the language direction, compiler front end, initial static checks, overload resolution, and a control-flow IR prototype. It is not yet a production compiler. The IR cannot execute programs; native code generation, complete type checking, memory safety and Python interoperability remain roadmap work. A first browser-based visual editor prototype exists, but it cannot execute graphs or generate Raphoc code yet.
+> **Project status: early development.** This repository currently contains a bilingual compiler front end, initial static checks, overload resolution, a verified control-flow IR, and an interpreter for a defined subset of that IR. The interpreter supports scalar operations, functions, branches, loops, arrays and console output, with bounded execution. It is not a native compiler and does not yet implement all language features. Native code generation, complete type checking, ownership and memory safety, package support, and Python interoperability remain roadmap work. A first browser-based visual editor prototype exists, but it cannot execute graphs or generate Raphoc code yet.
 
 ## A first look
 
@@ -65,11 +65,12 @@ Array declarations, nested arrays, indexing, contextual empty literals and mutab
 - `docs/` — guides, tutorials, compiler usage, package design and reference material.
 - `examples/` — example programs.
 - `visual/` — visual graph format, editor prototype and localized node labels.
+- `benchmarks/` — reproducible interpreter benchmark methodology and CI baseline records.
 - `branding/` and `assets/` — identity, logo and project artwork.
 
 ## Getting started
 
-The compiler is under active construction. See [the compiler guide](docs/compiler/building.md), [CLI guide](docs/usage/cli.md), [package design](docs/packages.md), [visual editor prototype](visual/editor/index.html), [Persian documentation hub](docs/fa/راهنما.md), [Persian beginner tutorial](docs/fa/آموزش-نخست.md), [array tutorial](docs/tutorials/arrays.md), [Persian language specification](docs/fa/زبان-فارسی.md), [Persian standard-library design](docs/fa/کتابخانه-پایه.md), and [roadmap](ROADMAP.md).
+Build and run the current Persian hello-world sample with `cargo run -p raphoc-compiler -- run examples/hello-fa.raphoc`. The interpreter currently requires exactly one zero-argument entry named `main`, `Main`, or `آغاز`. See the [CLI guide] for supported runtime features and limitations. The compiler is under active construction. See [the compiler guide](docs/compiler/building.md), [CLI guide](docs/usage/cli.md), [package design](docs/packages.md), [visual editor prototype](visual/editor/index.html), [Persian documentation hub](docs/fa/راهنما.md), [Persian beginner tutorial](docs/fa/آموزش-نخست.md), [array tutorial](docs/tutorials/arrays.md), [Persian language specification](docs/fa/زبان-فارسی.md), [Persian standard-library design](docs/fa/کتابخانه-پایه.md), and [roadmap](ROADMAP.md).
 
 ## Design principles
 

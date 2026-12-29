@@ -21,6 +21,12 @@ jobs:
         run: |
           cargo run -p raphoc-compiler -- check examples/hello-en.raphoc
           cargo run -p raphoc-compiler -- check examples/arrays-en.raphoc
+          cargo run -p raphoc-compiler -- check examples/run-en.raphoc
+          output="$(cargo run -p raphoc-compiler -- run examples/run-en.raphoc)"
+          test "$output" = "Sum: 55"
+          cargo run -p raphoc-compiler -- check examples/benchmark-arrays.raphoc
+          output="$(cargo run -p raphoc-compiler -- run examples/benchmark-arrays.raphoc)"
+          test "$output" = "Array sum: 55"
       - name: Validate Persian examples
         run: |
           cargo run -p raphoc-compiler -- check examples/hello-fa.raphoc
@@ -33,6 +39,10 @@ jobs:
           cargo run -p raphoc-compiler -- check examples/functions-fa.raphoc
           cargo run -p raphoc-compiler -- بررسی examples/hello-fa.raphoc
           cargo run -p raphoc-compiler -- واژه‌ها examples/hello-fa.raphoc
+      - name: Execute Persian hello-world program
+        run: |
+          output="$(cargo run -p raphoc-compiler -- run examples/hello-fa.raphoc)"
+          test "$output" = "درود، جهان!"
       - name: Check visual editor JavaScript
         run: node --check visual/editor/app.js
       - name: Validate visual graph and locale JSON
@@ -43,3 +53,10 @@ jobs:
           python -m json.tool visual/locales/en.json > /dev/null
       - name: Build
         run: cargo build --workspace --release
+      - name: Benchmark interpreter
+        run: |
+          rustc --version
+          uname -a
+          grep -m1 'model name' /proc/cpuinfo || true
+          cargo run --release -p raphoc-compiler -- bench examples/run-en.raphoc 1000
+          cargo run --release -p raphoc-compiler -- bench examples/benchmark-arrays.raphoc 1000

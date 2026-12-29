@@ -311,7 +311,11 @@ fn verify_known_operand_types(
                         }
                     } else if matches!(operator.as_str(), "==" | "!=") {
                         if let (Some(left_type), Some(right_type)) = (left_type, right_type) {
-                            if left_type != right_type && *left_type != KnownType::Null && *right_type != KnownType::Null {
+                            let compatible = left_type == right_type
+                                || *left_type == KnownType::Null
+                                || *right_type == KnownType::Null
+                                || (is_numeric_type(*left_type) && is_numeric_type(*right_type));
+                            if !compatible {
                                 return Err(fail(format!("binary operator '{operator}' has incompatible known constant operands {left_type:?} and {right_type:?} in block {}", block.id)));
                             }
                         }
@@ -439,6 +443,12 @@ fn verify_function(
     if function.parameters.iter().any(|parameter| parameter.is_empty()) {
         return Err(fail("function has an empty parameter name".into()));
     }
+    if !function.parameter_types.is_empty() && function.parameter_types.len() != function.parameters.len() {
+        return Err(fail("parameter type count does not match parameter count".into()));
+    }
+    if function.parameter_types.iter().any(|parameter_type| parameter_type.trim().is_empty()) {
+        return Err(fail("function has an empty parameter type".into()));
+    }
 
     let mut blocks = HashMap::<BlockId, &BasicBlock>::new();
     for block in &function.blocks {
@@ -564,7 +574,45 @@ fn verify_direct_call_arities(
     Ok(())
 }
 
+fn verify_unique_function_signatures(module: &IrModule) -> Result<(), IrVerificationError> {
+    let mut signatures = HashSet::<(String, Vec<String>)>::new();
+    for function in &module.functions {
+        let parameter_types = if function.parameter_types.is_empty() {
+            // Compatibility for hand-built legacy IR fixtures that predate
+            // parameter type metadata. Arity is the strongest available key.
+            vec![format!("#{}", function.parameters.len())]
+        } else {
+            function.parameter_types.iter().map(|name| canonical_ir_type(name)).collect()
+        };
+        let key = (function.name.clone(), parameter_types);
+        if !signatures.insert(key) {
+            return Err(IrVerificationError {
+                function: function.name.clone(),
+                message: "duplicate function signature in IR module".into(),
+            });
+        }
+    }
+    Ok(())
+}
+
+fn canonical_ir_type(name: &str) -> String {
+    if let Some(element) = name.strip_suffix("[]") {
+        return format!("{}[]", canonical_ir_type(element));
+    }
+    match name.trim() {
+        "int" | "عدد" => "int".into(),
+        "float" | "اعشاری" => "float".into(),
+        "double" | "دوریز" => "double".into(),
+        "string" | "رشته" => "string".into(),
+        "char" | "نویسه" => "char".into(),
+        "bool" | "درست‌نما" => "bool".into(),
+        "void" | "تهی" => "void".into(),
+        other => other.to_string(),
+    }
+}
+
 pub fn verify(module: &IrModule) -> Result<(), IrVerificationError> {
+    verify_unique_function_signatures(module)?;
     let mut signatures = HashMap::<String, Vec<(usize, String)>>::new();
     for function in &module.functions {
         if !function.name.contains("::") {
@@ -593,6 +641,8 @@ mod tests {
             functions: vec![IrFunction {
                 name: "test".into(),
                 parameters: vec![],
+
+                parameter_types: vec![],
                 return_type: "void".into(),
                 entry: 0,
                 blocks,
@@ -602,6 +652,56 @@ mod tests {
 
     fn block(id: usize, instructions: Vec<Instruction>, terminator: Terminator) -> BasicBlock {
         BasicBlock { id, instructions, terminator: Some(terminator) }
+    }
+
+    #[test]
+    fn rejects_duplicate_ir_function_signatures() {
+        let module = IrModule { functions: vec![
+            IrFunction {
+                name: "sum".into(), parameters: vec!["a".into()], parameter_types: vec!["int".into()],
+                return_type: "int".into(), entry: 0,
+                blocks: vec![block(0, vec![Instruction::Constant { result: 0, value: Constant::Number("1".into()) }], Terminator::Return(Some(0)))],
+            },
+            IrFunction {
+                name: "sum".into(), parameters: vec!["b".into()], parameter_types: vec!["عدد".into()],
+                return_type: "int".into(), entry: 0,
+                blocks: vec![block(0, vec![Instruction::Constant { result: 0, value: Constant::Number("2".into()) }], Terminator::Return(Some(0)))],
+            },
+        ]};
+        assert!(verify(&module).unwrap_err().message.contains("duplicate function signature"));
+    }
+
+    #[test]
+    fn accepts_distinct_ir_overload_signatures() {
+        let module = IrModule { functions: vec![
+            IrFunction {
+                name: "select".into(), parameters: vec!["a".into()], parameter_types: vec!["int".into()],
+                return_type: "int".into(), entry: 0,
+                blocks: vec![block(0, vec![Instruction::Constant { result: 0, value: Constant::Number("1".into()) }], Terminator::Return(Some(0)))],
+            },
+            IrFunction {
+                name: "select".into(), parameters: vec!["a".into()], parameter_types: vec!["string".into()],
+                return_type: "int".into(), entry: 0,
+                blocks: vec![block(0, vec![Instruction::Constant { result: 0, value: Constant::Number("2".into()) }], Terminator::Return(Some(0)))],
+            },
+        ]};
+        assert!(verify(&module).is_ok());
+    }
+
+    #[test]
+    fn rejects_parameter_type_count_mismatch() {
+        let mut module = module_from_source("عدد جمع(عدد مقدار) { بازگردان مقدار؛ }");
+        module.functions[0].parameter_types.clear();
+        module.functions[0].parameter_types.push("int".into());
+        module.functions[0].parameters.push("$extra".into());
+        assert!(verify(&module).unwrap_err().message.contains("parameter type count"));
+    }
+
+    #[test]
+    fn rejects_empty_parameter_types() {
+        let mut module = module_from_source("عدد جمع(عدد مقدار) { بازگردان مقدار؛ }");
+        module.functions[0].parameter_types[0].clear();
+        assert!(verify(&module).unwrap_err().message.contains("empty parameter type"));
     }
 
     #[test]
@@ -628,6 +728,8 @@ mod tests {
             IrFunction {
                 name: "target".into(),
                 parameters: vec!["value".into()],
+
+                parameter_types: vec![],
                 return_type: "int".into(),
                 entry: 0,
                 blocks: vec![block(0, vec![
@@ -637,6 +739,8 @@ mod tests {
             IrFunction {
                 name: "caller".into(),
                 parameters: vec![],
+
+                parameter_types: vec![],
                 return_type: "void".into(),
                 entry: 0,
                 blocks: vec![block(0, vec![
@@ -653,6 +757,8 @@ mod tests {
             IrFunction {
                 name: "Print".into(),
                 parameters: vec!["value".into()],
+
+                parameter_types: vec![],
                 return_type: "int".into(),
                 entry: 0,
                 blocks: vec![block(0, vec![
@@ -662,6 +768,8 @@ mod tests {
             IrFunction {
                 name: "caller".into(),
                 parameters: vec![],
+
+                parameter_types: vec![],
                 return_type: "void".into(),
                 entry: 0,
                 blocks: vec![block(0, vec![
@@ -678,6 +786,8 @@ mod tests {
             IrFunction {
                 name: "do_work".into(),
                 parameters: vec![],
+
+                parameter_types: vec![],
                 return_type: "void".into(),
                 entry: 0,
                 blocks: vec![block(0, vec![], Terminator::Return(None))],
@@ -685,6 +795,8 @@ mod tests {
             IrFunction {
                 name: "caller".into(),
                 parameters: vec![],
+
+                parameter_types: vec![],
                 return_type: "void".into(),
                 entry: 0,
                 blocks: vec![block(0, vec![
@@ -703,6 +815,8 @@ mod tests {
             IrFunction {
                 name: "text_value".into(),
                 parameters: vec![],
+
+                parameter_types: vec![],
                 return_type: "string".into(),
                 entry: 0,
                 blocks: vec![block(0, vec![
@@ -712,6 +826,8 @@ mod tests {
             IrFunction {
                 name: "caller".into(),
                 parameters: vec![],
+
+                parameter_types: vec![],
                 return_type: "int".into(),
                 entry: 0,
                 blocks: vec![block(0, vec![
@@ -916,6 +1032,16 @@ mod tests {
             Instruction::Constant { result: 0, value: Constant::Number("1".into()) },
             Instruction::Constant { result: 1, value: Constant::Number("2.5".into()) },
             Instruction::MakeArray { result: 2, elements: vec![0, 1] },
+        ], Terminator::Return(None))]);
+        assert!(verify(&module).is_ok());
+    }
+
+    #[test]
+    fn accepts_equality_between_numeric_types() {
+        let module = function(vec![block(0, vec![
+            Instruction::Constant { result: 0, value: Constant::Number("1".into()) },
+            Instruction::Constant { result: 1, value: Constant::Number("1.0".into()) },
+            Instruction::Binary { result: 2, operator: "==".into(), left: 0, right: 1 },
         ], Terminator::Return(None))]);
         assert!(verify(&module).is_ok());
     }

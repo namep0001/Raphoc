@@ -26,6 +26,7 @@ struct MethodInfo {
 struct ClassInfo {
     base: Option<String>,
     fields: HashMap<String, Type>,
+    properties: HashMap<String, (bool, bool)>,
     methods: HashMap<String, Vec<MethodInfo>>,
 }
 
@@ -39,6 +40,19 @@ fn lookup_field(
     let info = classes.get(class_name)?;
     info.fields.get(name).cloned().or_else(|| {
         info.base.as_deref().and_then(|base| lookup_field(classes, base, name, visited))
+    })
+}
+
+fn lookup_property_access(
+    classes: &HashMap<String, ClassInfo>,
+    class_name: &str,
+    name: &str,
+    visited: &mut HashSet<String>,
+) -> Option<(bool, bool)> {
+    if !visited.insert(class_name.to_string()) { return None; }
+    let info = classes.get(class_name)?;
+    info.properties.get(name).copied().or_else(|| {
+        info.base.as_deref().and_then(|base| lookup_property_access(classes, base, name, visited))
     })
 }
 
@@ -148,6 +162,10 @@ impl<'a> Context<'a> {
         if let Some(scope) = self.scopes.last_mut() {
             scope.insert(name.to_string(), ty);
         }
+    }
+
+    fn is_local(&self, name: &str) -> bool {
+        self.scopes.iter().rev().any(|scope| scope.contains_key(name))
     }
 
     fn lookup(&self, name: &str) -> Type {
@@ -281,14 +299,82 @@ fn is_assignable(expression: &Expr) -> bool {
     }
 }
 
+fn property_assignment_target(
+    expression: &Expr,
+    context: &mut Context<'_>,
+) -> Result<Option<(String, String)>, TypeError> {
+    match unlocated(expression) {
+        Expr::Name(name) if !context.is_local(name) => {
+            if lookup_property_access(context.classes, context.class_name, name, &mut HashSet::new()).is_some() {
+                Ok(Some((context.class_name.to_string(), name.clone())))
+            } else {
+                Ok(None)
+            }
+        }
+        Expr::Member { object, name } => {
+            if let Type::Named(class_name) = infer(object, context)? {
+                if lookup_property_access(context.classes, &class_name, name, &mut HashSet::new()).is_some() {
+                    return Ok(Some((class_name, name.clone())));
+                }
+            }
+            Ok(None)
+        }
+        Expr::Group(inner) => property_assignment_target(inner, context),
+        _ => Ok(None),
+    }
+}
+
+fn infer_assignment_target(expression: &Expr, context: &mut Context<'_>) -> Result<Type, TypeError> {
+    match unlocated(expression) {
+        Expr::Name(name) if !context.is_local(name)
+            && lookup_property_access(context.classes, context.class_name, name, &mut HashSet::new()).is_some() =>
+        {
+            lookup_field(context.classes, context.class_name, name, &mut HashSet::new())
+                .ok_or_else(|| type_error(format!("ویژگی «{name}» تعریف نشده است")))
+        }
+        Expr::Member { object, name } => {
+            if let Type::Named(class_name) = infer(object, context)? {
+                if lookup_property_access(context.classes, &class_name, name, &mut HashSet::new()).is_some() {
+                    return lookup_field(context.classes, &class_name, name, &mut HashSet::new())
+                        .ok_or_else(|| type_error(format!("ویژگی «{name}» در ردهٔ «{class_name}» تعریف نشده است")));
+                }
+            }
+            infer(expression, context)
+        }
+        Expr::Group(inner) => infer_assignment_target(inner, context),
+        _ => infer(expression, context),
+    }
+}
+
+fn infer_member_receiver(expression: &Expr, context: &mut Context<'_>) -> Result<Type, TypeError> {
+    if let Expr::Name(name) = unlocated(expression) {
+        if !context.is_local(name)
+            && context.lookup(name) == Type::Unknown
+            && context.allow_unresolved_external
+        {
+            // Imported static types and namespaces have no local symbol metadata yet.
+            return Ok(Type::Unknown);
+        }
+    }
+    infer(expression, context)
+}
+
 fn infer(expression: &Expr, context: &mut Context<'_>) -> Result<Type, TypeError> {
     match expression {
         Expr::Located { expression, line, column } => infer(expression, context).map_err(|error| error.at(*line, *column)),
         Expr::Name(name) => {
+            if !context.is_local(name)
+                && lookup_property_access(context.classes, context.class_name, name, &mut HashSet::new())
+                    .is_some_and(|(has_get, _)| !has_get)
+            {
+                return Err(type_error(format!("ویژگی «{name}» فقط نوشتنی است و امکان خواندن ندارد")));
+            }
             let ty = context.lookup(name);
-            if ty == Type::Unknown && !context.allow_unresolved_external {
+            if ty == Type::Unknown {
                 Err(type_error(format!("شناسهٔ «{name}» تعریف نشده است")))
-            } else { Ok(ty) }
+            } else {
+                Ok(ty)
+            }
         },
         Expr::Number(value) => Ok(number_type(value)),
         Expr::String(_) => Ok(Type::String),
@@ -316,12 +402,28 @@ fn infer(expression: &Expr, context: &mut Context<'_>) -> Result<Type, TypeError
             }
         }
         Expr::Binary { left, operator, right } => {
-            let left_type = infer(left, context)?;
+            let left_type = if operator == "=" {
+                infer_assignment_target(left, context)?
+            } else {
+                infer(left, context)?
+            };
             let right_type = infer(right, context)?;
             match operator.as_str() {
                 "=" | "+=" | "-=" | "*=" | "/=" => {
                     if !is_assignable(left) {
                         return Err(type_error("سمت چپ انتساب باید یک متغیر، ویژگی یا خانهٔ آرایه باشد"));
+                    }
+                    if let Expr::Index { target, .. } = unlocated(left) {
+                        if infer(target, context)? == Type::String {
+                            return Err(type_error("رشته تغییرناپذیر است و نمی‌توان نویسهٔ آن را مستقیماً تغییر داد"));
+                        }
+                    }
+                    if let Some((class_name, property_name)) = property_assignment_target(left, context)? {
+                        if lookup_property_access(context.classes, &class_name, &property_name, &mut HashSet::new())
+                            .is_some_and(|(_, has_set)| !has_set)
+                        {
+                            return Err(type_error(format!("ویژگی «{property_name}» فقط خواندنی است")));
+                        }
                     }
                     if !expression_compatible(&left_type, right, &right_type, context)? {
                         return Err(type_error(format!("نمی‌توان مقدار {:?} را به {:?} نسبت داد", right_type, left_type)));
@@ -342,9 +444,14 @@ fn infer(expression: &Expr, context: &mut Context<'_>) -> Result<Type, TypeError
             }
         }
         Expr::Member { object, name } => {
-            let object_type = infer(object, context)?;
+            let object_type = infer_member_receiver(object, context)?;
             if let Type::Named(class_name) = object_type {
                 if context.classes.contains_key(&class_name) {
+                    if let Some((has_get, _)) = lookup_property_access(context.classes, &class_name, name, &mut HashSet::new()) {
+                        if !has_get {
+                            return Err(type_error(format!("ویژگی «{name}» فقط نوشتنی است و امکان خواندن ندارد")));
+                        }
+                    }
                     return lookup_field(context.classes, &class_name, name, &mut HashSet::new())
                         .ok_or_else(|| type_error(format!("ویژگی «{name}» در ردهٔ «{class_name}» تعریف نشده است")));
                 }
@@ -352,11 +459,18 @@ fn infer(expression: &Expr, context: &mut Context<'_>) -> Result<Type, TypeError
             Ok(Type::Unknown)
         }
         Expr::Call { callee, arguments } => {
+            let known_receiver = match unlocated(callee) {
+                Expr::Member { object, .. } => match infer_member_receiver(object, context)? {
+                    Type::Named(class_name) => context.classes.contains_key(&class_name),
+                    _ => false,
+                },
+                _ => false,
+            };
             let method = match unlocated(callee) {
                 Expr::Name(name) => lookup_method(context.classes, context.class_name, name, &mut HashSet::new())
                     .or_else(|| context.functions.get(name).cloned()),
                 Expr::Member { object, name } => {
-                    match infer(object, context)? {
+                    match infer_member_receiver(object, context)? {
                         Type::Named(class_name) => lookup_method(context.classes, &class_name, name, &mut HashSet::new()),
                         _ => None,
                     }
@@ -368,7 +482,7 @@ fn infer(expression: &Expr, context: &mut Context<'_>) -> Result<Type, TypeError
             } else if matches!(unlocated(callee), Expr::Name(name) if matches!(name.as_str(), "Print" | "print" | "println" | "چاپ")) {
                 for argument in arguments { let _ = infer(argument, context)?; }
                 Ok(Type::Void)
-            } else if !context.allow_unresolved_external {
+            } else if known_receiver || !context.allow_unresolved_external {
                 let name = match unlocated(callee) {
                     Expr::Name(name) => name.clone(),
                     Expr::Member { name, .. } => name.clone(),
@@ -406,8 +520,9 @@ fn infer(expression: &Expr, context: &mut Context<'_>) -> Result<Type, TypeError
             }
             match target_type {
                 Type::Array(element) => Ok(*element),
+                Type::String => Ok(Type::Character),
                 Type::Unknown => Ok(Type::Unknown),
-                _ => Err(type_error("فقط آرایه را می‌توان با نمایه خواند")),
+                _ => Err(type_error("فقط آرایه یا رشته را می‌توان با نمایه خواند")),
             }
         }
     }
@@ -768,7 +883,18 @@ fn check_assignment_statements(statements: &[Statement], state: &mut AssignmentS
                 if let Some(branch) = else_branch {
                     check_assignment_statement(branch, &mut else_state)?;
                 }
-                state.merge_branches(&then_state, &else_state);
+                match else_branch {
+                    Some(branch) if guarantees_return(then_branch) && !guarantees_return(branch) => {
+                        // The then path cannot reach the following statement. Only
+                        // the else path contributes to definite assignment.
+                        *state = else_state;
+                    }
+                    Some(branch) if !guarantees_return(then_branch) && guarantees_return(branch) => {
+                        // The else path returns, so only the then path continues.
+                        *state = then_state;
+                    }
+                    _ => state.merge_branches(&then_state, &else_state),
+                }
             }
             Statement::While { condition, body } => {
                 check_expression_assignment(condition, state)?;
@@ -808,7 +934,109 @@ fn signature(function: &Function) -> MethodInfo {
     }
 }
 
+fn canonical_type_name(name: &str) -> String {
+    if let Some(element) = name.strip_suffix("[]") {
+        return format!("{}[]", canonical_type_name(element));
+    }
+    match name {
+        "int" | "عدد" => "int".into(),
+        "float" | "اعشاری" => "float".into(),
+        "double" | "دوریز" => "double".into(),
+        "string" | "رشته" => "string".into(),
+        "char" | "نویسه" => "char".into(),
+        "bool" | "درست‌نما" => "bool".into(),
+        "void" | "تهی" => "void".into(),
+        "var" | "خودکار" => "var".into(),
+        other => other.to_string(),
+    }
+}
+
+fn validate_unique_parameters(
+    parameters: &[crate::parser::Parameter],
+    owner: &str,
+) -> Result<(), TypeError> {
+    let mut names = HashSet::new();
+    for parameter in parameters {
+        if !names.insert(parameter.name.as_str()) {
+            return Err(type_error(format!(
+                "نام ورودی «{}» در «{}» تکراری است",
+                parameter.name, owner
+            )));
+        }
+    }
+    Ok(())
+}
+
+fn validate_unique_declarations(program: &Program) -> Result<(), TypeError> {
+    let mut type_names = HashSet::new();
+    let mut function_signatures: HashMap<&str, HashSet<Vec<String>>> = HashMap::new();
+
+    for item in &program.items {
+        match item {
+            Item::Class { name, .. } | Item::Struct { name, .. } | Item::Interface { name, .. } => {
+                if !type_names.insert(name.as_str()) {
+                    return Err(type_error(format!("گونهٔ «{name}» بیش از یک بار تعریف شده است")));
+                }
+            }
+            Item::Function(function) => {
+                validate_unique_parameters(&function.parameters, &function.name)?;
+                let signature: Vec<String> = function.parameters.iter().map(|parameter| canonical_type_name(&parameter.ty)).collect();
+                if !function_signatures.entry(&function.name).or_default().insert(signature) {
+                    return Err(type_error(format!("تابع «{}» با همین گونه‌های ورودی دوباره تعریف شده است", function.name))
+                        .at(function.line, function.column));
+                }
+            }
+            Item::Import(_) => {}
+        }
+    }
+
+    for item in &program.items {
+        let (class_name, members) = match item {
+            Item::Class { name, members, .. }
+            | Item::Struct { name, members }
+            | Item::Interface { name, members } => (name, members),
+            _ => continue,
+        };
+        let mut member_kinds: HashMap<&str, &'static str> = HashMap::new();
+        let mut method_signatures: HashMap<&str, HashSet<Vec<String>>> = HashMap::new();
+        let mut constructor_signatures: HashSet<Vec<String>> = HashSet::new();
+
+        for member in members {
+            match member {
+                Member::Field { name, .. } | Member::Property { name, .. } => {
+                    let kind = if matches!(member, Member::Field { .. }) { "field" } else { "property" };
+                    if member_kinds.insert(name, kind).is_some() {
+                        return Err(type_error(format!("عضو «{name}» در ردهٔ «{class_name}» تکراری یا هم‌نام با عضو دیگری است")));
+                    }
+                }
+                Member::Method(function) => {
+                    validate_unique_parameters(&function.parameters, &format!("{class_name}::{}", function.name))?;
+                    if member_kinds.get(function.name.as_str()).is_some_and(|kind| *kind != "method") {
+                        return Err(type_error(format!("نام روش «{}» با یک ویژگی یا ویژگی‌داده در ردهٔ «{class_name}» تداخل دارد", function.name))
+                            .at(function.line, function.column));
+                    }
+                    member_kinds.insert(&function.name, "method");
+                    let signature: Vec<String> = function.parameters.iter().map(|parameter| canonical_type_name(&parameter.ty)).collect();
+                    if !method_signatures.entry(&function.name).or_default().insert(signature) {
+                        return Err(type_error(format!("روش «{}» در ردهٔ «{class_name}» با همین گونه‌های ورودی دوباره تعریف شده است", function.name))
+                            .at(function.line, function.column));
+                    }
+                }
+                Member::Constructor { parameters, .. } => {
+                    validate_unique_parameters(parameters, &format!("{class_name} constructor"))?;
+                    let signature: Vec<String> = parameters.iter().map(|parameter| canonical_type_name(&parameter.ty)).collect();
+                    if !constructor_signatures.insert(signature) {
+                        return Err(type_error(format!("سازندهٔ ردهٔ «{class_name}» با همین گونه‌های ورودی دوباره تعریف شده است")));
+                    }
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 pub fn check(program: &Program) -> Result<(), TypeError> {
+    validate_unique_declarations(program)?;
     let mut functions: HashMap<String, Vec<MethodInfo>> = HashMap::new();
     for item in &program.items {
         if let Item::Function(function) = item {
@@ -825,8 +1053,12 @@ pub fn check(program: &Program) -> Result<(), TypeError> {
                 info.base = base;
                 for member in members {
                     match member {
-                        Member::Field { name, ty, .. } | Member::Property { name, ty, .. } => {
+                        Member::Field { name, ty, .. } => {
                             info.fields.insert(name.clone(), type_from_name(ty));
+                        }
+                        Member::Property { name, ty, has_get, has_set } => {
+                            info.fields.insert(name.clone(), type_from_name(ty));
+                            info.properties.insert(name.clone(), (*has_get, *has_set));
                         }
                         Member::Method(function) => { info.methods.entry(function.name.clone()).or_default().push(signature(function)); }
                         Member::Constructor { parameters, .. } => {
@@ -936,6 +1168,46 @@ mod tests {
     }
 
     #[test]
+    fn rejects_duplicate_type_declarations() {
+        let source = "رده بازیکن {} ساختار بازیکن {}";
+        assert!(compile_check(source).unwrap_err().message.contains("بیش از یک بار"));
+    }
+
+    #[test]
+    fn rejects_duplicate_top_level_function_signatures() {
+        let source = "عدد جمع(عدد الف) { بازگردان الف؛ } عدد جمع(عدد ب) { بازگردان ب؛ }";
+        assert!(compile_check(source).unwrap_err().message.contains("دوباره تعریف"));
+    }
+
+    #[test]
+    fn permits_distinct_overloads_but_rejects_duplicate_method_signatures() {
+        let valid = "رده مبدل { عدد تبدیل(عدد مقدار) { بازگردان مقدار؛ } رشته تبدیل(رشته مقدار) { بازگردان مقدار؛ } }";
+        let invalid = "رده مبدل { عدد تبدیل(عدد مقدار) { بازگردان مقدار؛ } عدد تبدیل(عدد ورودی) { بازگردان ورودی؛ } }";
+        assert!(compile_check(valid).is_ok());
+        assert!(compile_check(invalid).unwrap_err().message.contains("دوباره تعریف"));
+    }
+
+    #[test]
+    fn rejects_duplicate_fields_and_field_method_name_collisions() {
+        let duplicate = "رده بازیکن { عدد جان؛ رشته جان؛ }";
+        let collision = "رده بازیکن { عدد جان؛ عدد جان() { بازگردان ۱؛ } }";
+        assert!(compile_check(duplicate).unwrap_err().message.contains("تکراری"));
+        assert!(compile_check(collision).unwrap_err().message.contains("تداخل"));
+    }
+
+    #[test]
+    fn rejects_duplicate_signatures_across_english_and_persian_type_aliases() {
+        let source = "عدد جمع(عدد مقدار) { بازگردان مقدار؛ } عدد جمع(int value) { بازگردان value؛ }";
+        assert!(compile_check(source).unwrap_err().message.contains("دوباره تعریف"));
+    }
+
+    #[test]
+    fn rejects_duplicate_parameter_names() {
+        let source = "عدد جمع(عدد مقدار، عدد مقدار) { بازگردان مقدار؛ }";
+        assert!(compile_check(source).unwrap_err().message.contains("ورودی"));
+    }
+
+    #[test]
     fn reports_type_errors_at_the_failing_expression() {
         let source = "رده برنامه {\n  تهی آغاز() {\n    چاپ(شناسه_گمشده)؛\n  }\n}";
         let error = compile_check(source).unwrap_err();
@@ -995,6 +1267,48 @@ mod tests {
     fn resolves_calls_to_top_level_functions() {
         let source = "همگانی عدد جمع(عدد راست، عدد چپ) { بازگردان راست + چپ؛ } رده برنامه { تهی آغاز() { خودکار پاسخ = جمع(۱، ۲)؛ چاپ(پاسخ)؛ } }";
         assert!(compile_check(source).is_ok());
+    }
+
+    #[test]
+    fn supports_unicode_string_indexing_as_character() {
+        let source = "رده برنامه { تهی آغاز() { رشته پیام = \"سلام\"؛ نویسه نخست = پیام[۰]؛ چاپ(نخست)؛ } }";
+        assert!(compile_check(source).is_ok());
+    }
+
+    #[test]
+    fn rejects_assignment_to_string_index() {
+        let source = "رده برنامه { تهی آغاز() { رشته پیام = \"سلام\"؛ پیام[۰] = 'ب'؛ } }";
+        assert!(compile_check(source).is_err());
+    }
+
+    #[test]
+    fn rejects_reading_setter_only_property_without_qualification() {
+        let source = "رده نمونه { عدد داده { set؛ } عدد دریافت() { بازگردان داده؛ } }";
+        assert!(compile_check(source).unwrap_err().message.contains("فقط نوشتنی"));
+    }
+
+    #[test]
+    fn rejects_reading_setter_only_properties() {
+        let source = "رده نمونه { عدد داده { set؛ } } تهی آغاز() { نمونه مورد = نو نمونه()؛ چاپ(مورد.داده)؛ }";
+        assert!(compile_check(source).unwrap_err().message.contains("فقط نوشتنی"));
+    }
+
+    #[test]
+    fn accepts_assignment_to_setter_only_properties() {
+        let source = "رده نمونه { عدد داده { set؛ } } تهی آغاز() { نمونه مورد = نو نمونه()؛ مورد.داده = ۱؛ }";
+        assert!(compile_check(source).is_ok());
+    }
+
+    #[test]
+    fn accepts_reading_getter_only_properties() {
+        let source = "رده نمونه { عدد داده { دریافت؛ } } تهی آغاز() { نمونه مورد = نو نمونه()؛ چاپ(مورد.داده)؛ }";
+        assert!(compile_check(source).is_ok());
+    }
+
+    #[test]
+    fn rejects_assignment_to_getter_only_property() {
+        let source = "رده بازیکن { عدد جان { دریافت؛ } } تهی آغاز() { بازیکن مورد = نو بازیکن()؛ مورد.جان = ۵؛ }";
+        assert!(compile_check(source).is_err());
     }
 
     #[test]
@@ -1101,6 +1415,26 @@ mod tests {
     fn rejects_unresolved_calls_without_imports() {
         let source = "رده برنامه { تهی آغاز() { اجرا_نشده()؛ } }";
         assert!(compile_check(source).is_err());
+    }
+
+    #[test]
+    fn imports_do_not_hide_unresolved_local_identifiers() {
+        let source = "استفاده از engine؛ رده برنامه { تهی آغاز() { چاپ(مقدار_گمشده)؛ } }";
+        let error = compile_check(source).unwrap_err();
+        assert!(error.message.contains("شناسهٔ"));
+    }
+
+    #[test]
+    fn imports_allow_unresolved_external_static_receivers() {
+        let source = "استفاده از engine؛ رده برنامه { تهی آغاز() { Log.Info(\"ready\"); } }";
+        assert!(compile_check(source).is_ok());
+    }
+
+    #[test]
+    fn imports_do_not_hide_unknown_methods_on_known_types() {
+        let source = "استفاده از engine؛ رده Widget {} رده برنامه { تهی آغاز() { Widget item = new Widget(); item.Missing(); } }";
+        let error = compile_check(source).unwrap_err();
+        assert!(error.message.contains("Missing"));
     }
 
     #[test]
@@ -1413,4 +1747,16 @@ mod tests {
         let source = "رده برنامه { تهی آغاز() { اگر (۱۲) { چاپ(۱)؛ } } }";
         assert!(compile_check(source).is_err());
     }
+    #[test]
+    fn ignores_returning_if_branch_when_checking_definite_assignment() {
+        let source = "رده برنامه { تهی آغاز() { عدد شمار؛ اگر (درست) { بازگردان؛ } وگرنه { شمار = ۱؛ } چاپ(شمار)؛ } }";
+        assert!(compile_check(source).is_ok());
+    }
+
+    #[test]
+    fn ignores_returning_else_branch_when_checking_definite_assignment() {
+        let source = "رده برنامه { تهی آغاز() { عدد شمار؛ اگر (درست) { شمار = ۱؛ } وگرنه { بازگردان؛ } چاپ(شمار)؛ } }";
+        assert!(compile_check(source).is_ok());
+    }
+
 }

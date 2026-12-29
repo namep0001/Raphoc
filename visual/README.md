@@ -13,7 +13,8 @@ Open `editor/index.html` in a modern browser. It has no build step or external J
 - Drag nodes around the canvas.
 - Select nodes and edit their symbols, labels and literal values.
 - Change literal output types between number, Boolean and text.
-- Connect compatible input and output pins.
+- Connect compatible input and output pins, including call arguments and return values derived from declared signatures.
+- Normalize Raphoc numeric types (`int`, `float`, `double`) to the editor's shared numeric pin category.
 - Remove selected nodes and their attached connections.
 - Save and reopen version-1 `.raphocgraph` documents as JSON.
 

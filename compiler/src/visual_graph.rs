@@ -402,7 +402,8 @@ impl Graph {
                 }
                 if !names.insert(name.clone()) { return Err(GraphError::new(format!("Graph variable '{name}' is duplicated"))); }
                 let default = value.get("default").cloned().unwrap_or_else(|| default_value(&ty));
-                variables.push((name, ty, literal_source(&default, &ty)?));
+                let default_source = literal_source(&default, &ty)?;
+                variables.push((name, ty, default_source));
             }
         }
         Ok(Self { name, nodes, by_id, connections, variables, incoming, outgoing })

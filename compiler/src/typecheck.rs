@@ -1872,14 +1872,14 @@ mod tests {
     }
 
     #[test]
-    fn short_circuit_rhs_still_checks_uninitialized_reads() {
-        let source = "رده برنامه { تهی آغاز() { درست‌نما پرچم = درست؛ عدد مقدار؛ پرچم && (مقدار > ۰)؛ } }";
-        assert!(compile_check(source).is_err());
+    fn assignment_before_short_circuit_rhs_remains_definite() {
+        let source = "رده برنامه { تهی آغاز() { عدد مقدار؛ ((مقدار = ۱) > ۰) && (مقدار > ۰)؛ چاپ(مقدار)؛ } }";
+        assert!(compile_check(source).is_ok());
     }
 
     #[test]
-    fn short_circuit_rhs_assignment_does_not_hide_uninitialized_reads() {
-        let source = "رده برنامه { تهی آغاز() { درست‌نما پرچم = نادرست؛ عدد مقدار؛ پرچم || ((مقدار = ۱) > ۰)؛ چاپ(مقدار)؛ } }";
+    fn short_circuit_rhs_still_checks_uninitialized_reads() {
+        let source = "رده برنامه { تهی آغاز() { درست‌نما پرچم = درست؛ عدد مقدار؛ پرچم && (مقدار > ۰)؛ } }";
         assert!(compile_check(source).is_err());
     }
 

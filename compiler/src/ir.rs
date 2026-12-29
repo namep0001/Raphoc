@@ -569,6 +569,7 @@ fn collect_initialization_statements(
     name: &str,
     definitions: &HashMap<String, (Option<String>, Vec<Member>)>,
     visiting: &mut HashSet<String>,
+    include_constructor: bool,
 ) -> Vec<Statement> {
     if !visiting.insert(name.to_string()) {
         return Vec::new();
@@ -578,7 +579,7 @@ fn collect_initialization_statements(
         return Vec::new();
     };
     let mut statements = base.as_deref()
-        .map(|base| collect_initialization_statements(base, definitions, visiting))
+        .map(|base| collect_initialization_statements(base, definitions, visiting, true))
         .unwrap_or_default();
     statements.extend(field_initializers(members));
 
@@ -586,7 +587,7 @@ fn collect_initialization_statements(
         Member::Constructor { parameters, body } => Some((parameters, body)),
         _ => None,
     }).collect();
-    if !constructors.is_empty() {
+    if include_constructor && !constructors.is_empty() {
         if let Some((_, body)) = constructors.iter().find(|(parameters, _)| parameters.is_empty()) {
             statements.extend((*body).clone());
         }
@@ -639,7 +640,7 @@ pub fn lower(program: &Program) -> IrModule {
                 // must be initialized on the child object.
                 let all_members = collect_class_members(name, &definitions, &mut HashSet::new());
                 let fields = class_field_names(&all_members);
-                let initializers = collect_initialization_statements(name, &definitions, &mut HashSet::new());
+                let initializers = collect_initialization_statements(name, &definitions, &mut HashSet::new(), false);
                 let constructors: Vec<_> = members.iter().filter_map(|member| {
                     if let Member::Constructor { parameters, body } = member {
                         let mut combined = initializers.clone();

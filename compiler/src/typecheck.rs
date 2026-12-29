@@ -1743,6 +1743,11 @@ mod tests {
         let source = "پیمان حرکت { تهی جابه‌جا()؛ } رده بازیکن : حرکت {}";
         assert!(compile_check(source).is_err());
     }
+    #[test]
+    fn rejects_interface_method_dispatch_without_implementation_support() {
+        let source = "پیمان حرکت { تهی جابه‌جا()؛ } تهی آغاز() { حرکت مورد = تهی‌ارجاع؛ مورد.جابه‌جا()؛ }";
+        assert!(compile_check(source).is_err());
+    }
 
     #[test]
     fn rejects_inheritance_cycles() {

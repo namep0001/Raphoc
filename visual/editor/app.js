@@ -79,6 +79,10 @@
   let nextId = 1;
 
   function t(key) { return translations[locale][key] || key; }
+  function formatZoom() {
+    const value = String(Math.round(zoom * 100));
+    return locale === "fa" ? value.replace(/\d/g, digit => "۰۱۲۳۴۵۶۷۸۹"[Number(digit)]) + "٪" : value + "%";
+  }
   function kindLabel(kind) { return t(kind.replace(".", "_")) || kind; }
   function nodeTitle(node) {
     const d = definitions[node.kind];
@@ -156,7 +160,7 @@
     document.documentElement.lang = locale;
     document.documentElement.dir = tr.dir;
     document.body.dir = tr.dir;
-    $("zoom-reset").textContent = locale === "fa" ? "۱۰۰٪" : "100%";
+    $("zoom-reset").textContent = formatZoom();
     $("delete-node").title = tr.deleteNode;
     const ids = {
       "editor-subtitle":"subtitle","document-label":"document","new-graph":"fresh","open-graph":"open","save-graph":"save",
@@ -523,11 +527,11 @@
   $("apply-inspector").addEventListener("click", () => {
     const node = selectedNode();
     if (!node) return;
-    node.symbol = $("node-symbol").value;
-    node.data = { ...(node.data || {}), label: $("node-label").value };
-    if ($("literal-type")) node.data.valueType = $("literal-type").value;
+    const nextSymbol = $("node-symbol").value;
+    const nextData = { ...(node.data || {}), label: $("node-label").value };
+    if ($("literal-type")) nextData.valueType = $("literal-type").value;
     if ($("literal-value")) {
-      const type = node.data.valueType || "number";
+      const type = nextData.valueType || "number";
       const rawValue = $("literal-value").value;
       if (type === "number") {
         const numericValue = rawValue.trim() === "" ? NaN : Number(rawValue);
@@ -535,22 +539,24 @@
           setStatus(t("invalidValue"));
           return;
         }
-        node.data.value = numericValue;
+        nextData.value = numericValue;
       } else if (type === "bool") {
         if (rawValue !== "true" && rawValue !== "false") {
           setStatus(t("invalidValue"));
           return;
         }
-        node.data.value = rawValue === "true";
+        nextData.value = rawValue === "true";
       } else {
-        node.data.value = rawValue;
+        nextData.value = rawValue;
       }
     }
+    node.symbol = nextSymbol;
+    node.data = nextData;
     render();
   });
-  $("zoom-in").addEventListener("click", () => { zoom = Math.min(1.6, zoom + .1); $("nodes-layer").style.transform = "scale(" + zoom + ")"; $("nodes-layer").style.transformOrigin = "0 0"; $("connections").style.transform = "scale(" + zoom + ")"; $("connections").style.transformOrigin = "0 0"; $("zoom-reset").textContent = Math.round(zoom*100) + "%"; });
-  $("zoom-out").addEventListener("click", () => { zoom = Math.max(.6, zoom - .1); $("nodes-layer").style.transform = "scale(" + zoom + ")"; $("nodes-layer").style.transformOrigin = "0 0"; $("connections").style.transform = "scale(" + zoom + ")"; $("connections").style.transformOrigin = "0 0"; $("zoom-reset").textContent = Math.round(zoom*100) + "%"; });
-  $("zoom-reset").addEventListener("click", () => { zoom = 1; $("nodes-layer").style.transform = ""; $("connections").style.transform = ""; $("zoom-reset").textContent = locale === "fa" ? "۱۰۰٪" : "100%"; });
+  $("zoom-in").addEventListener("click", () => { zoom = Math.min(1.6, zoom + .1); $("nodes-layer").style.transform = "scale(" + zoom + ")"; $("nodes-layer").style.transformOrigin = "0 0"; $("connections").style.transform = "scale(" + zoom + ")"; $("connections").style.transformOrigin = "0 0"; $("zoom-reset").textContent = formatZoom(); });
+  $("zoom-out").addEventListener("click", () => { zoom = Math.max(.6, zoom - .1); $("nodes-layer").style.transform = "scale(" + zoom + ")"; $("nodes-layer").style.transformOrigin = "0 0"; $("connections").style.transform = "scale(" + zoom + ")"; $("connections").style.transformOrigin = "0 0"; $("zoom-reset").textContent = formatZoom(); });
+  $("zoom-reset").addEventListener("click", () => { zoom = 1; $("nodes-layer").style.transform = ""; $("connections").style.transform = ""; $("zoom-reset").textContent = formatZoom(); });
   document.addEventListener("keydown", event => { if ((event.key === "Delete" || event.key === "Backspace") && !["INPUT","TEXTAREA"].includes(document.activeElement.tagName)) deleteSelected(); });
   window.addEventListener("resize", drawConnections);
 

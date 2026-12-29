@@ -33,6 +33,7 @@
             "type": "object",
             "properties": {
               "label": { "type": "string" },
+              "functionName": { "type": "string", "minLength": 1 },
               "value": { "type": ["number", "boolean", "string"] },
               "valueType": { "enum": ["number", "bool", "string"] },
               "type": { "type": "string", "minLength": 1 },

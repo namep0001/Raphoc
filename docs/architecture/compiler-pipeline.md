@@ -4,7 +4,7 @@
 
 Raphoc currently has two input paths that converge on one compiler pipeline.
 
-\`\`\`text
+```text
 UTF-8 source
     |
     v
@@ -45,7 +45,7 @@ Graph-to-Raphoc source lowering     |
             |
             v
        IR verification
-\`\`\`
+```
 
 ### Source path
 
@@ -62,16 +62,16 @@ Graph-to-Raphoc source lowering     |
 
 The version-1 graph compiler validates node identifiers, supported node kinds, node positions, typed pin directions, connection endpoints, duplicate input connections, execution fan-out, and selected node-specific data. It then generates Raphoc source for the implemented event, call, branch, loop, variable, literal, arithmetic and return subset.
 
-Generated source is passed through the same lexer, parser, semantic validator and type checker as handwritten source. The \`graph-ir\` command then uses the existing IR lowerer and verifier. This keeps one syntax tree and one execution representation instead of introducing a separate graph runtime.
+Generated source is passed through the same lexer, parser, semantic validator and type checker as handwritten source. The `graph-ir` command then uses the existing IR lowerer and verifier. This keeps one syntax tree and one execution representation instead of introducing a separate graph runtime.
 
 The visual graph compiler is an initial implementation. Shared execution tails, data-dependent cycles, loop conditions containing value-returning call nodes, text-to-graph conversion, full graph dataflow semantics and graph debugging remain unfinished.
 
 ## Command-line entry points
 
-- \`graph-source\` — validate a graph and print generated source.
-- \`graph\` — lower a graph through the shared parser and checks, then print its AST.
-- \`graph-ir\` — lower a graph into IR and verify it.
-- \`parse\`, \`check\`, \`ir\`, \`opt\`, \`run\` and \`bench\` — operate on text source.
+- `graph-source` — validate a graph and print generated source.
+- `graph` — lower a graph through the shared parser and checks, then print its AST.
+- `graph-ir` — lower a graph into IR and verify it.
+- `parse`, `check`, `ir`, `opt`, `run` and `bench` — operate on text source.
 
 See the [CLI guide](../usage/cli.md) for examples and current limitations.
 

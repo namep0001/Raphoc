@@ -678,6 +678,15 @@ mod tests {
         assert!(Parser::new(lex(source).unwrap()).parse_program().is_err());
     }
     #[test]
+    fn rejects_interface_fields_and_properties() {
+        for source in [
+            "پیمان حرکت { عدد سرعت؛ }",
+            "پیمان حرکت { عدد سرعت { دریافت؛ } }",
+        ] {
+            assert!(Parser::new(lex(source).unwrap()).parse_program().is_err());
+        }
+    }
+    #[test]
     fn rejects_visibility_modifiers_that_are_not_enforced_yet() {
         for source in [
             "رده برنامه { private عدد جان؛ }",

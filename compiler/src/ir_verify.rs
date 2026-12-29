@@ -174,7 +174,7 @@ fn merge_known_types(left: KnownType, right: KnownType) -> Option<KnownType> {
 
 fn known_value_types(
     function: &IrFunction,
-    signatures: &HashMap<String, Vec<(usize, String)>>,
+    signatures: &HashMap<String, Vec<(Vec<String>, String)>>,
 ) -> HashMap<ValueId, KnownType> {
     let mut types = HashMap::new();
     let mut stores = HashMap::<String, Vec<ValueId>>::new();
@@ -197,8 +197,11 @@ fn known_value_types(
                 Instruction::Load { result, name } => loads.push((*result, name.clone())),
                 Instruction::Call { result, callee, receiver: None, .. } => {
                     let return_type = if let Some(candidates) = signatures.get(callee) {
-                        if candidates.len() == 1 {
-                            known_type_from_name(&candidates[0].1)
+                        let matching: Vec<_> = candidates.iter()
+                            .filter(|(parameters, _)| parameters.len() == 0)
+                            .collect();
+                        if matching.len() == 1 {
+                            known_type_from_name(&matching[0].1)
                         } else {
                             None
                         }
@@ -494,8 +497,8 @@ fn verify_function(
     verify_instruction_shapes(function)?;
 
     // Check types recoverable from constants, compatible local stores, and unique direct calls.
-    verify_direct_call_arities(function, signatures)?;
     let known_types = known_value_types(function, signatures);
+    verify_direct_call_arities(function, signatures, &known_types)?;
     verify_known_operand_types(function, &known_types)?;
     verify_known_return_types(function, &known_types)?;
 
@@ -546,22 +549,52 @@ fn verify_function(
     Ok(())
 }
 
+fn known_type_matches_parameter_type(ty: KnownType, parameter_type: &str) -> Option<bool> {
+    match parameter_type.trim() {
+        "int" | "عدد" => Some(ty == KnownType::Int),
+        "float" | "اعشاری" => Some(matches!(ty, KnownType::Int | KnownType::Float)),
+        "double" | "دوریز" => Some(is_numeric_type(ty)),
+        "string" | "رشته" => Some(matches!(ty, KnownType::String | KnownType::Null)),
+        "char" | "نویسه" => Some(ty == KnownType::Character),
+        "bool" | "درست‌نما" => Some(ty == KnownType::Boolean),
+        "void" | "تهی" => Some(false),
+        _ => None,
+    }
+}
+
 fn verify_direct_call_arities(
     function: &IrFunction,
-    signatures: &HashMap<String, Vec<(usize, String)>>,
+    signatures: &HashMap<String, Vec<(Vec<String>, String)>>,
+    known_types: &HashMap<ValueId, KnownType>,
 ) -> Result<(), IrVerificationError> {
     let fail = |message: String| IrVerificationError { function: function.name.clone(), message };
     for block in &function.blocks {
         for instruction in &block.instructions {
             if let Instruction::Call { callee, receiver: None, arguments, .. } = instruction {
                 if let Some(candidates) = signatures.get(callee) {
-                    if candidates.len() == 1 {
-                        let expected = candidates[0].0;
-                        if arguments.len() != expected {
-                            return Err(fail(format!(
-                                "direct call to '{callee}' has {} arguments; expected {expected} in block {}",
-                                arguments.len(), block.id
-                            )));
+                    let matching: Vec<_> = candidates.iter()
+                        .filter(|(parameters, _)| parameters.len() == arguments.len())
+                        .collect();
+                    if matching.is_empty() {
+                        let expected = candidates.iter().map(|(parameters, _)| parameters.len())
+                            .collect::<HashSet<_>>();
+                        let expected = expected.into_iter().collect::<Vec<_>>();
+                        return Err(fail(format!(
+                            "direct call to '{callee}' has {} arguments; available overload arities are {:?} in block {}",
+                            arguments.len(), expected, block.id
+                        )));
+                    }
+                    if matching.len() == 1 {
+                        let (parameter_types, _) = matching[0];
+                        for (index, (argument, parameter_type)) in arguments.iter().zip(parameter_types).enumerate() {
+                            if let Some(argument_type) = known_types.get(argument).copied() {
+                                if known_type_matches_parameter_type(argument_type, parameter_type) == Some(false) {
+                                    return Err(fail(format!(
+                                        "argument {} of direct call to '{}' has known type {:?}, incompatible with parameter type '{}' in block {}",
+                                        index + 1, callee, argument_type, parameter_type, block.id
+                                    )));
+                                }
+                            }
                         }
                     }
                 } else if matches!(callee.as_str(), "Print" | "print" | "println" | "چاپ") {
@@ -612,11 +645,11 @@ fn canonical_ir_type(name: &str) -> String {
 
 pub fn verify(module: &IrModule) -> Result<(), IrVerificationError> {
     verify_unique_function_signatures(module)?;
-    let mut signatures = HashMap::<String, Vec<(usize, String)>>::new();
+    let mut signatures = HashMap::<String, Vec<(Vec<String>, String)>>::new();
     for function in &module.functions {
         if !function.name.contains("::") {
             signatures.entry(function.name.clone()).or_default()
-                .push((function.parameters.len(), function.return_type.clone()));
+                .push((function.parameter_types.clone(), function.return_type.clone()));
         }
     }
     for function in &module.functions {

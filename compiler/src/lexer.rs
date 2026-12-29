@@ -254,8 +254,7 @@ pub fn lex(source: &str) -> Result<Vec<Token>, LexError> {
             } else if lower_suffix == "f" || lower_suffix == "d" {
                 !lower_suffix.is_empty()
             } else {
-                !seen_decimal && !seen_exponent &&
-                    matches!(lower_suffix.as_str(), "u" | "l" | "ul" | "lu")
+                !seen_decimal && !seen_exponent && lower_suffix == "l"
             };
             if !valid_suffix {
                 return Err(LexError {
@@ -354,12 +353,12 @@ mod tests {
 
     #[test]
     fn accepts_supported_numeric_suffixes() {
-        assert!(lex("12u 12L 12UL 12lu 1.5f 2e3D").is_ok());
+        assert!(lex("12L 1.5f 2e3D").is_ok());
     }
 
     #[test]
     fn rejects_repeated_or_incompatible_numeric_suffixes() {
-        for source in ["12uu", "12ll", "12ulul", "1.5u", "2e3L", "1.0fd", "3ff"] {
+        for source in ["12u", "12UL", "12lu", "12uu", "12ll", "12ulul", "1.5u", "2e3L", "1.0fd", "3ff"] {
             assert!(lex(source).is_err(), "accepted invalid numeric suffix: {source}");
         }
     }

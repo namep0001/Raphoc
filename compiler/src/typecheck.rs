@@ -1728,6 +1728,16 @@ mod tests {
         let error = compile_check(source).unwrap_err();
         assert!(error.message.contains("معنای مقداری"));
     }
+    #[test]
+    fn rejects_interface_instantiation_until_implementation_dispatch_exists() {
+        let source = "پیمان حرکت { تهی جابه‌جا()؛ } تهی آغاز() { حرکت مورد = نو حرکت()؛ }";
+        assert!(compile_check(source).is_err());
+    }
+    #[test]
+    fn rejects_using_an_interface_as_a_class_base() {
+        let source = "پیمان حرکت { تهی جابه‌جا()؛ } رده بازیکن : حرکت {}";
+        assert!(compile_check(source).is_err());
+    }
 
     #[test]
     fn rejects_inheritance_cycles() {

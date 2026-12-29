@@ -932,6 +932,14 @@ fn check_expression_assignment(expression: &Expr, state: &mut AssignmentState) -
                 }
             }
         }
+        Expr::Binary { left, operator, right } if operator == "&&" || operator == "||" => {
+            // Short-circuit operators may skip the RHS. Check its reads and
+            // nested expressions on a forked state, but do not let assignments
+            // made there become definitely initialized after the expression.
+            check_expression_assignment(left, state)?;
+            let mut conditional_state = state.clone();
+            check_expression_assignment(right, &mut conditional_state)?;
+        }
         Expr::Binary { left, right, .. } => {
             check_expression_assignment(left, state)?;
             check_expression_assignment(right, state)?;
@@ -1848,6 +1856,30 @@ mod tests {
     #[test]
     fn rejects_incompatible_persian_assignment() {
         let source = "رده برنامه { تهی آغاز() { رشته نام = ۱۲؛ } }";
+        assert!(compile_check(source).is_err());
+    }
+
+    #[test]
+    fn short_circuit_and_does_not_guarantee_rhs_assignment() {
+        let source = "رده برنامه { تهی آغاز() { درست‌نما پرچم = نادرست؛ عدد مقدار؛ پرچم && ((مقدار = ۱) > ۰)؛ چاپ(مقدار)؛ } }";
+        assert!(compile_check(source).is_err());
+    }
+
+    #[test]
+    fn short_circuit_or_does_not_guarantee_rhs_assignment() {
+        let source = "رده برنامه { تهی آغاز() { درست‌نما پرچم = درست؛ عدد مقدار؛ پرچم || ((مقدار = ۱) > ۰)؛ چاپ(مقدار)؛ } }";
+        assert!(compile_check(source).is_err());
+    }
+
+    #[test]
+    fn short_circuit_rhs_still_checks_uninitialized_reads() {
+        let source = "رده برنامه { تهی آغاز() { درست‌نما پرچم = درست؛ عدد مقدار؛ پرچم && (مقدار > ۰)؛ } }";
+        assert!(compile_check(source).is_err());
+    }
+
+    #[test]
+    fn short_circuit_rhs_assignment_does_not_hide_uninitialized_reads() {
+        let source = "رده برنامه { تهی آغاز() { درست‌نما پرچم = نادرست؛ عدد مقدار؛ پرچم || ((مقدار = ۱) > ۰)؛ چاپ(مقدار)؛ } }";
         assert!(compile_check(source).is_err());
     }
 

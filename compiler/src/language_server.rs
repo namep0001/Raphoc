@@ -79,12 +79,18 @@ fn keyword_items() -> Vec<(&'static str, &'static str)> {
     ]
 }
 
+fn diagnostic_column_utf16(text: &str, line: usize, one_based_column: usize) -> usize {
+    text.lines().nth(line).unwrap_or("")
+        .chars().take(one_based_column.saturating_sub(1)).collect::<String>()
+        .encode_utf16().count()
+}
+
 fn publish_diagnostics(uri: &str, document: &Document) -> Value {
     let diagnostics = match crate::compile_source(&document.text) {
         Ok(_) => Vec::new(),
         Err(error) => {
             let line = error.line.saturating_sub(1);
-            let character = error.column.saturating_sub(1);
+            let character = diagnostic_column_utf16(&document.text, line, error.column);
             vec![json!({
                 "range": {
                     "start": {"line": line, "character": character},
@@ -132,13 +138,26 @@ fn completion(document: &Document, params: &Value) -> Value {
             {
                 items.push(json!({
                     "label": token.lexeme, "kind": 6, "detail": "Identifier in this document",
-                    "filterText": token.lexeme, "insertText": token.lexeme
+                    "filterText": token.lexeme, "insertText": token.lexeme,
+                    "textEdit": {"range":{
+                        "start":{"line":start_line,"character":start_character},
+                        "end":{"line":line,"character":character}
+                    },"newText":token.lexeme}
                 }));
             }
         }
     }
-    items.push(json!({"label":"print","kind":3,"detail":"Write a value to standard output","insertText":"print"}));
-    items.push(json!({"label":"چاپ","kind":3,"detail":"نوشتن مقدار در خروجی","insertText":"چاپ"}));
+    for (word, detail) in [("print", "Write a value to standard output"), ("چاپ", "نوشتن مقدار در خروجی")] {
+        if prefix.is_empty() || word.starts_with(&prefix) {
+            items.push(json!({
+                "label":word,"kind":3,"detail":detail,"insertText":word,
+                "textEdit":{"range":{
+                    "start":{"line":start_line,"character":start_character},
+                    "end":{"line":line,"character":character}
+                },"newText":word}
+            }));
+        }
+    }
     json!({"isIncomplete":false,"items":items})
 }
 
@@ -220,8 +239,6 @@ fn handle(message: Value, documents: &mut HashMap<String, Document>) -> (Option<
                     "completionProvider": {"resolveProvider":false,"triggerCharacters":[".",":"]},
                     "hoverProvider": true,
                     "signatureHelpProvider": {"triggerCharacters":["(",","]},
-                    "documentSymbolProvider": true,
-                    "documentFormattingProvider": true
                 },
                 "serverInfo":{"name":"Raphoc Language Server","version":"0.1.0"}
             });
@@ -272,29 +289,6 @@ fn handle(message: Value, documents: &mut HashMap<String, Document>) -> (Option<
             let result = documents.get(uri).map(|d| signature_help(d, params)).unwrap_or(Value::Null);
             return (Some(json!({"jsonrpc":"2.0","id":id,"result":result})), notifications, false);
         }
-        "textDocument/documentSymbol" => {
-            let uri = params["textDocument"]["uri"].as_str().unwrap_or("");
-            let mut symbols = Vec::new();
-            if let Some(document) = documents.get(uri) {
-                if let Ok(tokens) = crate::lexer::lex(&document.text) {
-                    for token in tokens {
-                        if matches!(token.kind, crate::lexer::TokenKind::Identifier) {
-                            let line = token.line.saturating_sub(1);
-                            let character = token.column.saturating_sub(1);
-                            symbols.push(json!({
-                                "name":token.lexeme,"kind":13,
-                                "range":{"start":{"line":line,"character":character},"end":{"line":line,"character":character+token.lexeme.encode_utf16().count()}},
-                                "selectionRange":{"start":{"line":line,"character":character},"end":{"line":line,"character":character+token.lexeme.encode_utf16().count()}}
-                            }));
-                        }
-                    }
-                }
-            }
-            return (Some(json!({"jsonrpc":"2.0","id":id,"result":symbols})), notifications, false);
-        }
-        "textDocument/formatting" => {
-            return (Some(json!({"jsonrpc":"2.0","id":id,"result":[]})), notifications, false);
-        }
         _ => {
             if id.is_some() {
                 return (Some(json!({"jsonrpc":"2.0","id":id,"result":Value::Null})), notifications, false);
@@ -332,5 +326,50 @@ pub fn run() {
         for notification in notifications { if send(&notification).is_err() { return; } }
         if let Some(response) = response { if send(&response).is_err() { return; } }
         if should_exit { return; }
+    }
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn completion_offers_bilingual_keywords_and_replaces_the_prefix() {
+        let document = Document { text: "void main() { pri }".into(), version: 1 };
+        let result = completion(&document, &json!({
+            "position":{"line":0,"character":16}
+        }));
+        let items = result["items"].as_array().unwrap();
+        let print = items.iter().find(|item| item["label"] == "print").unwrap();
+        assert_eq!(print["textEdit"]["newText"], "print");
+        assert!(items.iter().any(|item| item["label"] == "private"));
+    }
+
+    #[test]
+    fn completion_supports_persian_keyword_prefixes() {
+        let document = Document { text: "ته".into(), version: 1 };
+        let result = completion(&document, &json!({
+            "position":{"line":0,"character":2}
+        }));
+        assert!(result["items"].as_array().unwrap().iter().any(|item| item["label"] == "تهی"));
+    }
+
+    #[test]
+    fn lsp_positions_count_utf16_code_units() {
+        let text = "a🙂b";
+        assert_eq!(position_to_offset(text, 0, 3), 5);
+        assert_eq!(offset_to_position(text, 5), (0, 3));
+    }
+
+    #[test]
+    fn signature_help_finds_parameter_list_and_active_argument() {
+        let document = Document {
+            text: "int sum(int left, int right) { return left + right; }\nvoid main() { sum(1, ".into(),
+            version: 1,
+        };
+        let result = signature_help(&document, &json!({"position":{"line":1,"character":24}}));
+        assert_eq!(result["signatures"][0]["label"], "sum(int left, int right)");
+        assert_eq!(result["activeParameter"], 1);
     }
 }

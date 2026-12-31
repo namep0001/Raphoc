@@ -1,19 +1,39 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-labelledby="title desc">
-  <title id="title">Raphoc mark</title>
-  <desc id="desc">Three source paths merge into one forward-moving native execution path.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="title desc">
+  <title id="title">Raphoc — Shield R</title>
+  <desc id="desc">A powerful, forward-leaning R monogram inside a precision-cut shield, representing performance, strength, and reliability.</desc>
   <defs>
-    <linearGradient id="flow" x1="34" y1="48" x2="220" y2="208" gradientUnits="userSpaceOnUse">
+    <linearGradient id="steel" x1="120" y1="70" x2="392" y2="445" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#F4FAFF"/>
+      <stop offset=".38" stop-color="#B9C9D9"/>
+      <stop offset=".72" stop-color="#75899E"/>
+      <stop offset="1" stop-color="#DCE8F2"/>
+    </linearGradient>
+    <linearGradient id="edge" x1="91" y1="74" x2="421" y2="432" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#44F0DD"/>
+      <stop offset=".52" stop-color="#35D6C5"/>
+      <stop offset="1" stop-color="#7867FF"/>
+    </linearGradient>
+    <linearGradient id="slash" x1="300" y1="274" x2="417" y2="411" gradientUnits="userSpaceOnUse">
       <stop stop-color="#35D6C5"/>
       <stop offset="1" stop-color="#7867FF"/>
     </linearGradient>
   </defs>
-  <rect x="12" y="12" width="232" height="232" rx="56" fill="#101827"/>
-  <g fill="none" stroke="url(#flow)" stroke-width="15" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M48 66H84Q105 66 117 86L140 128"/>
-    <path d="M48 128H140"/>
-    <path d="M48 190H84Q105 190 117 170L140 128"/>
-    <path d="M140 128H199"/>
-  </g>
-  <path d="M178 108L200 128L178 148" fill="none" stroke="#F5FAFF" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
-  <circle cx="140" cy="128" r="8" fill="#F5FAFF"/>
+
+  <!-- Precision shield body -->
+  <path d="M256 22 447 91 424 291C408 390 342 462 256 500 170 462 104 390 88 291L65 91 256 22Z"
+        fill="#101827" stroke="url(#edge)" stroke-width="12" stroke-linejoin="round"/>
+  <path d="M256 52 414 109 394 285C380 367 326 427 256 462 186 427 132 367 118 285L98 109 256 52Z"
+        fill="#172638" stroke="#354A60" stroke-width="3" stroke-linejoin="round"/>
+
+  <!-- R monogram -->
+  <path d="M158 126H299C365 126 405 177 405 235 405 277 382 309 345 326L421 405H321L259 338H245V405H158V126Z"
+        fill="url(#steel)" stroke="#F5FAFF" stroke-opacity=".42" stroke-width="2" stroke-linejoin="round"/>
+  <path d="M245 190H292C315 190 329 204 329 228 329 251 314 266 290 266H245V190Z"
+        fill="#172638"/>
+
+  <!-- Forward-motion cut through the leg -->
+  <path d="M269 287 391 405H348L255 315 269 287Z" fill="url(#slash)"/>
+  <path d="M113 178 151 178" stroke="#35D6C5" stroke-width="9" stroke-linecap="round"/>
+  <path d="M106 207 151 207" stroke="#35D6C5" stroke-opacity=".72" stroke-width="7" stroke-linecap="round"/>
+  <path d="M111 234 151 234" stroke="#7867FF" stroke-opacity=".8" stroke-width="5" stroke-linecap="round"/>
 </svg>

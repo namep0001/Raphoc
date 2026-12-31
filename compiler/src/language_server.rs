@@ -246,8 +246,7 @@ fn handle(message: Value, documents: &mut HashMap<String, Document>) -> (Option<
         }
         "initialized" | "$/setTrace" => {}
         "shutdown" => {
-            shutdown = true;
-            return (Some(json!({"jsonrpc":"2.0","id":id,"result":Value::Null})), notifications, shutdown);
+            return (Some(json!({"jsonrpc":"2.0","id":id,"result":Value::Null})), notifications, false);
         }
         "exit" => return (None, notifications, true),
         "textDocument/didOpen" => {

@@ -2,7 +2,9 @@
 
 ## Brand idea
 
-Raphoc brings different ways of authoring into one reliable compiler: English source, Persian source, and visual programs converge on one typed language model and one execution pipeline. Its visual identity should communicate clarity, convergence, forward motion, and native execution.
+Raphoc is engineered around three values: power, speed, and reliability. The new shield-monogram combines a bold, forward-leaning **R** with a precision-cut shield. Its metallic core signals strength and engineering discipline; cyan-to-violet edge lighting signals speed and modern computing.
+
+The mark is designed to remain recognizable as a standalone icon at small sizes, while the wordmark provides a strong horizontal lockup for the website, README, documentation, and release materials.
 
 ## Product positioning
 
@@ -20,9 +22,11 @@ Use future-oriented wording for capabilities that are still planned. The native 
 
 ## Tagline
 
-**Write naturally. Build natively.**
+**Power · Speed · Reliability**
 
-Persian brand line: **طبیعی بنویس، بومی اجرا کن**
+Product line: **Write naturally. Build natively.**
+
+Persian brand line: **قدرت · سرعت · پایداری**
 
 ## Visual direction
 
@@ -32,7 +36,7 @@ Persian brand line: **طبیعی بنویس، بومی اجرا کن**
 - Violet: `#7867FF`.
 - Primary text: `#F5FAFF`.
 - Muted text: `#9AABC0`.
-- The new mark uses three distinct input paths merging into one forward arrow. It represents English, Persian, and visual authoring becoming one program.
+- The primary mark is a shield containing a forward-leaning R monogram, with restrained cyan/violet speed accents.
 - Retain the cyan-to-violet gradient, but use it sparingly for the mark and key accents.
 - Use clean geometric typography with generous spacing. Persian typography must use a high-quality Persian-capable font and correct shaping.
 - Do not imitate Blood's red/black branding, logo, or slogans.

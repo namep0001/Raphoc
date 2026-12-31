@@ -1,7 +1,7 @@
 # Raphoc
 
 <p align="center">
-  <img src="assets/brand/raphoc-wordmark.svg" width="520" alt="Raphoc — Power, Speed, Reliability">
+  <img src="Raphoc%20Logo.png" width="260" alt="Raphoc logo">
 </p>
 
 <p align="center">

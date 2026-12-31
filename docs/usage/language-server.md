@@ -22,6 +22,7 @@ On Windows, use `target\\release\\raphoc.exe lsp`. The server writes protocol me
 - Hover descriptions for language keywords and built-in output functions.
 - Basic function signature help, including active-parameter tracking.
 - Document symbols for discovered type, function and variable declarations.
+- Same-document identifier highlights and brace-based folding ranges.
 - Semantic token highlighting for keywords, identifiers, numbers and strings.
 - Same-document go-to-definition and find-references for lexically recognized declarations.
 - Same-document rename edits for matching identifier spellings.

@@ -1,41 +1,46 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 640" role="img" aria-labelledby="title desc">
-  <title id="title">Raphoc — Write naturally. Build natively.</title>
-  <desc id="desc">Raphoc is a general-purpose language project designed for native performance, C-sharp-familiar development, Python interoperability, English and Persian source, and visual authoring.</desc>
+  <title id="title">Raphoc — Power. Speed. Reliability.</title>
+  <desc id="desc">Raphoc is a general-purpose programming language project focused on native performance, C-sharp-familiar development, Python interoperability, and English, Persian, and visual authoring.</desc>
   <defs>
-    <linearGradient id="glow" x1="110" y1="60" x2="1190" y2="590" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#35D6C5" stop-opacity=".22"/>
+    <linearGradient id="glow" x1="100" y1="60" x2="1180" y2="580" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#35D6C5" stop-opacity=".2"/>
       <stop offset="1" stop-color="#7867FF" stop-opacity=".22"/>
     </linearGradient>
-    <linearGradient id="flow" x1="36" y1="45" x2="230" y2="215" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#35D6C5"/>
+    <linearGradient id="steel" x1="70" y1="40" x2="250" y2="260" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#F4FAFF"/>
+      <stop offset=".45" stop-color="#B9C9D9"/>
+      <stop offset="1" stop-color="#75899E"/>
+    </linearGradient>
+    <linearGradient id="edge" x1="70" y1="40" x2="280" y2="270" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#44F0DD"/>
       <stop offset="1" stop-color="#7867FF"/>
     </linearGradient>
   </defs>
   <rect width="1280" height="640" rx="32" fill="#0B1220"/>
-  <circle cx="1080" cy="135" r="390" fill="url(#glow)"/>
-  <circle cx="160" cy="620" r="320" fill="url(#glow)" opacity=".55"/>
-  <rect x="88" y="92" width="190" height="190" rx="48" fill="#101827" stroke="#26364C" stroke-width="2"/>
-  <g fill="none" stroke="url(#flow)" stroke-width="14" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M125 146H153Q171 146 181 163L199 187"/>
-    <path d="M125 187H199"/>
-    <path d="M125 228H153Q171 228 181 211L199 187"/>
-    <path d="M199 187H239"/>
+  <circle cx="1065" cy="145" r="390" fill="url(#glow)"/>
+  <circle cx="150" cy="640" r="330" fill="url(#glow)" opacity=".55"/>
+  <g transform="translate(90 70) scale(.43)">
+    <path d="M256 22 447 91 424 291C408 390 342 462 256 500 170 462 104 390 88 291L65 91 256 22Z"
+          fill="#101827" stroke="url(#edge)" stroke-width="12" stroke-linejoin="round"/>
+    <path d="M256 52 414 109 394 285C380 367 326 427 256 462 186 427 132 367 118 285L98 109 256 52Z"
+          fill="#172638" stroke="#354A60" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M158 126H299C365 126 405 177 405 235 405 277 382 309 345 326L421 405H321L259 338H245V405H158V126Z"
+          fill="url(#steel)" stroke="#F5FAFF" stroke-opacity=".42" stroke-width="2" stroke-linejoin="round"/>
+    <path d="M245 190H292C315 190 329 204 329 228 329 251 314 266 290 266H245V190Z" fill="#172638"/>
+    <path d="M269 287 391 405H348L255 315 269 287Z" fill="url(#edge)"/>
+    <path d="M113 178 151 178" stroke="#35D6C5" stroke-width="9" stroke-linecap="round"/>
+    <path d="M106 207 151 207" stroke="#35D6C5" stroke-opacity=".72" stroke-width="7" stroke-linecap="round"/>
+    <path d="M111 234 151 234" stroke="#7867FF" stroke-opacity=".8" stroke-width="5" stroke-linecap="round"/>
   </g>
-  <path d="M222 171L240 187L222 203" fill="none" stroke="#F5FAFF" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
-  <circle cx="199" cy="187" r="7" fill="#F5FAFF"/>
-  <text x="326" y="190" fill="#F5FAFF" font-family="Inter,Segoe UI,sans-serif" font-size="84" font-weight="750" letter-spacing="5">RAPHOC</text>
-  <text x="330" y="250" fill="#B5C3D4" font-family="Inter,Segoe UI,sans-serif" font-size="31">Write naturally. Build natively.</text>
-  <text x="330" y="302" fill="#35D6C5" font-family="Tahoma,Arial,sans-serif" font-size="25" direction="rtl">طبیعی بنویس، بومی اجرا کن</text>
-  <g font-family="Inter,Segoe UI,sans-serif" font-size="20" font-weight="650">
-    <rect x="88" y="416" width="336" height="104" rx="20" fill="#14283A" stroke="#2D5961"/>
-    <text x="122" y="460" fill="#8DE9DD">NATIVE PERFORMANCE</text>
-    <text x="122" y="491" fill="#91A7B9" font-size="15" font-weight="450">LLVM backend · planned</text>
-    <rect x="472" y="416" width="336" height="104" rx="20" fill="#1C2340" stroke="#4A477B"/>
-    <text x="506" y="460" fill="#C5BCFF">PYTHON + UNITY</text>
-    <text x="506" y="491" fill="#A5A4C1" font-size="15" font-weight="450">Interoperability · planned</text>
-    <rect x="856" y="416" width="336" height="104" rx="20" fill="#202B36" stroke="#3A5A68"/>
-    <text x="890" y="460" fill="#A9E9E0">ENGLISH · PERSIAN · VISUAL</text>
-    <text x="890" y="491" fill="#91A7B9" font-size="15" font-weight="450">One shared language model</text>
-  </g>
-  <text x="90" y="584" fill="#71849B" font-family="Inter,Segoe UI,sans-serif" font-size="17">Early development · Research-driven native language project</text>
+  <text x="390" y="205" fill="#F5FAFF" font-family="Inter,Segoe UI,Arial,sans-serif"
+        font-size="92" font-weight="850" font-style="italic" letter-spacing="7">RAPHOC</text>
+  <path d="M396 238H1090" stroke="url(#edge)" stroke-width="5" stroke-linecap="round"/>
+  <text x="399" y="288" fill="#B9C9D9" font-family="Inter,Segoe UI,Arial,sans-serif"
+        font-size="28" font-weight="700" letter-spacing="5">POWER · SPEED · RELIABILITY</text>
+  <text x="95" y="430" fill="#F5FAFF" font-family="Inter,Segoe UI,Arial,sans-serif"
+        font-size="34" font-weight="650">Write naturally. Build natively.</text>
+  <text x="98" y="484" fill="#9AABC0" font-family="Inter,Segoe UI,Arial,sans-serif"
+        font-size="22">ENGLISH · PERSIAN · VISUAL AUTHORING</text>
+  <text x="98" y="584" fill="#71849B" font-family="Inter,Segoe UI,Arial,sans-serif"
+        font-size="17">Early development · Research-driven native language project</text>
 </svg>

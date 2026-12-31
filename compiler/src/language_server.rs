@@ -366,6 +366,35 @@ fn document_symbols(document: &Document) -> Value {
     Value::Array(symbols)
 }
 
+
+fn document_highlights(document: &Document, params: &Value) -> Value {
+    let Some(selected) = token_at(document, params) else { return json!([]); };
+    if selected.kind != crate::lexer::TokenKind::Identifier { return json!([]); }
+    let highlights: Vec<Value> = crate::lexer::lex(&document.text).unwrap_or_default().into_iter()
+        .filter(|token| token.kind == crate::lexer::TokenKind::Identifier && token.lexeme == selected.lexeme)
+        .map(|token| json!({"range":token_range(&token,&document.text),"kind":1}))
+        .collect();
+    json!(highlights)
+}
+
+fn folding_ranges(document: &Document) -> Value {
+    let mut stack: Vec<usize> = Vec::new();
+    let mut ranges = Vec::new();
+    for token in crate::lexer::lex(&document.text).unwrap_or_default() {
+        if token.lexeme == "{" {
+            stack.push(token.line.saturating_sub(1));
+        } else if token.lexeme == "}" {
+            if let Some(start_line) = stack.pop() {
+                let end_line = token.line.saturating_sub(1);
+                if end_line > start_line {
+                    ranges.push(json!({"startLine":start_line,"endLine":end_line,"kind":"region"}));
+                }
+            }
+        }
+    }
+    json!(ranges)
+}
+
 fn send(value: &Value) -> io::Result<()> {
     let body = serde_json::to_vec(value).map_err(io::Error::other)?;
     let stdout = io::stdout();
@@ -418,6 +447,8 @@ fn handle(message: Value, documents: &mut HashMap<String, Document>) -> (Option<
                     "referencesProvider": true,
                     "renameProvider": {"prepareProvider":true},
                     "documentSymbolProvider": true,
+                    "documentHighlightProvider": true,
+                    "foldingRangeProvider": true,
                     "semanticTokensProvider": {
                         "legend": {"tokenTypes":["keyword","variable","class","function","property","number","string"],"tokenModifiers":[]},
                         "full": true
@@ -469,6 +500,16 @@ fn handle(message: Value, documents: &mut HashMap<String, Document>) -> (Option<
         "textDocument/semanticTokens/full" => {
             let uri = params["textDocument"]["uri"].as_str().unwrap_or("");
             let result = documents.get(uri).map(semantic_tokens).unwrap_or(json!({"data":[]})); 
+            return (Some(json!({"jsonrpc":"2.0","id":id,"result":result})), notifications, false);
+        }
+        "textDocument/documentHighlight" => {
+            let uri = params["textDocument"]["uri"].as_str().unwrap_or("");
+            let result = documents.get(uri).map(|d| document_highlights(d, params)).unwrap_or(json!([]));
+            return (Some(json!({"jsonrpc":"2.0","id":id,"result":result})), notifications, false);
+        }
+        "textDocument/foldingRange" => {
+            let uri = params["textDocument"]["uri"].as_str().unwrap_or("");
+            let result = documents.get(uri).map(folding_ranges).unwrap_or(json!([]));
             return (Some(json!({"jsonrpc":"2.0","id":id,"result":result})), notifications, false);
         }
         "textDocument/documentSymbol" => {
@@ -578,6 +619,20 @@ mod tests {
         let labels: Vec<&str> = result["items"].as_array().unwrap().iter()
             .filter_map(|item| item["label"].as_str()).collect();
         assert!(labels.contains(&"health"));
+    }
+
+    #[test]
+    fn document_highlights_all_same_named_identifiers() {
+        let document = Document { text: "int count; count = count + 1;".into(), version: 1 };
+        let result = document_highlights(&document, &json!({"position":{"line":0,"character":5}}));
+        assert_eq!(result.as_array().unwrap().len(), 3);
+    }
+
+    #[test]
+    fn folding_ranges_pair_multiline_braces() {
+        let document = Document { text: "class A {\n void B() {\n }\n}".into(), version: 1 };
+        let result = folding_ranges(&document);
+        assert_eq!(result.as_array().unwrap().len(), 2);
     }
 
     #[test]

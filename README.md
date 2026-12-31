@@ -204,6 +204,7 @@ See [ROADMAP.md](ROADMAP.md) for milestone-level progress and the current implem
 - [Compiler build guide](docs/compiler/building.md)
 - [CLI reference](docs/usage/cli.md)
 - [Compiler pipeline](docs/architecture/compiler-pipeline.md)
+- [Performance engineering](docs/architecture/performance.md)
 - [Language overview](spec/overview.md)
 - [Grammar](spec/grammar.md)
 - [Type system](spec/type-system.md)

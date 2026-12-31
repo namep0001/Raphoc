@@ -1,46 +1,15 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 640" role="img" aria-labelledby="title desc">
-  <title id="title">Raphoc — Power. Speed. Reliability.</title>
+  <title id="title">Raphoc — Power, Speed, Reliability</title>
   <desc id="desc">Raphoc is a general-purpose programming language project focused on native performance, C-sharp-familiar development, Python interoperability, and English, Persian, and visual authoring.</desc>
-  <defs>
-    <linearGradient id="glow" x1="100" y1="60" x2="1180" y2="580" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#35D6C5" stop-opacity=".2"/>
-      <stop offset="1" stop-color="#7867FF" stop-opacity=".22"/>
-    </linearGradient>
-    <linearGradient id="steel" x1="70" y1="40" x2="250" y2="260" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#F4FAFF"/>
-      <stop offset=".45" stop-color="#B9C9D9"/>
-      <stop offset="1" stop-color="#75899E"/>
-    </linearGradient>
-    <linearGradient id="edge" x1="70" y1="40" x2="280" y2="270" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#44F0DD"/>
-      <stop offset="1" stop-color="#7867FF"/>
-    </linearGradient>
-  </defs>
-  <rect width="1280" height="640" rx="32" fill="#0B1220"/>
-  <circle cx="1065" cy="145" r="390" fill="url(#glow)"/>
-  <circle cx="150" cy="640" r="330" fill="url(#glow)" opacity=".55"/>
-  <g transform="translate(90 70) scale(.43)">
-    <path d="M256 22 447 91 424 291C408 390 342 462 256 500 170 462 104 390 88 291L65 91 256 22Z"
-          fill="#101827" stroke="url(#edge)" stroke-width="12" stroke-linejoin="round"/>
-    <path d="M256 52 414 109 394 285C380 367 326 427 256 462 186 427 132 367 118 285L98 109 256 52Z"
-          fill="#172638" stroke="#354A60" stroke-width="3" stroke-linejoin="round"/>
-    <path d="M158 126H299C365 126 405 177 405 235 405 277 382 309 345 326L421 405H321L259 338H245V405H158V126Z"
-          fill="url(#steel)" stroke="#F5FAFF" stroke-opacity=".42" stroke-width="2" stroke-linejoin="round"/>
-    <path d="M245 190H292C315 190 329 204 329 228 329 251 314 266 290 266H245V190Z" fill="#172638"/>
-    <path d="M269 287 391 405H348L255 315 269 287Z" fill="url(#edge)"/>
-    <path d="M113 178 151 178" stroke="#35D6C5" stroke-width="9" stroke-linecap="round"/>
-    <path d="M106 207 151 207" stroke="#35D6C5" stroke-opacity=".72" stroke-width="7" stroke-linecap="round"/>
-    <path d="M111 234 151 234" stroke="#7867FF" stroke-opacity=".8" stroke-width="5" stroke-linecap="round"/>
+  <rect width="1280" height="640" fill="#101820"/>
+  <path d="M104 108H1176" stroke="#29383E" stroke-width="1"/>
+  <g transform="translate(106 166) scale(1.05)">
+    <path fill="#F4F7F4" fill-rule="evenodd" d="M35 28H132C181 28 207 54 207 98C207 132 190 155 159 167L218 228H155L108 176H91V228H35V28ZM91 76V129H129C149 129 160 118 160 102C160 86 149 76 129 76H91Z"/>
+    <path d="M146 190L178 222" fill="none" stroke="#25BFAE" stroke-width="6" stroke-linecap="square"/>
   </g>
-  <text x="390" y="205" fill="#F5FAFF" font-family="Inter,Segoe UI,Arial,sans-serif"
-        font-size="92" font-weight="850" font-style="italic" letter-spacing="7">RAPHOC</text>
-  <path d="M396 238H1090" stroke="url(#edge)" stroke-width="5" stroke-linecap="round"/>
-  <text x="399" y="288" fill="#B9C9D9" font-family="Inter,Segoe UI,Arial,sans-serif"
-        font-size="28" font-weight="700" letter-spacing="5">POWER · SPEED · RELIABILITY</text>
-  <text x="95" y="430" fill="#F5FAFF" font-family="Inter,Segoe UI,Arial,sans-serif"
-        font-size="34" font-weight="650">Write naturally. Build natively.</text>
-  <text x="98" y="484" fill="#9AABC0" font-family="Inter,Segoe UI,Arial,sans-serif"
-        font-size="22">ENGLISH · PERSIAN · VISUAL AUTHORING</text>
-  <text x="98" y="584" fill="#71849B" font-family="Inter,Segoe UI,Arial,sans-serif"
-        font-size="17">Early development · Research-driven native language project</text>
+  <text x="420" y="318" fill="#F4F7F4" font-family="Inter Display, Inter, Segoe UI, sans-serif" font-size="132" font-weight="800" letter-spacing="-3.5">Raphoc</text>
+  <text x="428" y="372" fill="#A6B4B5" font-family="Inter, Segoe UI, sans-serif" font-size="25" font-weight="700" letter-spacing="6">POWER · SPEED · RELIABILITY</text>
+  <path d="M104 482H1176" stroke="#29383E" stroke-width="1"/>
+  <text x="104" y="540" fill="#F4F7F4" font-family="Inter, Segoe UI, sans-serif" font-size="26" font-weight="600">Write naturally. Build natively.</text>
+  <text x="1176" y="540" text-anchor="end" fill="#25BFAE" font-family="Inter, Segoe UI, sans-serif" font-size="18" font-weight="700" letter-spacing="3">EARLY DEVELOPMENT</text>
 </svg>

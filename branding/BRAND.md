@@ -1,10 +1,10 @@
 # Raphoc brand guide
 
-## Brand idea
+## Identity
 
-Raphoc's identity is built around power, speed, and reliability. The primary mark is a bold, forward-leaning R monogram inside a precision-cut shield. Its metallic core communicates strength and engineering discipline; cyan-to-violet edge accents communicate motion and modern computing.
+Raphoc uses a custom geometric **R** monogram paired with a strong, compact wordmark. The mark is built from a single solid silhouette: a straight stem, a curved counter, and a diagonal leg. One short sea-glass cut gives the leg a recognizable brand detail.
 
-The compact shield silhouette is designed to remain recognizable at favicon and app-icon sizes. The horizontal wordmark is intended for the README, website, documentation, and release materials.
+The identity is deliberately flat and reduced. Keep the letterform, proportions, and single accent intact. Do not add shields, bevels, metallic effects, gradients, shadows, or decorative speed lines.
 
 ## Product positioning
 
@@ -20,37 +20,37 @@ Use future-oriented wording for capabilities that are still planned. The native 
 - Explain performance by workload, platform, compiler version, and test conditions.
 - Do not claim universal superiority over Rust or other native languages.
 
-## Tagline
+## Taglines
 
-**Power · Speed · Reliability**
+Primary: **Power · Speed · Reliability**
 
 Product line: **Write naturally. Build natively.**
 
 Persian brand line: **قدرت · سرعت · پایداری**
 
-## Visual direction
+## Visual system
 
-- Deep ink background: `#101827`.
-- Canvas background: `#0B1220`.
-- Bright cyan: `#35D6C5`.
-- Violet: `#7867FF`.
-- Primary text: `#F5FAFF`.
-- Muted text: `#9AABC0`.
-- The primary mark is a shield containing a forward-leaning R monogram, with restrained cyan/violet speed accents.
-- Retain the cyan-to-violet gradient, but use it sparingly for the mark and key accents.
-- Use clean geometric typography with generous spacing. Persian typography must use a high-quality Persian-capable font and correct shaping.
-- Do not imitate Blood's red/black branding, logo, or slogans.
+| Role | Color | Use |
+|---|---|---|
+| Ink | `#111D24` | Primary mark and wordmark on light surfaces |
+| Night | `#101820` | Dark canvas and social artwork |
+| Sea glass | `#25BFAE` | The single logo accent and small interface highlights |
+| Slate | `#687A81` | Secondary text on light surfaces |
+| Paper | `#F4F7F4` | Reverse logo and text on dark surfaces |
+| Divider | `#29383E` | Subtle rules on dark surfaces |
+
+Use Inter Display at a heavy weight for the wordmark and Inter for supporting text. Use Segoe UI or a neutral sans-serif fallback where Inter is unavailable. The SVG wordmark retains live text for easy editing; keep its font stack and spacing consistent.
 
 ## Brand assets
 
-- [Mark](../assets/brand/raphoc-mark.svg)
-- [Wordmark](../assets/brand/raphoc-wordmark.svg)
-- [Social preview](../assets/brand/social-card.svg)
+- [Mark](../assets/brand/raphoc-mark.svg) — transparent, ink-colored mark for light surfaces.
+- [Wordmark](../assets/brand/raphoc-wordmark.svg) — transparent horizontal lockup used by the README.
+- [Social preview](../assets/brand/social-card.svg) — dark-background repository and announcement artwork.
 
 ## Usage rules
 
-- The logo may appear on light or dark backgrounds only when contrast remains accessible.
-- Do not distort, rotate, outline, or recolor the mark outside approved palette variants.
-- Keep the tagline separate from the mark at small sizes.
+- Preserve the mark's proportions and clear space. Do not stretch, rotate, outline, or add effects.
+- Use the ink mark on light surfaces and the paper-colored reverse mark on dark surfaces.
+- Keep the tagline separate from the standalone mark; do not force it into favicon or app-icon sizes.
 - Use the social preview for repository cards and project announcements.
 - Include "Early development" or an equivalent status label while the compiler remains pre-native and the major integrations remain planned.

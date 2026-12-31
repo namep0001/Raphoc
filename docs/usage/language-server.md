@@ -20,11 +20,15 @@ On Windows, use `target\\release\\raphoc.exe lsp`. The server writes protocol me
 - Live diagnostics from the existing lexer, parser, semantic validator and type checker.
 - Hover descriptions for language keywords and built-in output functions.
 - Basic function signature help, including active-parameter tracking.
+- Document symbols for discovered type, function and variable declarations.
+- Semantic token highlighting for keywords, identifiers, numbers and strings.
+- Same-document go-to-definition and find-references for lexically recognized declarations.
+- Same-document rename edits for matching identifier spellings.
 - Full-document synchronization and UTF-16 LSP position handling.
 
 ## Current limitations
 
-This is the first protocol foundation, not a complete IDE integration. The current server does not yet provide member completion after `.`, imported-module or standard-library symbol indexing, overload-aware signature selection, semantic token highlighting, rename, go-to-definition, references, code actions/quick fixes, automatic imports, or source formatting. Signature help uses declarations visible in the current document and is intentionally basic. Completion indexes identifiers lexed from the current open document; it does not yet perform full scope-aware name resolution.
+This is the first protocol foundation, not a complete IDE integration. The current server does not yet provide member completion after `.`, imported-module or standard-library symbol indexing, overload-aware signature selection, scope-aware symbol resolution, cross-file navigation, code actions/quick fixes, automatic imports, or source formatting. Definition, references and rename currently use same-document lexical name matching; they are an initial navigation layer and can include same-spelled identifiers from different scopes. Document symbols are heuristic rather than a complete AST symbol tree. Signature help uses declarations visible in the current document and is intentionally basic. Completion indexes identifiers lexed from the current open document; it does not yet perform full scope-aware name resolution.
 
 The server currently uses full-document synchronization. Incremental text edits and workspace-wide indexing are future work.
 

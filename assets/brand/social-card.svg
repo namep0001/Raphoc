@@ -1,46 +1,13 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720" role="img" aria-labelledby="title desc">
 <title id="title">Raphoc — Power, Speed, Reliability</title>
-<desc id="desc">Raphoc programming language identity with an original flame-shaped solar crest.</desc>
-<defs>
-<linearGradient id="back" x1="0" y1="0" x2="1280" y2="720" gradientUnits="userSpaceOnUse"><stop stop-color="#2B211D"/><stop offset=".56" stop-color="#171A18"/><stop offset="1" stop-color="#311E1A"/></linearGradient>
-<radialGradient id="glow" cx="30%" cy="48%" r="65%"><stop stop-color="#A63C28" stop-opacity=".45"/><stop offset="1" stop-color="#A63C28" stop-opacity="0"/></radialGradient>
-<linearGradient id="name" x1="600" y1="170" x2="1200" y2="320" gradientUnits="userSpaceOnUse"><stop stop-color="#FFF0D0"/><stop offset=".55" stop-color="#F0B16A"/><stop offset="1" stop-color="#E56B3D"/></linearGradient>
-<linearGradient id="rule" x1="620" y1="0" x2="1190" y2="0" gradientUnits="userSpaceOnUse"><stop stop-color="#A93629"/><stop offset=".55" stop-color="#E36A35"/><stop offset="1" stop-color="#E8B36D"/></linearGradient>
-</defs>
+<desc id="desc">Raphoc repository social preview using the supplied logo artwork.</desc>
+<defs><linearGradient id="back" x1="0" y1="0" x2="1280" y2="720" gradientUnits="userSpaceOnUse"><stop stop-color="#2B211D"/><stop offset=".56" stop-color="#171A18"/><stop offset="1" stop-color="#311E1A"/></linearGradient><linearGradient id="name" x1="600" y1="170" x2="1200" y2="320" gradientUnits="userSpaceOnUse"><stop stop-color="#FFF0D0"/><stop offset=".55" stop-color="#F0B16A"/><stop offset="1" stop-color="#E56B3D"/></linearGradient></defs>
 <rect width="1280" height="720" fill="url(#back)"/>
-<rect width="1280" height="720" fill="url(#glow)"/>
 <path d="M60 68H1220M60 652H1220" stroke="#A66C4D" stroke-opacity=".38" stroke-width="2"/>
-<svg x="32" y="88" width="530" height="530" viewBox="0 0 640 640"><defs>
-  <linearGradient id="flameA" x1="120" y1="70" x2="500" y2="530" gradientUnits="userSpaceOnUse"><stop stop-color="#F6A34A"/><stop offset=".38" stop-color="#E65B32"/><stop offset="1" stop-color="#A92E27"/></linearGradient>
-  <linearGradient id="flameB" x1="480" y1="70" x2="160" y2="560" gradientUnits="userSpaceOnUse"><stop stop-color="#F6C27A"/><stop offset=".35" stop-color="#D95732"/><stop offset="1" stop-color="#78251F"/></linearGradient>
-  <linearGradient id="core" x1="205" y1="160" x2="430" y2="460" gradientUnits="userSpaceOnUse"><stop stop-color="#FFF0CF"/><stop offset=".24" stop-color="#EBA65D"/><stop offset=".58" stop-color="#C64B30"/><stop offset="1" stop-color="#70251F"/></linearGradient>
-  <linearGradient id="inner" x1="230" y1="220" x2="400" y2="400" gradientUnits="userSpaceOnUse"><stop stop-color="#4B2920"/><stop offset="1" stop-color="#171B1A"/></linearGradient>
-  <filter id="depth" x="-25%" y="-25%" width="150%" height="150%"><feGaussianBlur in="SourceAlpha" stdDeviation="7" result="blur"/><feOffset dy="9" result="offset"/><feComponentTransfer><feFuncA type="linear" slope=".38"/></feComponentTransfer><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter>
-</defs>
-<g filter="url(#depth)" stroke="#321F1B" stroke-width="8" stroke-linejoin="round">
-  <!-- Six swept rays form one directional, flame-like solar silhouette. -->
-  <path d="M278 207 C245 166 232 122 246 77 C253 53 268 31 290 13 C289 57 321 79 321 119 C321 153 303 184 316 211Z" fill="url(#flameA)"/>
-  <path d="M346 215 C363 163 399 126 444 110 C470 101 496 103 526 113 C490 137 488 174 454 197 C424 217 386 223 371 252Z" fill="url(#flameB)"/>
-  <path d="M391 290 C437 267 484 270 522 295 C544 309 559 330 570 359 C529 341 498 361 462 345 C429 331 407 302 375 313Z" fill="url(#flameA)"/>
-  <path d="M366 371 C404 407 422 451 410 495 C403 523 386 546 362 566 C366 521 335 500 337 459 C338 427 356 397 338 372Z" fill="url(#flameB)"/>
-  <path d="M274 380 C253 431 215 467 170 475 C142 480 115 474 87 460 C127 440 136 404 173 385 C205 369 242 369 261 342Z" fill="url(#flameA)"/>
-  <path d="M246 294 C198 316 151 312 114 286 C91 270 77 248 68 219 C108 239 140 220 175 237 C207 253 228 281 260 271Z" fill="url(#flameB)"/>
-  <!-- Offset sparks, deliberately integrated into the main sweep. -->
-  <path d="M300 190 C290 151 298 119 322 91 C330 122 353 142 349 171 C347 194 332 211 334 231Z" fill="#F4C47D" stroke-width="5"/>
-  <path d="M384 260 C420 239 451 239 484 256 C458 270 448 296 419 302 C398 307 379 297 359 306Z" fill="#F4C47D" stroke-width="5"/>
-</g>
-<!-- Faceted ember: a shaped core, intentionally not a circular sun disc. -->
-<path d="M319 177 L369 199 L408 242 L414 302 L389 355 L340 391 L282 389 L235 356 L210 305 L219 247 L257 204Z" fill="url(#core)" stroke="#321F1B" stroke-width="12" stroke-linejoin="round"/>
-<path d="M319 198 L358 216 L389 249 L392 295 L372 336 L337 363 L291 361 L255 335 L235 296 L241 251 L270 220Z" fill="none" stroke="#FFE4B5" stroke-width="5" opacity=".8" stroke-linejoin="round"/>
-<path d="M319 231 L351 249 L365 281 L353 315 L321 337 L287 323 L271 291 L284 258Z" fill="url(#inner)" stroke="#5B2B20" stroke-width="7" stroke-linejoin="round"/>
-<!-- A rising ember slash gives the core a forward, fast-moving direction. -->
-<path d="M281 309 C296 274 321 251 356 239 C345 268 326 296 297 321Z" fill="#F7D49A"/>
-<path d="M302 323 C319 298 338 281 359 270" fill="none" stroke="#E65B32" stroke-width="8" stroke-linecap="round"/>
-<path d="M154 160 C177 139 196 127 218 119" fill="none" stroke="#F4C47D" stroke-width="8" stroke-linecap="round"/>
-<path d="M438 415 C457 397 474 379 486 355" fill="none" stroke="#F4C47D" stroke-width="8" stroke-linecap="round"/>
-</svg>
+<rect x="46" y="104" width="500" height="500" rx="30" fill="#FFFFFF"/>
+<image href="../../Raphoc%20Logo.png" x="58" y="116" width="476" height="476" preserveAspectRatio="xMidYMid meet"/>
 <text x="604" y="290" fill="url(#name)" font-family="Arial Black, Trebuchet MS, sans-serif" font-size="142" font-weight="900" letter-spacing="-3">RAPHOC</text>
-<path d="M620 337H1204" stroke="url(#rule)" stroke-width="7" stroke-linecap="round"/>
+<path d="M620 337H1204" stroke="#D85A32" stroke-width="7" stroke-linecap="round"/>
 <text x="626" y="397" fill="#E8D6BE" font-family="Trebuchet MS, Arial, sans-serif" font-size="24" font-weight="700" letter-spacing="5">POWER · SPEED · RELIABILITY</text>
 <text x="626" y="504" fill="#FFF0D0" font-family="Trebuchet MS, Arial, sans-serif" font-size="32" font-weight="700">Write naturally. Build natively.</text>
 <text x="628" y="558" fill="#D98A5B" font-family="Trebuchet MS, Arial, sans-serif" font-size="18" font-weight="700" letter-spacing="4">EARLY DEVELOPMENT</text>

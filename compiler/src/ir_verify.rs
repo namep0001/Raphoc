@@ -594,7 +594,7 @@ fn verify_direct_call_arities(
                     // Use every statically known argument to narrow overloads.
                     // Unknown argument types remain eligible; known incompatible
                     // arguments must never silently select an overload.
-                    let matching: Vec<_> = arity_matches.into_iter().filter(|(_, parameter_types, _)| {
+                    let matching: Vec<_> = arity_matches.iter().copied().filter(|(_, parameter_types, _)| {
                         arguments.iter().zip(parameter_types).all(|(argument, parameter_type)| {
                             known_types.get(argument).copied()
                                 .and_then(|ty| known_type_matches_parameter_type(ty, parameter_type))

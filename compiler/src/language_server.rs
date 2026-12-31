@@ -113,10 +113,15 @@ fn completion(document: &Document, params: &Value) -> Value {
     let offset = position_to_offset(&document.text, line, character);
     let (start, prefix) = prefix_at(&document.text, offset);
     let (start_line, start_character) = offset_to_position(&document.text, start);
+    let before_prefix = &document.text[..start];
+    let member_receiver = before_prefix.trim_end().strip_suffix('.').map(|left| {
+        left.trim_end().chars().rev().take_while(|c| word_char(*c)).collect::<String>().chars().rev().collect::<String>()
+    }).filter(|name| !name.is_empty());
+    let member_context = member_receiver.is_some();
     let mut items = Vec::new();
 
     for (word, detail) in keyword_items() {
-        if prefix.is_empty() || word.starts_with(&prefix) || word.to_lowercase().starts_with(&prefix.to_lowercase()) {
+        if !member_context && (prefix.is_empty() || word.starts_with(&prefix) || word.to_lowercase().starts_with(&prefix.to_lowercase())) {
             items.push(json!({
                 "label": word, "kind": 14, "detail": detail,
                 "filterText": word, "insertText": word,
@@ -128,7 +133,7 @@ fn completion(document: &Document, params: &Value) -> Value {
         }
     }
 
-    if let Ok(tokens) = crate::lexer::lex(&document.text) {
+    if !member_context { if let Ok(tokens) = crate::lexer::lex(&document.text) {
         let mut seen = std::collections::HashSet::new();
         for token in tokens {
             if matches!(token.kind, crate::lexer::TokenKind::Identifier)
@@ -146,8 +151,57 @@ fn completion(document: &Document, params: &Value) -> Value {
                 }));
             }
         }
+    } }
+    if let Some(receiver) = member_receiver {
+        if let Ok(tokens) = crate::lexer::lex(&document.text) {
+            let mut receiver_type = None;
+            for (index, token) in tokens.iter().enumerate() {
+                if token.kind == crate::lexer::TokenKind::Identifier && token.lexeme == receiver {
+                    if let Some(previous) = index.checked_sub(1).and_then(|i| tokens.get(i)) {
+                        if previous.kind == crate::lexer::TokenKind::Identifier
+                            || matches!(previous.kind, crate::lexer::TokenKind::Keyword("int" | "float" | "double" | "string" | "char" | "bool")) {
+                            receiver_type = Some(previous.lexeme.clone());
+                        }
+                    }
+                }
+            }
+            if let Some(type_name) = receiver_type {
+                if let Ok(parsed_tokens) = crate::lexer::lex(&document.text) {
+                    if let Ok(program) = crate::parser::Parser::new(parsed_tokens).parse_program() {
+                        for item in program.items {
+                            let (name, members) = match item {
+                                crate::parser::Item::Class { name, members, .. }
+                                | crate::parser::Item::Struct { name, members }
+                                | crate::parser::Item::Interface { name, members } => (name, members),
+                                _ => continue,
+                            };
+                            if name != type_name { continue; }
+                            for member in members {
+                                let (member_name, kind, detail) = match member {
+                                    crate::parser::Member::Field { name, ty, .. } => (name, 5, format!("Field: {ty}")),
+                                    crate::parser::Member::Property { name, ty, .. } => (name, 10, format!("Property: {ty}")),
+                                    crate::parser::Member::Method(function) => (function.name, 2, format!("Method: {}({})", function.return_type, function.parameters.iter().map(|p| format!("{} {}", p.ty, p.name)).collect::<Vec<_>>().join(", "))),
+                                    crate::parser::Member::Constructor { .. } => continue,
+                                };
+                                if prefix.is_empty() || member_name.starts_with(&prefix) {
+                                    items.push(json!({
+                                        "label":member_name,"kind":kind,"detail":detail,
+                                        "filterText":member_name,"insertText":member_name,
+                                        "textEdit":{"range":{
+                                            "start":{"line":start_line,"character":start_character},
+                                            "end":{"line":line,"character":character}
+                                        },"newText":member_name}
+                                    }));
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
     for (word, detail) in [("print", "Write a value to standard output"), ("چاپ", "نوشتن مقدار در خروجی")] {
+        if !member_context && (prefix.is_empty() || word.starts_with(&prefix)) {
         if prefix.is_empty() || word.starts_with(&prefix) {
             items.push(json!({
                 "label":word,"kind":3,"detail":detail,"insertText":word,
@@ -240,13 +294,6 @@ fn token_at(document: &Document, params: &Value) -> Option<crate::lexer::Token> 
     })
 }
 
-fn identifier_occurrences(document: &Document, name: &str) -> Vec<Value> {
-    crate::lexer::lex(&document.text).unwrap_or_default().into_iter()
-        .filter(|token| token.kind == crate::lexer::TokenKind::Identifier && token.lexeme == name)
-        .map(|token| json!({"range":token_range(&token, &document.text),"uri":""}))
-        .collect()
-}
-
 fn declaration_token(tokens: &[crate::lexer::Token], name: &str) -> Option<crate::lexer::Token> {
     for (index, token) in tokens.iter().enumerate() {
         if token.kind != crate::lexer::TokenKind::Identifier || token.lexeme != name { continue; }
@@ -333,7 +380,7 @@ fn handle(message: Value, documents: &mut HashMap<String, Document>) -> (Option<
     let id = message.get("id").cloned();
     let params = &message["params"];
     let mut notifications = Vec::new();
-    let mut shutdown = false;
+    let shutdown = false;
 
     match method {
         "initialize" => {
@@ -496,6 +543,18 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn member_completion_offers_fields_properties_and_methods() {
+        let document = Document {
+            text: "class Player { int health; string name { get; set; } void Move(int amount) {} void Test() { Player player; player.he } }".into(),
+            version: 1,
+        };
+        let result = completion(&document, &json!({"position":{"line":0,"character":120}}));
+        let labels: Vec<&str> = result["items"].as_array().unwrap().iter()
+            .filter_map(|item| item["label"].as_str()).collect();
+        assert!(labels.contains(&"health"));
+    }
 
     #[test]
     fn semantic_tokens_encode_utf16_lengths_for_persian_identifiers() {

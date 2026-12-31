@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  <strong>A hybrid programming language built for English, Persian, and visual development.</strong>
+  <strong>A general-purpose language designed for native performance, C#-familiar development, and the Python ecosystem.</strong>
 </p>
 
 <p align="center">
@@ -21,6 +21,7 @@
   <a href="#quick-start">Quick start</a> ·
   <a href="#project-status">Status</a> ·
   <a href="ROADMAP.md">Roadmap</a> ·
+  <a href="docs/architecture/next-generation-plan.md">Architecture plan</a> ·
   <a href="docs/">Documentation</a>
 </p>
 
@@ -28,15 +29,17 @@
 
 ## Overview
 
-Raphoc is a general-purpose programming language project with three intended authoring modes:
+Raphoc is a general-purpose language project with four defining goals: C#-familiar application development, native machine-code performance, access to the CPython ecosystem, and first-class English, Persian, and visual authoring.
 
-- **English source** — a familiar, class-oriented syntax with a component-oriented style.
-- **Persian source** — native Persian keywords, numerals, identifiers, diagnostics, and a right-to-left authoring experience.
-- **Visual programs** — typed graph documents designed to share the same semantic model as text programs.
+- **English and Persian source** — two first-class vocabularies mapped to one semantic model, with Unicode-aware tooling and a Persian right-to-left authoring experience.
+- **Visual programs** — typed graphs intended to compile through the same parser, type checker, and IR as text programs.
+- **C#-familiar development** — class-oriented syntax and a planned Unity integration layer for component-based game scripting.
+- **Python interoperability** — a planned optional bridge to the real CPython runtime and compatible Python packages.
+- **Native performance** — a planned LLVM backend, verified typed IR, and an enforceable ownership and concurrency model.
 
-The compiler is written in Rust. Its current implementation includes a Unicode-aware lexer and parser, semantic validation, an evolving static type checker, a control-flow intermediate representation (IR), IR verification and conservative optimization, and a bounded interpreter for a supported subset of the language.
+The compiler is currently written in Rust. The repository has an evolving front end, partial type checker, verified control-flow IR, conservative optimizer, bounded interpreter, initial LSP, and visual graph prototype. **Native code generation, ownership checking, CPython interoperability, and Unity integration are not implemented yet.**
 
-The long-term direction includes native code generation, explicit and predictable memory management, a standard library, package tooling, Python interoperability, and a production visual editor.
+The redesigned architecture and implementation order are documented in the [next-generation plan](docs/architecture/next-generation-plan.md).
 
 ## Language at a glance
 
@@ -217,6 +220,7 @@ See [ROADMAP.md](ROADMAP.md) for milestone-level progress and the current implem
 - [Persian language specification](docs/fa/زبان-فارسی.md)
 - [Persian standard-library design](docs/fa/کتابخانه-پایه.md)
 - [Roadmap](ROADMAP.md)
+- [Next-generation product and architecture plan](architecture/next-generation-plan.md)
 
 ## Design principles
 

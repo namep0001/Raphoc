@@ -1,32 +1,41 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 640" role="img" aria-labelledby="title desc">
-  <title id="title">Raphoc social preview</title>
-  <desc id="desc">A programming language project for native compilation, English and Persian source, and visual programming.</desc>
+  <title id="title">Raphoc — Write naturally. Build natively.</title>
+  <desc id="desc">Raphoc is a general-purpose language project designed for native performance, C-sharp-familiar development, Python interoperability, English and Persian source, and visual authoring.</desc>
   <defs>
-    <linearGradient id="glow" x1="90" y1="60" x2="1170" y2="580" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#35D6C5" stop-opacity=".24"/><stop offset="1" stop-color="#7867FF" stop-opacity=".2"/>
+    <linearGradient id="glow" x1="110" y1="60" x2="1190" y2="590" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#35D6C5" stop-opacity=".22"/>
+      <stop offset="1" stop-color="#7867FF" stop-opacity=".22"/>
     </linearGradient>
-    <linearGradient id="logo" x1="40" y1="40" x2="220" y2="220" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#35D6C5"/><stop offset="1" stop-color="#7867FF"/>
+    <linearGradient id="flow" x1="36" y1="45" x2="230" y2="215" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#35D6C5"/>
+      <stop offset="1" stop-color="#7867FF"/>
     </linearGradient>
   </defs>
   <rect width="1280" height="640" rx="32" fill="#0B1220"/>
-  <circle cx="1050" cy="150" r="370" fill="url(#glow)"/>
-  <circle cx="220" cy="610" r="320" fill="url(#glow)" opacity=".55"/>
-  <rect x="82" y="100" width="190" height="190" rx="48" fill="#101827" stroke="#26364C" stroke-width="2"/>
-  <g fill="none" stroke="url(#logo)" stroke-width="17" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M125 154h40l55 73"/><path d="M229 154h-40l-24 73"/><path d="M177 264v-37"/>
+  <circle cx="1080" cy="135" r="390" fill="url(#glow)"/>
+  <circle cx="160" cy="620" r="320" fill="url(#glow)" opacity=".55"/>
+  <rect x="88" y="92" width="190" height="190" rx="48" fill="#101827" stroke="#26364C" stroke-width="2"/>
+  <g fill="none" stroke="url(#flow)" stroke-width="14" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M125 146H153Q171 146 181 163L199 187"/>
+    <path d="M125 187H199"/>
+    <path d="M125 228H153Q171 228 181 211L199 187"/>
+    <path d="M199 187H239"/>
   </g>
-  <circle cx="177" cy="227" r="14" fill="#F5FAFF"/>
-  <text x="322" y="210" fill="#F5FAFF" font-family="Inter,Segoe UI,sans-serif" font-size="86" font-weight="750" letter-spacing="5">RAPHOC</text>
-  <text x="326" y="274" fill="#A8B8CC" font-family="Inter,Segoe UI,sans-serif" font-size="29">One language. Three ways to create.</text>
-  <text x="326" y="326" fill="#35D6C5" font-family="Tahoma,Arial,sans-serif" font-size="26" direction="rtl">یک زبان، سه راه برای آفرینش</text>
-  <g font-family="Inter,Segoe UI,sans-serif" font-size="20" font-weight="600">
-    <rect x="88" y="430" width="330" height="92" rx="18" fill="#14283A" stroke="#2D5961"/>
-    <text x="122" y="485" fill="#8DE9DD">NATIVE COMPILATION</text>
-    <rect x="475" y="430" width="330" height="92" rx="18" fill="#1C2340" stroke="#4A477B"/>
-    <text x="514" y="485" fill="#BFB5FF">ENGLISH + فارسی</text>
-    <rect x="862" y="430" width="330" height="92" rx="18" fill="#2B2638" stroke="#654A68"/>
-    <text x="914" y="485" fill="#F0B7D4">VISUAL PROGRAMMING</text>
+  <path d="M222 171L240 187L222 203" fill="none" stroke="#F5FAFF" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="199" cy="187" r="7" fill="#F5FAFF"/>
+  <text x="326" y="190" fill="#F5FAFF" font-family="Inter,Segoe UI,sans-serif" font-size="84" font-weight="750" letter-spacing="5">RAPHOC</text>
+  <text x="330" y="250" fill="#B5C3D4" font-family="Inter,Segoe UI,sans-serif" font-size="31">Write naturally. Build natively.</text>
+  <text x="330" y="302" fill="#35D6C5" font-family="Tahoma,Arial,sans-serif" font-size="25" direction="rtl">طبیعی بنویس، بومی اجرا کن</text>
+  <g font-family="Inter,Segoe UI,sans-serif" font-size="20" font-weight="650">
+    <rect x="88" y="416" width="336" height="104" rx="20" fill="#14283A" stroke="#2D5961"/>
+    <text x="122" y="460" fill="#8DE9DD">NATIVE PERFORMANCE</text>
+    <text x="122" y="491" fill="#91A7B9" font-size="15" font-weight="450">LLVM backend · planned</text>
+    <rect x="472" y="416" width="336" height="104" rx="20" fill="#1C2340" stroke="#4A477B"/>
+    <text x="506" y="460" fill="#C5BCFF">PYTHON + UNITY</text>
+    <text x="506" y="491" fill="#A5A4C1" font-size="15" font-weight="450">Interoperability · planned</text>
+    <rect x="856" y="416" width="336" height="104" rx="20" fill="#202B36" stroke="#3A5A68"/>
+    <text x="890" y="460" fill="#A9E9E0">ENGLISH · PERSIAN · VISUAL</text>
+    <text x="890" y="491" fill="#91A7B9" font-size="15" font-weight="450">One shared language model</text>
   </g>
-  <text x="90" y="585" fill="#647A95" font-family="Inter,Segoe UI,sans-serif" font-size="17">Early development · Open language design</text>
+  <text x="90" y="584" fill="#71849B" font-family="Inter,Segoe UI,sans-serif" font-size="17">Early development · Research-driven native language project</text>
 </svg>

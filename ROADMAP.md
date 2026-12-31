@@ -2,6 +2,36 @@
 
 This roadmap distinguishes implemented work from design goals. A feature is not complete merely because it appears in the specification.
 
+
+## Strategic redesign — next-generation Raphoc
+
+Raphoc's product direction is now explicitly centered on native performance, C#-familiar application development, CPython ecosystem interoperability, and first-class English, Persian, and visual authoring. All source modes must converge on one verified typed IR and one compiler pipeline.
+
+The detailed architecture, Blood audit, integration designs, branding direction, acceptance gates, and implementation dependencies are in [the next-generation plan](docs/architecture/next-generation-plan.md).
+
+### Priority sequence
+
+1. Complete language semantics, module resolution, symbol identity, and LSP diagnostics.
+2. Build a fully typed, verified SSA/CFG IR; bind every call target before code generation.
+3. Specify and implement ownership/borrowing, explicit unsafe boundaries, and capability/effect checking.
+4. Build the LLVM native backend and a stable runtime ABI.
+5. Add content-addressed incremental compilation, package resolution, lockfiles, and reproducible builds.
+6. Build the core standard library, structured concurrency, deterministic services, property testing, and profiling.
+7. Add the optional CPython bridge and Unity integration as independently tested packages.
+8. Complete visual graph semantics and cross-platform native/WebAssembly targets.
+9. Begin self-hosting only after the language and runtime are capable of building real projects.
+
+### Blood-inspired engineering decisions
+
+- Adopt incremental compiler queries, persistent caching, ownership analysis, capability-based services, structured concurrency, compile-time derives, property testing, model checking, and manifest-driven benchmark parity gates.
+- Implement these ideas using Raphoc's own language specification, compiler IR, runtime, and test suite.
+- Keep LLVM as the direct native backend. Do not route Raphoc through the Blood compiler or make Blood a required build dependency.
+- Do not claim universal speed superiority over Rust. Blood's current published evidence includes a 25–27% smaller compressed WebAssembly result for six specific workloads; its benchmark README currently withholds speed figures pending remeasurement.
+
+### Current implementation boundary
+
+The current compiler remains a Rust/Cargo implementation with a partial type checker, partially typed internal IR, bounded interpreter, LSP, and visual prototype. Native code generation, ownership/effect checking, full CPython interoperability, and Unity integration remain planned work. Existing interpreter benchmark results must not be used as native-language performance comparisons.
+
 ## Milestone 0 — Project foundation
 
 - [x] Establish project identity and repository structure.
@@ -98,6 +128,34 @@ This roadmap distinguishes implemented work from design goals. A feature is not 
 - [ ] Full reference, tutorials and migration guides.
 - [ ] Release candidate feedback cycle.
 
+## Incremental compiler and build system
+
+- [ ] Introduce stable module and symbol identities before caching semantic results.
+- [ ] Add a dependency-aware query graph for lexing, parsing, resolution, type checking, IR, optimization, and code generation.
+- [ ] Add content-addressed cache keys covering source, dependency interfaces, compiler version, target, options, and relevant toolchain fingerprints.
+- [ ] Reuse unaffected compiler results after local edits and rebuild dependents after public interface changes.
+- [ ] Store caches outside project directories by default, with inspect, prune, and size-limit commands.
+- [ ] Benchmark cold, warm, no-op, local-edit, and dependency-edit build paths.
+- [ ] Share the incremental engine between the CLI, LSP, tests, and editor.
+
+## Unity and C#-familiar integration
+
+- [ ] Preserve C#-familiar class, method, property, field, constructor, and attribute/annotation authoring.
+- [ ] Design a `Raphoc.Unity` facade for behaviours, lifecycle callbacks, transforms, vectors, time, input, scene objects, and serialization.
+- [ ] Build a Unity C# host adapter and generated bindings over a documented Raphoc C ABI.
+- [ ] Add Unity Editor diagnostics, build integration, component metadata, and source navigation.
+- [ ] Validate native plugin packaging, AOT, IL2CPP, linker stripping, threading, and serialization per supported platform.
+- [ ] Publish a verified platform compatibility matrix; do not claim arbitrary C# source compatibility.
+
+## Blood-inspired runtime and language services
+
+- [ ] Specify safe ownership, borrowing, explicit moves, linear resources, and narrow unsafe boundaries.
+- [ ] Add capability/effect declarations for filesystem, network, process, environment, clock, randomness, I/O, and scheduler services.
+- [ ] Add scoped tasks, cancellation, deterministic scheduling, bounded parallel work, and join-on-scope-exit.
+- [ ] Add deterministic service providers for tests, seeded property testing, input shrinking/replay, and bounded model checks.
+- [ ] Add resource-bounded compile-time evaluation and typed derive/code-generation facilities.
+- [ ] Require verifier, soundness, fuzz, and conformance tests for every safety-related feature.
+
 ## Performance engineering
 
 - [x] Establish a performance policy that separates interpreter measurements from native-language comparisons.
@@ -121,4 +179,4 @@ Persian source mode must be fully usable without English keywords, type names, s
 
 ## Current truth
 
-Raphoc remains in early front-end, type-system, control-flow IR and visual-editor development. The visual graph compiler now validates version-1 JSON, lowers its implemented node subset into source, parses it into the shared AST, and can emit verified IR; full graph semantics and text/graph round-tripping remain unfinished. The IR has limited constant-derived operand validation and is not fully typed. An initial bounded interpreter now executes a useful subset of verified IR, but it is not a native backend and does not yet support all language constructs. Native code generation, complete language semantics, ownership checking, Python interoperability and production tooling remain unfinished.
+Raphoc remains in early front-end, type-system, control-flow IR, language-server, and visual-editor development. The main branch includes bilingual completion, member completion, semantic tokens, document symbols, same-document lexical navigation/references/rename, document highlights/folding, and incremental LSP document synchronization. The compiler still has no native backend, complete typed IR, ownership checker, capability/effect checker, package manager, CPython bridge, or Unity integration. The bounded interpreter and its stress timings are not native performance measurements. The visual graph compiler now validates version-1 JSON, lowers its implemented node subset into source, parses it into the shared AST, and can emit verified IR; full graph semantics and text/graph round-tripping remain unfinished. The IR has limited constant-derived operand validation and is not fully typed. An initial bounded interpreter now executes a useful subset of verified IR, but it is not a native backend and does not yet support all language constructs. Native code generation, complete language semantics, ownership checking, Python interoperability and production tooling remain unfinished.

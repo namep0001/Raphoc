@@ -1,17 +1,23 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 180" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 190" role="img" aria-labelledby="title desc">
   <title id="title">Raphoc wordmark</title>
-  <desc id="desc">Raphoc logo with the tagline One language. Three ways to create.</desc>
+  <desc id="desc">Raphoc. Write naturally. Build natively.</desc>
   <defs>
-    <linearGradient id="mark" x1="20" y1="20" x2="150" y2="150" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#35D6C5"/><stop offset="1" stop-color="#7867FF"/>
+    <linearGradient id="flow" x1="22" y1="24" x2="166" y2="166" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#35D6C5"/>
+      <stop offset="1" stop-color="#7867FF"/>
     </linearGradient>
   </defs>
-  <rect width="760" height="180" rx="26" fill="#101827"/>
-  <rect x="22" y="22" width="136" height="136" rx="34" fill="#0B1422"/>
-  <g fill="none" stroke="url(#mark)" stroke-width="11" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M52 58h25l23 32"/><path d="M128 58h-25l-3 32"/><path d="M90 137V90"/>
+  <rect width="900" height="190" rx="28" fill="#101827"/>
+  <rect x="22" y="22" width="146" height="146" rx="38" fill="#0B1220"/>
+  <g fill="none" stroke="url(#flow)" stroke-width="10" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M43 61H66Q79 61 87 75L102 95"/>
+    <path d="M43 95H102"/>
+    <path d="M43 129H66Q79 129 87 115L102 95"/>
+    <path d="M102 95H145"/>
   </g>
-  <circle cx="100" cy="90" r="10" fill="#F5FAFF"/>
-  <text x="192" y="91" fill="#F5FAFF" font-family="Inter,Segoe UI,sans-serif" font-size="54" font-weight="700" letter-spacing="3">RAPHOC</text>
-  <text x="194" y="126" fill="#9AABC0" font-family="Inter,Segoe UI,sans-serif" font-size="17">One language. Three ways to create.</text>
+  <path d="M129 81L146 95L129 109" fill="none" stroke="#F5FAFF" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="102" cy="95" r="5" fill="#F5FAFF"/>
+  <text x="202" y="98" fill="#F5FAFF" font-family="Inter,Segoe UI,sans-serif" font-size="62" font-weight="750" letter-spacing="4">RAPHOC</text>
+  <text x="206" y="137" fill="#9AABC0" font-family="Inter,Segoe UI,sans-serif" font-size="23">Write naturally. Build natively.</text>
+  <text x="206" y="164" fill="#35D6C5" font-family="Inter,Segoe UI,sans-serif" font-size="13" letter-spacing="2">ENGLISH · PERSIAN · VISUAL</text>
 </svg>

@@ -2,35 +2,51 @@
 
 ## Brand idea
 
-Raphoc represents a bridge between ways of thinking: text, visual logic, English and Persian, all converging on one language model.
+Raphoc brings different ways of authoring into one reliable compiler: English source, Persian source, and visual programs converge on one typed language model and one execution pipeline. Its visual identity should communicate clarity, convergence, forward motion, and native execution.
+
+## Product positioning
+
+**Raphoc is a general-purpose language designed for native performance, C#-familiar application development, and direct access to the Python ecosystem—with first-class English, Persian, and visual authoring.**
+
+Use future-oriented wording for capabilities that are still planned. The native backend, ownership checker, Python bridge, Unity package, and production visual editor are not implemented yet.
 
 ## Voice
 
-- Technical, welcoming and precise.
-- Confident about implemented capabilities; explicit about work in progress.
-- No unsupported performance or safety claims.
-
-## Visual direction
-
-- Deep ink background `#101827` with a bright cyan `#35D6C5` to violet `#7867FF` accent.
-- Primary text `#F5FAFF`; muted text `#9AABC0`; canvas background `#0B1220`.
-- Geometric mark suggesting three paths converging into one.
-- Strong wordmark with generous spacing.
-- Persian typography must use a high-quality Persian-capable font and correct shaping.
+- Technical, welcoming, exact, and confident.
+- Prefer measurable engineering claims over superlatives.
+- Distinguish current functionality from planned functionality.
+- Explain performance by workload, platform, compiler version, and test conditions.
+- Do not claim universal superiority over Rust or other native languages.
 
 ## Tagline
 
-**One language. Three ways to create.**
+**Write naturally. Build natively.**
 
-Persian brand line: **یک زبان، سه راه برای آفرینش**.
+Persian brand line: **طبیعی بنویس، بومی اجرا کن**
 
-## Product description
+## Visual direction
 
-Raphoc is a planned native, multilingual and visual programming language. It brings a Unity-inspired coding style together with first-class English and Persian source modes and a node-based visual workflow, backed by one compiler architecture.
-
+- Deep ink background: `#101827`.
+- Canvas background: `#0B1220`.
+- Bright cyan: `#35D6C5`.
+- Violet: `#7867FF`.
+- Primary text: `#F5FAFF`.
+- Muted text: `#9AABC0`.
+- The new mark uses three distinct input paths merging into one forward arrow. It represents English, Persian, and visual authoring becoming one program.
+- Retain the cyan-to-violet gradient, but use it sparingly for the mark and key accents.
+- Use clean geometric typography with generous spacing. Persian typography must use a high-quality Persian-capable font and correct shaping.
+- Do not imitate Blood's red/black branding, logo, or slogans.
 
 ## Brand assets
 
 - [Mark](../assets/brand/raphoc-mark.svg)
 - [Wordmark](../assets/brand/raphoc-wordmark.svg)
 - [Social preview](../assets/brand/social-card.svg)
+
+## Usage rules
+
+- The logo may appear on light or dark backgrounds only when contrast remains accessible.
+- Do not distort, rotate, outline, or recolor the mark outside approved palette variants.
+- Keep the tagline separate from the mark at small sizes.
+- Use the social preview for repository cards and project announcements.
+- Include "Early development" or an equivalent status label while the compiler remains pre-native and the major integrations remain planned.

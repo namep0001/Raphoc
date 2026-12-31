@@ -2,11 +2,9 @@
 
 ## Identity
 
-Raphoc's mascot is a richly detailed eastern dragon, cropped to emphasize its expressive head, horns, whiskers, and scaled neck. The character is adapted and recolored from **Dragon Vector Art** by **Mark (samuraiagency)**, an Adobe Illustrator illustration released to the public domain under **CC0 1.0** in 2008.
+Raphoc's primary symbol is an original folding multi-tool emblem. Its deployed blade, saw, and driver make the general-purpose idea immediately recognizable; the compact red casing and visible pivots communicate durability and dependable construction. The forward diagonal and polished blade give the mark a sense of speed and momentum.
 
-Source: [Openclipart — Dragon Vector Art 1](https://openclipart.org/detail/15011/dragon-vector-art-1) · [Wikimedia Commons file and license](https://commons.wikimedia.org/wiki/File:Dragon_Vector_Art.svg).
-
-The adaptation uses a cobalt-blue body, luminous aqua and ice-blue scales, and warm amber highlights. A dark blue medallion gives the mascot a strong silhouette on light and dark surfaces. The mascot artwork—not an initial letter—is the primary brand symbol.
+The illustration is original SVG artwork created for Raphoc. It does not use a borrowed mascot, third-party illustration, stock vector, or traced artwork. The emblem is designed to work independently as an application icon and alongside the Raphoc wordmark.
 
 ## Product positioning
 
@@ -34,25 +32,25 @@ Persian brand line: **قدرت · سرعت · پایداری**
 
 | Role | Color | Use |
 |---|---|---|
-| Midnight | `#07162E` | Medallion and deep background |
-| Cobalt | `#174E7B` | Dragon body and shadows |
-| Sea glass | `#55D4D4` | Scale highlights |
-| Ice | `#B9F5F5` | Light scale details |
-| Amber | `#F39B61` | Warm highlight |
-| Gold | `#FFE0A0` | Rim and brightest reflections |
-| Paper | `#F5F4EB` | Reverse typography |
+| Midnight | #101D35 | Shadows and dark surfaces |
+| Casing red | #C3263D | Main handle |
+| Enamel highlight | #FF8667 | Case reflections |
+| Steel | #DCE8EF | Blade, saw, and driver |
+| Sea glass | #70E1D2 | Brand accent |
+| Warm brass | #F5A66B | Pivot rings and highlights |
+| Paper | #F5F7F6 | Reverse typography |
 
-Use the mascot's detailed scale texture and warm-to-cool color transitions. Keep the character artwork intact; do not replace it with a letter monogram or assemble additional decorative shapes around it.
+Use layered metal gradients and controlled enamel reflections to retain a dimensional, early-2000s software-brand character. Keep the three implements visually connected to the same handle. Do not add a letter monogram, unrelated tools, or decorative components that do not belong to the multi-tool.
 
 ## Brand assets
 
-- [Mascot mark](../assets/brand/raphoc-mark.svg) — standalone circular dragon-head emblem.
-- [Wordmark](../assets/brand/raphoc-wordmark.svg) — horizontal mascot and name lockup used by the README.
-- [Social preview](../assets/brand/social-card.svg) — dark-background project artwork.
+- [Primary emblem](../assets/brand/raphoc-mark.svg) — standalone folding multi-tool symbol.
+- [Wordmark](../assets/brand/raphoc-wordmark.svg) — horizontal emblem and RAPHOC name lockup used by the README.
+- [Social preview](../assets/brand/social-card.svg) — dark-background repository artwork.
 
 ## Usage rules
 
-- Preserve the mascot's aspect ratio and crop. Do not stretch, redraw, or remove facial details.
-- Use the transparent mascot emblem on light surfaces and the social-card artwork on dark repository and announcement surfaces.
-- Keep the tagline separate from the standalone mascot.
-- Include "Early development" or an equivalent status label while the compiler remains pre-native and the major integrations remain planned.
+- Preserve the emblem's angle, proportions, three deployed implements, and pivot locations.
+- Use the transparent emblem on light surfaces and the social-card artwork on dark repository and announcement surfaces.
+- Keep the tagline separate from the standalone emblem; omit it at favicon and app-icon sizes.
+- Include "Early development" or an equivalent status label while the compiler remains pre-native and major integrations remain planned.

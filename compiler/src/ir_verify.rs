@@ -572,10 +572,10 @@ fn verify_direct_call_arities(
         for instruction in &block.instructions {
             if let Instruction::Call { callee, receiver: None, arguments, .. } = instruction {
                 if let Some(candidates) = signatures.get(callee) {
-                    let matching: Vec<_> = candidates.iter()
+                    let arity_matches: Vec<_> = candidates.iter()
                         .filter(|(arity, _, _)| *arity == arguments.len())
                         .collect();
-                    if matching.is_empty() {
+                    if arity_matches.is_empty() {
                         if candidates.len() == 1 {
                             return Err(fail(format!(
                                 "direct call to '{callee}' has {} arguments; expected {} in block {}",
@@ -590,18 +590,23 @@ fn verify_direct_call_arities(
                             arguments.len(), expected, block.id
                         )));
                     }
-                    if matching.len() == 1 {
-                        let (_, parameter_types, _) = matching[0];
-                        for (index, (argument, parameter_type)) in arguments.iter().zip(parameter_types).enumerate() {
-                            if let Some(argument_type) = known_types.get(argument).copied() {
-                                if known_type_matches_parameter_type(argument_type, parameter_type) == Some(false) {
-                                    return Err(fail(format!(
-                                        "argument {} of direct call to '{}' has known type {:?}, incompatible with parameter type '{}' in block {}",
-                                        index + 1, callee, argument_type, parameter_type, block.id
-                                    )));
-                                }
-                            }
-                        }
+
+                    // Use every statically known argument to narrow overloads.
+                    // Unknown argument types remain eligible; known incompatible
+                    // arguments must never silently select an overload.
+                    let matching: Vec<_> = arity_matches.into_iter().filter(|(_, parameter_types, _)| {
+                        arguments.iter().zip(parameter_types).all(|(argument, parameter_type)| {
+                            known_types.get(argument).copied()
+                                .and_then(|ty| known_type_matches_parameter_type(ty, parameter_type))
+                                != Some(false)
+                        })
+                    }).collect();
+
+                    if matching.is_empty() {
+                        return Err(fail(format!(
+                            "no overload of '{callee}' with {} arguments accepts the known argument types in block {}",
+                            arguments.len(), block.id
+                        )));
                     }
                 } else if matches!(callee.as_str(), "Print" | "print" | "println" | "چاپ") {
                     continue;
@@ -816,6 +821,22 @@ mod tests {
             },
         ]};
         assert!(verify(&module).unwrap_err().message.contains("expected 1"));
+    }
+
+    #[test]
+    fn resolves_same_arity_overloads_using_known_argument_types() {
+        let module = module_from_source(
+            "عدد گزینش(عدد مقدار) { بازگردان مقدار؛ } عدد گزینش(رشته مقدار) { بازگردان ۱؛ } تهی آغاز() { گزینش(۱)؛ }",
+        );
+        assert!(verify(&module).is_ok());
+    }
+
+    #[test]
+    fn rejects_same_arity_overloads_when_all_known_argument_types_are_incompatible() {
+        let module = module_from_source(
+            "عدد گزینش(عدد مقدار) { بازگردان مقدار؛ } عدد گزینش(رشته مقدار) { بازگردان ۱؛ } تهی آغاز() { گزینش(درست)؛ }",
+        );
+        assert!(verify(&module).unwrap_err().message.contains("no overload"));
     }
 
     #[test]

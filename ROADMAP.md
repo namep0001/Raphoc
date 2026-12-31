@@ -96,6 +96,17 @@ This roadmap distinguishes implemented work from design goals. A feature is not 
 - [ ] Full reference, tutorials and migration guides.
 - [ ] Release candidate feedback cycle.
 
+## Performance engineering
+
+- [x] Establish a performance policy that separates interpreter measurements from native-language comparisons.
+- [x] Define reproducible benchmark requirements and performance release gates.
+- [ ] Add compiler-phase benchmarks for lexing, parsing, semantic analysis, type checking, IR construction and optimization.
+- [ ] Add native runtime benchmarks for arithmetic, branches, calls, arrays, strings, allocation, I/O and concurrency.
+- [ ] Add equivalent Rust comparison programs and publish raw, machine-specific results.
+- [ ] Implement and benchmark the LLVM native backend with documented optimization configurations.
+- [ ] Track startup time, peak memory, executable size and incremental build latency.
+- [ ] Add performance regression reporting without weakening correctness or safety checks.
+
 ## Language independence and self-hosting rule
 
 Raphoc is its own programming language. Rust is an implementation and temporary bootstrapping tool, not the language's semantic foundation or permanent compiler requirement. The language specification, grammar, type rules, runtime behavior, standard library and tooling must be defined by Raphoc itself. Do not copy Rust syntax, semantics, ownership rules or runtime behavior by default; adopt a feature only through an explicit Raphoc design decision and specification.

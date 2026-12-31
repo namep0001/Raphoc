@@ -2,9 +2,7 @@
 
 ## Identity
 
-Raphoc's symbol is an original solar crest. Its six swept, flame-shaped rays form a directional, interlocking silhouette around a faceted ember core. The asymmetry and rising inner slash give the mark motion; the warm, layered forms evoke the sun without relying on a plain circle or a conventional yellow sunburst.
-
-The artwork is original SVG created for Raphoc. It contains no borrowed mascot, stock vector, traced artwork, or AI-generated image.
+The canonical Raphoc logo is the artwork in [Raphoc Logo.png](../Raphoc%20Logo.png). Use that supplied image as the source of truth; do not redraw, reinterpret, recolor, crop, or substitute the emblem.
 
 ## Product positioning
 
@@ -30,26 +28,19 @@ Persian brand line: **قدرت · سرعت · پایداری**
 
 ## Visual system
 
-| Role | Color | Use |
-|---|---|---|
-| Charcoal | #171A18 | Deep background and core shadow |
-| Ember | #A92E27 | Deep flame and type accent |
-| Vermilion | #E65B32 | Primary solar rays |
-| Copper | #F6A34A | Bright ray highlights |
-| Ivory | #FFF0CF | Core highlight and reverse type |
-| Terracotta | #78251F | Core shadow and secondary forms |
-
-The palette uses layered ember red, vermilion, copper, and ivory against charcoal. Do not introduce purple or pale blue. Keep the asymmetrical flame silhouette and faceted core intact; do not reduce the mark to a circle with detached rays.
+Use the supplied logo artwork unchanged on its white background. For dark layouts, place the complete image on a white panel with comfortable padding. Pair it with charcoal backgrounds and restrained warm-red or copper accents; do not alter the logo itself.
 
 ## Brand assets
 
-- [Primary emblem](../assets/brand/raphoc-mark.svg) — standalone solar crest.
-- [Wordmark](../assets/brand/raphoc-wordmark.svg) — horizontal emblem and RAPHOC name lockup used by the README.
-- [Social preview](../assets/brand/social-card.svg) — dark-background repository artwork.
+- [Canonical logo artwork](../Raphoc%20Logo.png) — authoritative source image.
+- [Primary emblem wrapper](../assets/brand/raphoc-mark.svg) — displays the canonical image.
+- [Wordmark](../assets/brand/raphoc-wordmark.svg) — canonical image beside the RAPHOC name.
+- [Social preview](../assets/brand/social-card.svg) — dark-background repository artwork using the canonical image.
 
 ## Usage rules
 
-- Preserve the solar crest's asymmetrical ray arrangement and faceted core.
-- Use the standalone crest for app icons and the wordmark for repository and documentation headers.
+- Use the supplied PNG as-is. Do not generate a replacement symbol.
+- Keep the entire emblem visible; do not crop or distort it.
+- Use the standalone PNG for the logo and the wordmark lockup for documentation headers.
 - Keep the tagline separate from the standalone emblem; omit it at favicon and app-icon sizes.
 - Include "Early development" or an equivalent status label while the compiler remains pre-native and major integrations remain planned.

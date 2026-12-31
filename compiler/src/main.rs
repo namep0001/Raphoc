@@ -7,6 +7,7 @@ mod semantic;
 mod typecheck;
 mod interpreter;
 mod visual_graph;
+mod language_server;
 
 use std::{env, fs, process, time::Instant};
 
@@ -194,7 +195,7 @@ fn check_delimiters(source: &str) -> Result<(), (String, usize, usize)> {
     Ok(())
 }
 
-fn compile_source(source: &str) -> Result<parser::Program, lexer::LexError> {
+pub(crate) fn compile_source(source: &str) -> Result<parser::Program, lexer::LexError> {
     let tokens = lexer::lex(source)?;
     check_delimiters(source).map_err(|(message, line, column)| lexer::LexError {
         message, line, column,
@@ -248,6 +249,10 @@ fn usage() {
 
 fn main() {
     let args: Vec<String> = env::args().collect();
+    if args.get(1).is_some_and(|command| command == "lsp") {
+        language_server::run();
+        return;
+    }
     if args.len() < 3 || args.len() > 4 ||
         (args.len() == 4 && !matches!(args[1].as_str(), "bench" | "بنچمارک")) {
         usage();

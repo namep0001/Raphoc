@@ -375,6 +375,30 @@ fn send(value: &Value) -> io::Result<()> {
     out.flush()
 }
 
+
+fn apply_content_changes(text: &mut String, changes: &[Value]) {
+    for change in changes {
+        let Some(replacement) = change["text"].as_str() else { continue; };
+        let Some(range) = change.get("range") else {
+            *text = replacement.to_string();
+            continue;
+        };
+        let start = position_to_offset(
+            text,
+            range["start"]["line"].as_u64().unwrap_or(0) as usize,
+            range["start"]["character"].as_u64().unwrap_or(0) as usize,
+        );
+        let end = position_to_offset(
+            text,
+            range["end"]["line"].as_u64().unwrap_or(0) as usize,
+            range["end"]["character"].as_u64().unwrap_or(0) as usize,
+        );
+        if start <= end && end <= text.len() && text.is_char_boundary(start) && text.is_char_boundary(end) {
+            text.replace_range(start..end, replacement);
+        }
+    }
+}
+
 fn handle(message: Value, documents: &mut HashMap<String, Document>) -> (Option<Value>, Vec<Value>, bool) {
     let method = message["method"].as_str().unwrap_or("");
     let id = message.get("id").cloned();
@@ -386,7 +410,7 @@ fn handle(message: Value, documents: &mut HashMap<String, Document>) -> (Option<
         "initialize" => {
             let result = json!({
                 "capabilities": {
-                    "textDocumentSync": 1,
+                    "textDocumentSync": {"openClose":true,"change":2},
                     "completionProvider": {"resolveProvider":false,"triggerCharacters":[".",":"]},
                     "hoverProvider": true,
                     "signatureHelpProvider": {"triggerCharacters":["(",","]},
@@ -420,8 +444,8 @@ fn handle(message: Value, documents: &mut HashMap<String, Document>) -> (Option<
         "textDocument/didChange" => {
             let uri = params["textDocument"]["uri"].as_str().unwrap_or("").to_string();
             if let Some(document) = documents.get_mut(&uri) {
-                if let Some(change) = params["contentChanges"].as_array().and_then(|a| a.last()) {
-                    document.text = change["text"].as_str().unwrap_or("").to_string();
+                if let Some(changes) = params["contentChanges"].as_array() {
+                    apply_content_changes(&mut document.text, changes);
                     document.version = params["textDocument"]["version"].as_i64().unwrap_or(document.version);
                     notifications.push(publish_diagnostics(&uri, document));
                 }
@@ -554,6 +578,23 @@ mod tests {
         let labels: Vec<&str> = result["items"].as_array().unwrap().iter()
             .filter_map(|item| item["label"].as_str()).collect();
         assert!(labels.contains(&"health"));
+    }
+
+    #[test]
+    fn incremental_changes_apply_utf16_ranges_in_order() {
+        let mut text = "سلام player".to_string();
+        apply_content_changes(&mut text, &[
+            json!({"range":{"start":{"line":0,"character":5},"end":{"line":0,"character":11}},"text":"بازیکن"}),
+            json!({"range":{"start":{"line":0,"character":0},"end":{"line":0,"character":4}},"text":"درود"}),
+        ]);
+        assert_eq!(text, "درود بازیکن");
+    }
+
+    #[test]
+    fn full_document_change_replaces_existing_text() {
+        let mut text = "old".to_string();
+        apply_content_changes(&mut text, &[json!({"text":"new"})]);
+        assert_eq!(text, "new");
     }
 
     #[test]

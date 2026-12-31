@@ -1,35 +1,20 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 250" role="img" aria-labelledby="title desc">
-  <title id="title">Raphoc</title>
-  <desc id="desc">Raphoc programming language. Power, speed, reliability.</desc>
-  <defs>
-    <linearGradient id="steel" x1="50" y1="22" x2="185" y2="205" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#F4FAFF"/>
-      <stop offset=".4" stop-color="#B9C9D9"/>
-      <stop offset=".74" stop-color="#75899E"/>
-      <stop offset="1" stop-color="#DCE8F2"/>
-    </linearGradient>
-    <linearGradient id="edge" x1="20" y1="18" x2="220" y2="220" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#44F0DD"/>
-      <stop offset="1" stop-color="#7867FF"/>
-    </linearGradient>
-  </defs>
-  <rect width="1040" height="250" rx="30" fill="#0B1220"/>
-  <g transform="translate(22 14) scale(.43)">
-    <path d="M256 22 447 91 424 291C408 390 342 462 256 500 170 462 104 390 88 291L65 91 256 22Z"
-          fill="#101827" stroke="url(#edge)" stroke-width="12" stroke-linejoin="round"/>
-    <path d="M256 52 414 109 394 285C380 367 326 427 256 462 186 427 132 367 118 285L98 109 256 52Z"
-          fill="#172638" stroke="#354A60" stroke-width="3" stroke-linejoin="round"/>
-    <path d="M158 126H299C365 126 405 177 405 235 405 277 382 309 345 326L421 405H321L259 338H245V405H158V126Z"
-          fill="url(#steel)" stroke="#F5FAFF" stroke-opacity=".42" stroke-width="2" stroke-linejoin="round"/>
-    <path d="M245 190H292C315 190 329 204 329 228 329 251 314 266 290 266H245V190Z" fill="#172638"/>
-    <path d="M269 287 391 405H348L255 315 269 287Z" fill="url(#edge)"/>
-    <path d="M113 178 151 178" stroke="#35D6C5" stroke-width="9" stroke-linecap="round"/>
-    <path d="M106 207 151 207" stroke="#35D6C5" stroke-opacity=".72" stroke-width="7" stroke-linecap="round"/>
-    <path d="M111 234 151 234" stroke="#7867FF" stroke-opacity=".8" stroke-width="5" stroke-linecap="round"/>
-  </g>
-  <text x="260" y="130" fill="#F5FAFF" font-family="Inter,Segoe UI,Arial,sans-serif"
-        font-size="100" font-weight="850" font-style="italic" letter-spacing="7">RAPHOC</text>
-  <path d="M267 158H892" stroke="url(#edge)" stroke-width="4" stroke-linecap="round"/>
-  <text x="269" y="198" fill="#AFC0D0" font-family="Inter,Segoe UI,Arial,sans-serif"
-        font-size="24" font-weight="700" letter-spacing="5">POWER · SPEED · RELIABILITY</text>
+<title id="title">Raphoc — Power, Speed, Reliability</title>
+<desc id="desc">Raphoc programming language wordmark with a metallic shield R monogram.</desc>
+<defs>
+<linearGradient id="steel" x1="50" y1="22" x2="185" y2="205" gradientUnits="userSpaceOnUse"><stop stop-color="#F4FAFF"/><stop offset=".4" stop-color="#B9C9D9"/><stop offset=".74" stop-color="#75899E"/><stop offset="1" stop-color="#DCE8F2"/></linearGradient>
+<linearGradient id="edge" x1="20" y1="18" x2="220" y2="220" gradientUnits="userSpaceOnUse"><stop stop-color="#44F0DD"/><stop offset="1" stop-color="#7867FF"/></linearGradient>
+</defs>
+<rect width="1040" height="250" rx="30" fill="#0B1220"/>
+<g transform="translate(22 14) scale(.43)">
+<path d="M256 22 447 91 424 291C408 390 342 462 256 500 170 462 104 390 88 291L65 91 256 22Z" fill="#101827" stroke="url(#edge)" stroke-width="12" stroke-linejoin="round"/>
+<path d="M256 52 414 109 394 285C380 367 326 427 256 462 186 427 132 367 118 285L98 109 256 52Z" fill="#172638" stroke="#354A60" stroke-width="3" stroke-linejoin="round"/>
+<path d="M158 126H299C365 126 405 177 405 235 405 277 382 309 345 326L421 405H321L259 338H245V405H158V126Z" fill="url(#steel)" stroke="#F5FAFF" stroke-opacity=".42" stroke-width="2" stroke-linejoin="round"/>
+<path d="M245 190H292C315 190 329 204 329 228 329 251 314 266 290 266H245V190Z" fill="#172638"/>
+<path d="M269 287 391 405H348L255 315 269 287Z" fill="url(#edge)"/>
+<path d="M113 178H151M106 207H151M111 234H151" stroke="url(#edge)" stroke-width="8" stroke-linecap="round"/>
+</g>
+<text x="260" y="130" fill="#F5FAFF" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="100" font-weight="850" font-style="italic" letter-spacing="7">RAPHOC</text>
+<path d="M267 158H892" stroke="url(#edge)" stroke-width="4" stroke-linecap="round"/>
+<text x="269" y="198" fill="#AFC0D0" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="24" font-weight="700" letter-spacing="5">POWER · SPEED · RELIABILITY</text>
 </svg>

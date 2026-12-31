@@ -603,6 +603,19 @@ fn verify_direct_call_arities(
                     }).collect();
 
                     if matching.is_empty() {
+                        if arity_matches.len() == 1 {
+                            let (_, parameter_types, _) = arity_matches[0];
+                            for (index, (argument, parameter_type)) in arguments.iter().zip(parameter_types).enumerate() {
+                                if let Some(argument_type) = known_types.get(argument).copied() {
+                                    if known_type_matches_parameter_type(argument_type, parameter_type) == Some(false) {
+                                        return Err(fail(format!(
+                                            "argument {} of direct call to '{}' has known type {:?}, incompatible with parameter type '{}' in block {}",
+                                            index + 1, callee, argument_type, parameter_type, block.id
+                                        )));
+                                    }
+                                }
+                            }
+                        }
                         return Err(fail(format!(
                             "no overload of '{callee}' with {} arguments accepts the known argument types in block {}",
                             arguments.len(), block.id

@@ -85,7 +85,7 @@ Both source vocabularies are normalized into a shared syntax model. The compiler
 | Intermediate representation | Basic blocks, control-flow lowering, structural verification and conservative constant optimization |
 | Runtime | Bounded interpreter for supported scalar operations, calls, branches, loops, arrays and selected object features |
 | Visual programming | Versioned JSON graphs, compiler-side validation, initial source-to-graph export, graph-to-source/AST lowering, and verified/optimized graph IR output |
-| Tests | Rust unit tests and CI checks for examples, editor syntax, JSON assets and release builds |
+| Editor tooling | Initial stdio LSP with bilingual keyword/identifier completion, live diagnostics, keyword hover and basic signature help |\n| Tests | Rust unit tests and CI checks for examples, editor syntax, JSON assets and release builds |
 
 ## Quick start
 
@@ -173,7 +173,7 @@ For the supported commands, entry-point rules, and current limitations, see the 
 
 ### Major work remaining
 
-- Complete grammar, module resolution, diagnostics, and static type-system soundness.
+- Complete grammar, module resolution, diagnostics, and static type-system soundness.\n- Complete language-server intelligence, semantic highlighting, navigation, refactoring, quick fixes, and editor integrations.
 - Fully typed IR and complete instruction/call/control-flow verification.
 - Complete runtime semantics and comprehensive conformance testing.
 - Native backend, executable output, debug information, and cross-platform distribution.
@@ -202,7 +202,7 @@ See [ROADMAP.md](ROADMAP.md) for milestone-level progress and the current implem
 
 - [Documentation index](docs/tutorials/README.md)
 - [Compiler build guide](docs/compiler/building.md)
-- [CLI reference](docs/usage/cli.md)
+- [CLI reference](docs/usage/cli.md)\n- [Language Server and editor integration](docs/usage/language-server.md)
 - [Compiler pipeline](docs/architecture/compiler-pipeline.md)
 - [Performance engineering](docs/architecture/performance.md)
 - [Language overview](spec/overview.md)

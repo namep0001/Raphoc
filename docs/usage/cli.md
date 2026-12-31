@@ -148,3 +148,15 @@ The aliases run the same compiler stages as their English counterparts.
 ## Not available yet
 
 The compiler does not yet support `build`, `run`, `test`, package installation or native executable generation. These commands will be added only when their implementations are ready.
+
+
+## Language server (editor intelligence)
+
+Build the compiler and start its Language Server Protocol process:
+
+```sh
+cargo build --release -p raphoc-compiler
+target/release/raphoc lsp
+```
+
+On Windows, run `target\\release\\raphoc.exe lsp`. The process communicates with the editor over standard input/output using LSP framing. See the [Language Server guide](language-server.md) for editor configuration, supported completion/hover/signature features, and current limitations.

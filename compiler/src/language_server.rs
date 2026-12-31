@@ -166,7 +166,8 @@ fn completion(document: &Document, params: &Value) -> Value {
                 }
             }
             if let Some(type_name) = receiver_type {
-                if let Ok(parsed_tokens) = crate::lexer::lex(&document.text) {
+                let probe_source = format!("{}__raphoc_completion__;{}", &document.text[..start], &document.text[offset..]);
+                if let Ok(parsed_tokens) = crate::lexer::lex(&probe_source) {
                     if let Ok(program) = crate::parser::Parser::new(parsed_tokens).parse_program() {
                         for item in program.items {
                             let (name, members) = match item {

@@ -583,6 +583,14 @@ mod tests {
         assert!(execute(r#"تهی آغاز() { چاپ("\u{D800}")؛ }"#).unwrap_err().contains("یونیکد"));
         assert!(execute(r#"تهی آغاز() { چاپ("\u{}")؛ }"#).unwrap_err().contains("یونیکد"));
     }
+    #[test] fn supports_minimum_signed_64_bit_integer_literal() {
+        let source = "تهی آغاز() { چاپ(-۹۲۲۳۳۷۲۰۳۶۸۵۴۷۷۵۸۰۸)؛ }";
+        assert_eq!(execute(source).unwrap(), "-9223372036854775808\n");
+    }
+    #[test] fn rejects_positive_integer_literal_above_i64_maximum() {
+        let source = "تهی آغاز() { چاپ(۹۲۲۳۳۷۲۰۳۶۸۵۴۷۷۵۸۰۸)؛ }";
+        assert!(execute(source).unwrap_err().contains("محدوده"));
+    }
     #[test] fn rejects_division_by_zero() {
         assert!(execute("تهی آغاز() { چاپ(۱ / ۰)؛ }").unwrap_err().contains("صفر"));
     }

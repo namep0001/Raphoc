@@ -174,7 +174,7 @@ fn merge_known_types(left: KnownType, right: KnownType) -> Option<KnownType> {
 
 fn known_value_types(
     function: &IrFunction,
-    signatures: &HashMap<String, Vec<(usize, String)>>,
+    signatures: &HashMap<String, Vec<(usize, Vec<String>, String)>>,
 ) -> HashMap<ValueId, KnownType> {
     let mut types = HashMap::new();
     let mut stores = HashMap::<String, Vec<ValueId>>::new();
@@ -195,10 +195,13 @@ fn known_value_types(
                 }
                 Instruction::Store { name, value } => stores.entry(name.clone()).or_default().push(*value),
                 Instruction::Load { result, name } => loads.push((*result, name.clone())),
-                Instruction::Call { result, callee, receiver: None, .. } => {
+                Instruction::Call { result, callee, receiver: None, arguments, .. } => {
                     let return_type = if let Some(candidates) = signatures.get(callee) {
-                        if candidates.len() == 1 {
-                            known_type_from_name(&candidates[0].1)
+                        let matching: Vec<_> = candidates.iter()
+                            .filter(|(arity, _, _)| *arity == arguments.len())
+                            .collect();
+                        if matching.len() == 1 {
+                            known_type_from_name(&matching[0].2)
                         } else {
                             None
                         }
@@ -426,7 +429,7 @@ fn verify_instruction_shapes(function: &IrFunction) -> Result<(), IrVerification
 
 fn verify_function(
     function: &IrFunction,
-    signatures: &HashMap<String, Vec<(usize, String)>>,
+    signatures: &HashMap<String, Vec<(usize, Vec<String>, String)>>,
 ) -> Result<(), IrVerificationError> {
     let fail = |message: String| IrVerificationError {
         function: function.name.clone(),
@@ -494,8 +497,8 @@ fn verify_function(
     verify_instruction_shapes(function)?;
 
     // Check types recoverable from constants, compatible local stores, and unique direct calls.
-    verify_direct_call_arities(function, signatures)?;
     let known_types = known_value_types(function, signatures);
+    verify_direct_call_arities(function, signatures, &known_types)?;
     verify_known_operand_types(function, &known_types)?;
     verify_known_return_types(function, &known_types)?;
 
@@ -546,22 +549,58 @@ fn verify_function(
     Ok(())
 }
 
+fn known_type_matches_parameter_type(ty: KnownType, parameter_type: &str) -> Option<bool> {
+    match parameter_type.trim() {
+        "int" | "عدد" => Some(ty == KnownType::Int),
+        "float" | "اعشاری" => Some(matches!(ty, KnownType::Int | KnownType::Float)),
+        "double" | "دوریز" => Some(is_numeric_type(ty)),
+        "string" | "رشته" => Some(matches!(ty, KnownType::String | KnownType::Null)),
+        "char" | "نویسه" => Some(ty == KnownType::Character),
+        "bool" | "درست‌نما" => Some(ty == KnownType::Boolean),
+        "void" | "تهی" => Some(false),
+        _ => None,
+    }
+}
+
 fn verify_direct_call_arities(
     function: &IrFunction,
-    signatures: &HashMap<String, Vec<(usize, String)>>,
+    signatures: &HashMap<String, Vec<(usize, Vec<String>, String)>>,
+    known_types: &HashMap<ValueId, KnownType>,
 ) -> Result<(), IrVerificationError> {
     let fail = |message: String| IrVerificationError { function: function.name.clone(), message };
     for block in &function.blocks {
         for instruction in &block.instructions {
             if let Instruction::Call { callee, receiver: None, arguments, .. } = instruction {
                 if let Some(candidates) = signatures.get(callee) {
-                    if candidates.len() == 1 {
-                        let expected = candidates[0].0;
-                        if arguments.len() != expected {
+                    let matching: Vec<_> = candidates.iter()
+                        .filter(|(arity, _, _)| *arity == arguments.len())
+                        .collect();
+                    if matching.is_empty() {
+                        if candidates.len() == 1 {
                             return Err(fail(format!(
-                                "direct call to '{callee}' has {} arguments; expected {expected} in block {}",
-                                arguments.len(), block.id
+                                "direct call to '{callee}' has {} arguments; expected {} in block {}",
+                                arguments.len(), candidates[0].0, block.id
                             )));
+                        }
+                        let expected = candidates.iter().map(|(arity, _, _)| *arity)
+                            .collect::<HashSet<_>>();
+                        let expected = expected.into_iter().collect::<Vec<_>>();
+                        return Err(fail(format!(
+                            "direct call to '{callee}' has {} arguments; available overload arities are {:?} in block {}",
+                            arguments.len(), expected, block.id
+                        )));
+                    }
+                    if matching.len() == 1 {
+                        let (_, parameter_types, _) = matching[0];
+                        for (index, (argument, parameter_type)) in arguments.iter().zip(parameter_types).enumerate() {
+                            if let Some(argument_type) = known_types.get(argument).copied() {
+                                if known_type_matches_parameter_type(argument_type, parameter_type) == Some(false) {
+                                    return Err(fail(format!(
+                                        "argument {} of direct call to '{}' has known type {:?}, incompatible with parameter type '{}' in block {}",
+                                        index + 1, callee, argument_type, parameter_type, block.id
+                                    )));
+                                }
+                            }
                         }
                     }
                 } else if matches!(callee.as_str(), "Print" | "print" | "println" | "چاپ") {
@@ -612,11 +651,11 @@ fn canonical_ir_type(name: &str) -> String {
 
 pub fn verify(module: &IrModule) -> Result<(), IrVerificationError> {
     verify_unique_function_signatures(module)?;
-    let mut signatures = HashMap::<String, Vec<(usize, String)>>::new();
+    let mut signatures = HashMap::<String, Vec<(usize, Vec<String>, String)>>::new();
     for function in &module.functions {
         if !function.name.contains("::") {
             signatures.entry(function.name.clone()).or_default()
-                .push((function.parameters.len(), function.return_type.clone()));
+                .push((function.parameters.len(), function.parameter_types.clone(), function.return_type.clone()));
         }
     }
     for function in &module.functions {
@@ -1201,6 +1240,58 @@ mod tests {
                 Instruction::Store { name: "result".into(), value: 0 },
             ], Terminator::Return(None)),
         ]);
+        assert!(verify(&module).is_ok());
+    }
+
+    #[test]
+    fn rejects_known_argument_type_incompatible_with_direct_call_parameter() {
+        let module = IrModule { functions: vec![
+            IrFunction {
+                name: "target".into(),
+                parameters: vec!["text".into()],
+                parameter_types: vec!["string".into()],
+                return_type: "void".into(),
+                entry: 0,
+                blocks: vec![block(0, vec![], Terminator::Return(None))],
+            },
+            IrFunction {
+                name: "caller".into(),
+                parameters: vec![],
+                parameter_types: vec![],
+                return_type: "void".into(),
+                entry: 0,
+                blocks: vec![block(0, vec![
+                    Instruction::Constant { result: 0, value: Constant::Number("42".into()) },
+                    Instruction::Call { result: 1, callee: "target".into(), receiver: None, arguments: vec![0] },
+                ], Terminator::Return(None))],
+            },
+        ]};
+        assert!(verify(&module).unwrap_err().message.contains("incompatible with parameter type 'string'"));
+    }
+
+    #[test]
+    fn accepts_numeric_widening_for_known_direct_call_arguments() {
+        let module = IrModule { functions: vec![
+            IrFunction {
+                name: "target".into(),
+                parameters: vec!["value".into()],
+                parameter_types: vec!["double".into()],
+                return_type: "void".into(),
+                entry: 0,
+                blocks: vec![block(0, vec![], Terminator::Return(None))],
+            },
+            IrFunction {
+                name: "caller".into(),
+                parameters: vec![],
+                parameter_types: vec![],
+                return_type: "void".into(),
+                entry: 0,
+                blocks: vec![block(0, vec![
+                    Instruction::Constant { result: 0, value: Constant::Number("42".into()) },
+                    Instruction::Call { result: 1, callee: "target".into(), receiver: None, arguments: vec![0] },
+                ], Terminator::Return(None))],
+            },
+        ]};
         assert!(verify(&module).is_ok());
     }
 }

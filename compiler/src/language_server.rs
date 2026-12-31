@@ -202,7 +202,6 @@ fn completion(document: &Document, params: &Value) -> Value {
     }
     for (word, detail) in [("print", "Write a value to standard output"), ("چاپ", "نوشتن مقدار در خروجی")] {
         if !member_context && (prefix.is_empty() || word.starts_with(&prefix)) {
-        if prefix.is_empty() || word.starts_with(&prefix) {
             items.push(json!({
                 "label":word,"kind":3,"detail":detail,"insertText":word,
                 "textEdit":{"range":{

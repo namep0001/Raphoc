@@ -165,10 +165,19 @@ impl<'a> Interpreter<'a> {
     fn execute(&mut self, f: &'a IrFunction, args: Vec<Value>, receiver: Option<Value>) -> Result<Value, RuntimeError> {
         let mut locals: HashMap<String, Value> = f.parameters.iter().cloned().zip(args).collect();
         let mut values: HashMap<ValueId, Value> = HashMap::new();
+
+        // Resolve block IDs once per invocation. A linear scan on every branch
+        // makes loop-heavy programs pay O(block_count) for each block transfer.
+        // Preserve the first block for duplicate IDs, matching the old find().
+        let mut blocks = HashMap::with_capacity(f.blocks.len());
+        for block in &f.blocks {
+            blocks.entry(block.id).or_insert(block);
+        }
+
         let mut block_id = f.entry;
         loop {
             self.tick()?;
-            let block = f.blocks.iter().find(|b| b.id == block_id)
+            let block = blocks.get(&block_id).copied()
                 .ok_or_else(|| RuntimeError::new("بلوک IR پیدا نشد"))?;
             for ins in &block.instructions {
                 self.tick()?;

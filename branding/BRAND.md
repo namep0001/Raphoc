@@ -2,9 +2,9 @@
 
 ## Identity
 
-Raphoc's primary symbol is an original folding multi-tool emblem. Its deployed blade, saw, and driver make the general-purpose idea immediately recognizable; the compact red casing and visible pivots communicate durability and dependable construction. The forward diagonal and polished blade give the mark a sense of speed and momentum.
+Raphoc's symbol is an original solar crest. Its six swept, flame-shaped rays form a directional, interlocking silhouette around a faceted ember core. The asymmetry and rising inner slash give the mark motion; the warm, layered forms evoke the sun without relying on a plain circle or a conventional yellow sunburst.
 
-The illustration is original SVG artwork created for Raphoc. It does not use a borrowed mascot, third-party illustration, stock vector, or traced artwork. The emblem is designed to work independently as an application icon and alongside the Raphoc wordmark.
+The artwork is original SVG created for Raphoc. It contains no borrowed mascot, stock vector, traced artwork, or AI-generated image.
 
 ## Product positioning
 
@@ -32,25 +32,24 @@ Persian brand line: **قدرت · سرعت · پایداری**
 
 | Role | Color | Use |
 |---|---|---|
-| Midnight | #101D35 | Shadows and dark surfaces |
-| Casing red | #C3263D | Main handle |
-| Enamel highlight | #FF8667 | Case reflections |
-| Steel | #DCE8EF | Blade, saw, and driver |
-| Sea glass | #70E1D2 | Brand accent |
-| Warm brass | #F5A66B | Pivot rings and highlights |
-| Paper | #F5F7F6 | Reverse typography |
+| Charcoal | #171A18 | Deep background and core shadow |
+| Ember | #A92E27 | Deep flame and type accent |
+| Vermilion | #E65B32 | Primary solar rays |
+| Copper | #F6A34A | Bright ray highlights |
+| Ivory | #FFF0CF | Core highlight and reverse type |
+| Terracotta | #78251F | Core shadow and secondary forms |
 
-Use layered metal gradients and controlled enamel reflections to retain a dimensional, early-2000s software-brand character. Keep the three implements visually connected to the same handle. Do not add a letter monogram, unrelated tools, or decorative components that do not belong to the multi-tool.
+The palette uses layered ember red, vermilion, copper, and ivory against charcoal. Do not introduce purple or pale blue. Keep the asymmetrical flame silhouette and faceted core intact; do not reduce the mark to a circle with detached rays.
 
 ## Brand assets
 
-- [Primary emblem](../assets/brand/raphoc-mark.svg) — standalone folding multi-tool symbol.
+- [Primary emblem](../assets/brand/raphoc-mark.svg) — standalone solar crest.
 - [Wordmark](../assets/brand/raphoc-wordmark.svg) — horizontal emblem and RAPHOC name lockup used by the README.
 - [Social preview](../assets/brand/social-card.svg) — dark-background repository artwork.
 
 ## Usage rules
 
-- Preserve the emblem's angle, proportions, three deployed implements, and pivot locations.
-- Use the transparent emblem on light surfaces and the social-card artwork on dark repository and announcement surfaces.
+- Preserve the solar crest's asymmetrical ray arrangement and faceted core.
+- Use the standalone crest for app icons and the wordmark for repository and documentation headers.
 - Keep the tagline separate from the standalone emblem; omit it at favicon and app-icon sizes.
 - Include "Early development" or an equivalent status label while the compiler remains pre-native and major integrations remain planned.

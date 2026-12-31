@@ -220,7 +220,7 @@ See [ROADMAP.md](ROADMAP.md) for milestone-level progress and the current implem
 - [Persian language specification](docs/fa/زبان-فارسی.md)
 - [Persian standard-library design](docs/fa/کتابخانه-پایه.md)
 - [Roadmap](ROADMAP.md)
-- [Next-generation product and architecture plan](architecture/next-generation-plan.md)
+- [Next-generation product and architecture plan](docs/architecture/next-generation-plan.md)
 
 ## Design principles
 

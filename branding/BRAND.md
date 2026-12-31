@@ -2,9 +2,11 @@
 
 ## Identity
 
-Raphoc's identity is led by **the Circuit Wyrm**, an original eastern-inspired storm dragon coiling around a faceted energy spark. Its flowing cobalt body, turquoise scales, swept ember horns, long whiskers, and flame-like fins give the mark a distinctive sense of power and motion. The creature is the primary symbol; the wordmark is its companion.
+Raphoc's mascot is a richly detailed eastern dragon, cropped to emphasize its expressive head, horns, whiskers, and scaled neck. The character is adapted and recolored from **Dragon Vector Art** by **Mark (samuraiagency)**, an Adobe Illustrator illustration released to the public domain under **CC0 1.0** in 2008.
 
-The visual language takes cues from richly rendered early-2000s software mascots: expressive fantasy illustration, layered color, dimensional lighting, and energetic motion. It is an original Raphoc character and must not reproduce another software brand's animal, pose, or composition.
+Source: [Openclipart — Dragon Vector Art 1](https://openclipart.org/detail/15011/dragon-vector-art-1) · [Wikimedia Commons file and license](https://commons.wikimedia.org/wiki/File:Dragon_Vector_Art.svg).
+
+The adaptation uses a cobalt-blue body, luminous aqua and ice-blue scales, and warm amber highlights. A dark blue medallion gives the mascot a strong silhouette on light and dark surfaces. The mascot artwork—not an initial letter—is the primary brand symbol.
 
 ## Product positioning
 
@@ -32,25 +34,25 @@ Persian brand line: **قدرت · سرعت · پایداری**
 
 | Role | Color | Use |
 |---|---|---|
-| Midnight | `#172B50` | Wordmark and deepest dragon shadows |
-| Deep blue | `#293C7B` | Body and fin shadows |
-| Cobalt | `#368BC6` | Main scales and body |
-| Sea glass | `#55C9D0` | Scale highlights and bright accents |
-| Ember | `#F16B4D` | Fins and warm accents |
-| Gold | `#FFC05F` | Spark core and highlights |
-| Paper | `#F5F4EB` | Reverse typography on dark artwork |
+| Midnight | `#07162E` | Medallion and deep background |
+| Cobalt | `#174E7B` | Dragon body and shadows |
+| Sea glass | `#55D4D4` | Scale highlights |
+| Ice | `#B9F5F5` | Light scale details |
+| Amber | `#F39B61` | Warm highlight |
+| Gold | `#FFE0A0` | Rim and brightest reflections |
+| Paper | `#F5F4EB` | Reverse typography |
 
-Use layered gradients, dimensional lighting, and controlled highlights in the mascot. Keep detail within the creature silhouette; do not add unrelated geometric decorations, shields, generic monograms, or metallic letter effects. Use Trebuchet MS or a similar confident sans-serif for the wordmark. Persian typography must use a high-quality Persian-capable font and correct shaping.
+Use the mascot's detailed scale texture and warm-to-cool color transitions. Keep the character artwork intact; do not replace it with a letter monogram or assemble additional decorative shapes around it.
 
 ## Brand assets
 
-- [Mascot mark](../assets/brand/raphoc-mark.svg) — transparent standalone Circuit Wyrm.
+- [Mascot mark](../assets/brand/raphoc-mark.svg) — standalone circular dragon-head emblem.
 - [Wordmark](../assets/brand/raphoc-wordmark.svg) — horizontal mascot and name lockup used by the README.
-- [Social preview](../assets/brand/social-card.svg) — dark-background repository and announcement artwork.
+- [Social preview](../assets/brand/social-card.svg) — dark-background project artwork.
 
 ## Usage rules
 
-- Preserve the mascot's proportions, coil direction, and color relationships. Do not redraw it as a plain R, replace it with a generic dragon silhouette, or crop off the fins, horns, or tail.
-- Use the transparent mark on light surfaces and the social-card artwork on dark repository and announcement surfaces.
-- Keep the tagline separate from the standalone mascot; omit it at favicon and app-icon sizes.
+- Preserve the mascot's aspect ratio and crop. Do not stretch, redraw, or remove facial details.
+- Use the transparent mascot emblem on light surfaces and the social-card artwork on dark repository and announcement surfaces.
+- Keep the tagline separate from the standalone mascot.
 - Include "Early development" or an equivalent status label while the compiler remains pre-native and the major integrations remain planned.

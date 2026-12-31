@@ -2,9 +2,9 @@
 
 ## Identity
 
-Raphoc uses a custom geometric **R** monogram paired with a strong, compact wordmark. The mark is built from a single solid silhouette: a straight stem, a curved counter, and a diagonal leg. One short sea-glass cut gives the leg a recognizable brand detail.
+Raphoc's identity is led by **the Circuit Wyrm**, an original eastern-inspired storm dragon coiling around a faceted energy spark. Its flowing cobalt body, turquoise scales, swept ember horns, long whiskers, and flame-like fins give the mark a distinctive sense of power and motion. The creature is the primary symbol; the wordmark is its companion.
 
-The identity is deliberately flat and reduced. Keep the letterform, proportions, and single accent intact. Do not add shields, bevels, metallic effects, gradients, shadows, or decorative speed lines.
+The visual language takes cues from richly rendered early-2000s software mascots: expressive fantasy illustration, layered color, dimensional lighting, and energetic motion. It is an original Raphoc character and must not reproduce another software brand's animal, pose, or composition.
 
 ## Product positioning
 
@@ -32,25 +32,25 @@ Persian brand line: **قدرت · سرعت · پایداری**
 
 | Role | Color | Use |
 |---|---|---|
-| Ink | `#111D24` | Primary mark and wordmark on light surfaces |
-| Night | `#101820` | Dark canvas and social artwork |
-| Sea glass | `#25BFAE` | The single logo accent and small interface highlights |
-| Slate | `#687A81` | Secondary text on light surfaces |
-| Paper | `#F4F7F4` | Reverse logo and text on dark surfaces |
-| Divider | `#29383E` | Subtle rules on dark surfaces |
+| Midnight | `#172B50` | Wordmark and deepest dragon shadows |
+| Deep blue | `#293C7B` | Body and fin shadows |
+| Cobalt | `#368BC6` | Main scales and body |
+| Sea glass | `#55C9D0` | Scale highlights and bright accents |
+| Ember | `#F16B4D` | Fins and warm accents |
+| Gold | `#FFC05F` | Spark core and highlights |
+| Paper | `#F5F4EB` | Reverse typography on dark artwork |
 
-Use Inter Display at a heavy weight for the wordmark and Inter for supporting text. Use Segoe UI or a neutral sans-serif fallback where Inter is unavailable. The SVG wordmark retains live text for easy editing; keep its font stack and spacing consistent.
+Use layered gradients, dimensional lighting, and controlled highlights in the mascot. Keep detail within the creature silhouette; do not add unrelated geometric decorations, shields, generic monograms, or metallic letter effects. Use Trebuchet MS or a similar confident sans-serif for the wordmark. Persian typography must use a high-quality Persian-capable font and correct shaping.
 
 ## Brand assets
 
-- [Mark](../assets/brand/raphoc-mark.svg) — transparent, ink-colored mark for light surfaces.
-- [Wordmark](../assets/brand/raphoc-wordmark.svg) — transparent horizontal lockup used by the README.
+- [Mascot mark](../assets/brand/raphoc-mark.svg) — transparent standalone Circuit Wyrm.
+- [Wordmark](../assets/brand/raphoc-wordmark.svg) — horizontal mascot and name lockup used by the README.
 - [Social preview](../assets/brand/social-card.svg) — dark-background repository and announcement artwork.
 
 ## Usage rules
 
-- Preserve the mark's proportions and clear space. Do not stretch, rotate, outline, or add effects.
-- Use the ink mark on light surfaces and the paper-colored reverse mark on dark surfaces.
-- Keep the tagline separate from the standalone mark; do not force it into favicon or app-icon sizes.
-- Use the social preview for repository cards and project announcements.
+- Preserve the mascot's proportions, coil direction, and color relationships. Do not redraw it as a plain R, replace it with a generic dragon silhouette, or crop off the fins, horns, or tail.
+- Use the transparent mark on light surfaces and the social-card artwork on dark repository and announcement surfaces.
+- Keep the tagline separate from the standalone mascot; omit it at favicon and app-icon sizes.
 - Include "Early development" or an equivalent status label while the compiler remains pre-native and the major integrations remain planned.

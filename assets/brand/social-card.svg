@@ -1,54 +1,47 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720" role="img" aria-labelledby="title desc">
 <title id="title">Raphoc — Power, Speed, Reliability</title>
-<desc id="desc">Raphoc programming language project identity featuring an original folding multi-tool emblem.</desc>
+<desc id="desc">Raphoc programming language identity with an original flame-shaped solar crest.</desc>
 <defs>
-  <radialGradient id="bg" cx="33%" cy="45%" r="78%"><stop stop-color="#18385B"/><stop offset=".55" stop-color="#10253F"/><stop offset="1" stop-color="#09172B"/></radialGradient>
-  <linearGradient id="socialName" x1="600" y1="0" x2="1190" y2="0" gradientUnits="userSpaceOnUse"><stop stop-color="#FFF1D8"/><stop offset=".48" stop-color="#9BE7DB"/><stop offset="1" stop-color="#B9B0F0"/></linearGradient>
-  <linearGradient id="socialRule" x1="620" y1="0" x2="1180" y2="0" gradientUnits="userSpaceOnUse"><stop stop-color="#EF6451"/><stop offset=".52" stop-color="#E9AD71"/><stop offset="1" stop-color="#5BD6CB"/></linearGradient>
-  <radialGradient id="halo" cx="50%" cy="50%" r="50%"><stop stop-color="#48BDBB" stop-opacity=".16"/><stop offset="1" stop-color="#48BDBB" stop-opacity="0"/></radialGradient>
+<linearGradient id="back" x1="0" y1="0" x2="1280" y2="720" gradientUnits="userSpaceOnUse"><stop stop-color="#2B211D"/><stop offset=".56" stop-color="#171A18"/><stop offset="1" stop-color="#311E1A"/></linearGradient>
+<radialGradient id="glow" cx="30%" cy="48%" r="65%"><stop stop-color="#A63C28" stop-opacity=".45"/><stop offset="1" stop-color="#A63C28" stop-opacity="0"/></radialGradient>
+<linearGradient id="name" x1="600" y1="170" x2="1200" y2="320" gradientUnits="userSpaceOnUse"><stop stop-color="#FFF0D0"/><stop offset=".55" stop-color="#F0B16A"/><stop offset="1" stop-color="#E56B3D"/></linearGradient>
+<linearGradient id="rule" x1="620" y1="0" x2="1190" y2="0" gradientUnits="userSpaceOnUse"><stop stop-color="#A93629"/><stop offset=".55" stop-color="#E36A35"/><stop offset="1" stop-color="#E8B36D"/></linearGradient>
 </defs>
-<rect width="1280" height="720" fill="url(#bg)"/>
-<circle cx="300" cy="350" r="330" fill="url(#halo)"/>
-<path d="M56 70H1224M56 650H1224" stroke="#34506B" stroke-width="1" opacity=".8"/>
-<svg x="30" y="80" width="540" height="540" viewBox="0 0 640 640"><defs>
-  <linearGradient id="case" x1="220" y1="100" x2="414" y2="453" gradientUnits="userSpaceOnUse"><stop stop-color="#FF8667"/><stop offset=".18" stop-color="#EE493F"/><stop offset=".54" stop-color="#C3263D"/><stop offset=".84" stop-color="#8B1E3D"/><stop offset="1" stop-color="#551A39"/></linearGradient>
-  <linearGradient id="chrome" x1="240" y1="0" x2="390" y2="470" gradientUnits="userSpaceOnUse"><stop stop-color="#FFFFFF"/><stop offset=".14" stop-color="#D7E2E9"/><stop offset=".3" stop-color="#7E94A4"/><stop offset=".48" stop-color="#F8FCFF"/><stop offset=".68" stop-color="#9EAFBA"/><stop offset=".84" stop-color="#F3F8FC"/><stop offset="1" stop-color="#63798B"/></linearGradient>
-  <linearGradient id="driverFace" x1="180" y1="480" x2="330" y2="550" gradientUnits="userSpaceOnUse"><stop stop-color="#FFFFFF"/><stop offset=".3" stop-color="#A7B8C2"/><stop offset=".55" stop-color="#F4FAFC"/><stop offset="1" stop-color="#718594"/></linearGradient>
-  <linearGradient id="rim" x1="180" y1="110" x2="470" y2="462" gradientUnits="userSpaceOnUse"><stop stop-color="#FFE3B2"/><stop offset=".28" stop-color="#F5A66B"/><stop offset=".58" stop-color="#70E1D2"/><stop offset="1" stop-color="#4487C4"/></linearGradient>
-  <filter id="shadow" x="-30%" y="-30%" width="170%" height="180%"><feGaussianBlur in="SourceAlpha" stdDeviation="9" result="blur"/><feOffset dy="11" result="offset"/><feComponentTransfer><feFuncA type="linear" slope=".42"/></feComponentTransfer><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+<rect width="1280" height="720" fill="url(#back)"/>
+<rect width="1280" height="720" fill="url(#glow)"/>
+<path d="M60 68H1220M60 652H1220" stroke="#A66C4D" stroke-opacity=".38" stroke-width="2"/>
+<svg x="32" y="88" width="530" height="530" viewBox="0 0 640 640"><defs>
+  <linearGradient id="flameA" x1="120" y1="70" x2="500" y2="530" gradientUnits="userSpaceOnUse"><stop stop-color="#F6A34A"/><stop offset=".38" stop-color="#E65B32"/><stop offset="1" stop-color="#A92E27"/></linearGradient>
+  <linearGradient id="flameB" x1="480" y1="70" x2="160" y2="560" gradientUnits="userSpaceOnUse"><stop stop-color="#F6C27A"/><stop offset=".35" stop-color="#D95732"/><stop offset="1" stop-color="#78251F"/></linearGradient>
+  <linearGradient id="core" x1="205" y1="160" x2="430" y2="460" gradientUnits="userSpaceOnUse"><stop stop-color="#FFF0CF"/><stop offset=".24" stop-color="#EBA65D"/><stop offset=".58" stop-color="#C64B30"/><stop offset="1" stop-color="#70251F"/></linearGradient>
+  <linearGradient id="inner" x1="230" y1="220" x2="400" y2="400" gradientUnits="userSpaceOnUse"><stop stop-color="#4B2920"/><stop offset="1" stop-color="#171B1A"/></linearGradient>
+  <filter id="depth" x="-25%" y="-25%" width="150%" height="150%"><feGaussianBlur in="SourceAlpha" stdDeviation="7" result="blur"/><feOffset dy="9" result="offset"/><feComponentTransfer><feFuncA type="linear" slope=".38"/></feComponentTransfer><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter>
 </defs>
-<g transform="rotate(-34 320 280)" filter="url(#shadow)" stroke-linejoin="round">
-  <path d="M276 146 L276 20 Q277 0 306 -38 Q314 -49 321 -34 L359 105 Q365 128 346 147Z" fill="url(#chrome)" stroke="#1D2A43" stroke-width="10"/>
-  <path d="M306 -38 Q314 -49 321 -34 L359 105 L319 82Z" fill="#FFFFFF" opacity=".55" stroke="none"/>
-  <path d="M306 -38 L317 88 L346 147" fill="none" stroke="#6D8292" stroke-width="3" opacity=".75"/>
-  <path d="M292 22 L303 110" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round" opacity=".76"/>
-  <path d="M282 142 L258 159 L139 65 Q122 52 111 66 L225 187 L262 187 L294 159Z" fill="url(#chrome)" stroke="#1D2A43" stroke-width="9"/>
-  <path d="M139 65 L225 187" fill="none" stroke="#FFFFFF" stroke-width="5" opacity=".65"/>
-  <path d="M139 65 L149 86 L165 82 L161 101 L180 101 L176 120 L194 120 L190 139 L209 140 L205 158 L222 159" fill="none" stroke="#607788" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M236 126 Q236 100 262 100 H378 Q404 100 404 126 V431 Q404 458 378 458 H262 Q236 458 236 431Z" fill="#15223E" stroke="#0B1730" stroke-width="12"/>
-  <path d="M249 133 Q249 115 267 115 H373 Q391 115 391 133 V424 Q391 443 373 443 H267 Q249 443 249 424Z" fill="url(#chrome)" stroke="url(#rim)" stroke-width="4"/>
-  <path d="M256 139 Q256 123 272 123 H368 Q384 123 384 139 V418 Q384 435 368 435 H272 Q256 435 256 418Z" fill="url(#case)" stroke="#6D1F3C" stroke-width="3"/>
-  <path d="M268 141 Q274 132 289 133 H351 Q374 133 375 153" fill="none" stroke="#FFD3AB" stroke-width="7" stroke-linecap="round" opacity=".85"/>
-  <path d="M264 404 Q269 425 293 427 H351 Q374 427 378 408" fill="none" stroke="#591A3C" stroke-width="8" stroke-linecap="round" opacity=".6"/>
-  <path d="M268 166 V381 M380 168 V385" stroke="#FFB28E" stroke-width="3" stroke-linecap="round" opacity=".28"/>
-  <path d="M278 195 V351 M290 190 V355" stroke="#7E203D" stroke-width="3" stroke-linecap="round" opacity=".22"/>
-  <path d="M281 443 L271 469 L191 535 Q174 550 185 564 L314 474 L333 449Z" fill="url(#driverFace)" stroke="#1D2A43" stroke-width="9"/>
-  <path d="M185 564 L191 535 L271 469 L242 520Z" fill="#FFFFFF" opacity=".5" stroke="none"/>
-  <path d="M191 535 L271 469" fill="none" stroke="#6F8493" stroke-width="3"/>
-  <path d="M190 552 L179 563 L194 574" fill="none" stroke="#6F8493" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
-  <circle cx="320" cy="150" r="23" fill="#1A2945" stroke="#EFC18C" stroke-width="6"/>
-  <circle cx="320" cy="150" r="13" fill="url(#chrome)" stroke="#576E80" stroke-width="4"/>
-  <path d="M313 150 H327 M320 143 V157" stroke="#344A5E" stroke-width="3" stroke-linecap="round"/>
-  <circle cx="320" cy="414" r="23" fill="#1A2945" stroke="#EFC18C" stroke-width="6"/>
-  <circle cx="320" cy="414" r="13" fill="url(#chrome)" stroke="#576E80" stroke-width="4"/>
-  <path d="M313 414 H327 M320 407 V421" stroke="#344A5E" stroke-width="3" stroke-linecap="round"/>
+<g filter="url(#depth)" stroke="#321F1B" stroke-width="8" stroke-linejoin="round">
+  <!-- Six swept rays form one directional, flame-like solar silhouette. -->
+  <path d="M278 207 C245 166 232 122 246 77 C253 53 268 31 290 13 C289 57 321 79 321 119 C321 153 303 184 316 211Z" fill="url(#flameA)"/>
+  <path d="M346 215 C363 163 399 126 444 110 C470 101 496 103 526 113 C490 137 488 174 454 197 C424 217 386 223 371 252Z" fill="url(#flameB)"/>
+  <path d="M391 290 C437 267 484 270 522 295 C544 309 559 330 570 359 C529 341 498 361 462 345 C429 331 407 302 375 313Z" fill="url(#flameA)"/>
+  <path d="M366 371 C404 407 422 451 410 495 C403 523 386 546 362 566 C366 521 335 500 337 459 C338 427 356 397 338 372Z" fill="url(#flameB)"/>
+  <path d="M274 380 C253 431 215 467 170 475 C142 480 115 474 87 460 C127 440 136 404 173 385 C205 369 242 369 261 342Z" fill="url(#flameA)"/>
+  <path d="M246 294 C198 316 151 312 114 286 C91 270 77 248 68 219 C108 239 140 220 175 237 C207 253 228 281 260 271Z" fill="url(#flameB)"/>
+  <!-- Offset sparks, deliberately integrated into the main sweep. -->
+  <path d="M300 190 C290 151 298 119 322 91 C330 122 353 142 349 171 C347 194 332 211 334 231Z" fill="#F4C47D" stroke-width="5"/>
+  <path d="M384 260 C420 239 451 239 484 256 C458 270 448 296 419 302 C398 307 379 297 359 306Z" fill="#F4C47D" stroke-width="5"/>
 </g>
-<path d="M324 262 L334 287 L359 297 L334 307 L324 332 L314 307 L289 297 L314 287Z" fill="#FFE2A1" stroke="#6D203D" stroke-width="4" stroke-linejoin="round"/>
-<path d="M324 277 L331 293 L347 297 L331 303 L324 319 L317 303 L301 297 L317 293Z" fill="#6CDDD2"/>
+<!-- Faceted ember: a shaped core, intentionally not a circular sun disc. -->
+<path d="M319 177 L369 199 L408 242 L414 302 L389 355 L340 391 L282 389 L235 356 L210 305 L219 247 L257 204Z" fill="url(#core)" stroke="#321F1B" stroke-width="12" stroke-linejoin="round"/>
+<path d="M319 198 L358 216 L389 249 L392 295 L372 336 L337 363 L291 361 L255 335 L235 296 L241 251 L270 220Z" fill="none" stroke="#FFE4B5" stroke-width="5" opacity=".8" stroke-linejoin="round"/>
+<path d="M319 231 L351 249 L365 281 L353 315 L321 337 L287 323 L271 291 L284 258Z" fill="url(#inner)" stroke="#5B2B20" stroke-width="7" stroke-linejoin="round"/>
+<!-- A rising ember slash gives the core a forward, fast-moving direction. -->
+<path d="M281 309 C296 274 321 251 356 239 C345 268 326 296 297 321Z" fill="#F7D49A"/>
+<path d="M302 323 C319 298 338 281 359 270" fill="none" stroke="#E65B32" stroke-width="8" stroke-linecap="round"/>
+<path d="M154 160 C177 139 196 127 218 119" fill="none" stroke="#F4C47D" stroke-width="8" stroke-linecap="round"/>
+<path d="M438 415 C457 397 474 379 486 355" fill="none" stroke="#F4C47D" stroke-width="8" stroke-linecap="round"/>
 </svg>
-<text x="615" y="278" fill="url(#socialName)" font-family="Trebuchet MS, Segoe UI, sans-serif" font-size="138" font-weight="900" letter-spacing="-2">RAPHOC</text>
-<path d="M630 326H1192" stroke="url(#socialRule)" stroke-width="6" stroke-linecap="round"/>
-<text x="636" y="386" fill="#C9D8E0" font-family="Trebuchet MS, Segoe UI, sans-serif" font-size="24" font-weight="700" letter-spacing="5.3">POWER · SPEED · RELIABILITY</text>
-<text x="636" y="495" fill="#F4F7F6" font-family="Trebuchet MS, Segoe UI, sans-serif" font-size="32" font-weight="700">Write naturally. Build natively.</text>
-<text x="638" y="550" fill="#87BCC2" font-family="Trebuchet MS, Arial, sans-serif" font-size="18" font-weight="700" letter-spacing="4">EARLY DEVELOPMENT</text>
+<text x="604" y="290" fill="url(#name)" font-family="Arial Black, Trebuchet MS, sans-serif" font-size="142" font-weight="900" letter-spacing="-3">RAPHOC</text>
+<path d="M620 337H1204" stroke="url(#rule)" stroke-width="7" stroke-linecap="round"/>
+<text x="626" y="397" fill="#E8D6BE" font-family="Trebuchet MS, Arial, sans-serif" font-size="24" font-weight="700" letter-spacing="5">POWER · SPEED · RELIABILITY</text>
+<text x="626" y="504" fill="#FFF0D0" font-family="Trebuchet MS, Arial, sans-serif" font-size="32" font-weight="700">Write naturally. Build natively.</text>
+<text x="628" y="558" fill="#D98A5B" font-family="Trebuchet MS, Arial, sans-serif" font-size="18" font-weight="700" letter-spacing="4">EARLY DEVELOPMENT</text>
 </svg>

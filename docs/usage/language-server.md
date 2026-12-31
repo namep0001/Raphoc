@@ -15,6 +15,7 @@ On Windows, use `target\\release\\raphoc.exe lsp`. The server writes protocol me
 
 - Bilingual English/Persian keyword completion.
 - Completion for identifiers found in the open document.
+- Initial member completion for fields, properties, and methods on variables with locally declared class, struct, or interface types.
 - Built-in output function suggestions (`print` and `چاپ`).
 - Completion edits replace the typed prefix.
 - Live diagnostics from the existing lexer, parser, semantic validator and type checker.
@@ -28,7 +29,7 @@ On Windows, use `target\\release\\raphoc.exe lsp`. The server writes protocol me
 
 ## Current limitations
 
-This is the first protocol foundation, not a complete IDE integration. The current server does not yet provide member completion after `.`, imported-module or standard-library symbol indexing, overload-aware signature selection, scope-aware symbol resolution, cross-file navigation, code actions/quick fixes, automatic imports, or source formatting. Definition, references and rename currently use same-document lexical name matching; they are an initial navigation layer and can include same-spelled identifiers from different scopes. Document symbols are heuristic rather than a complete AST symbol tree. Signature help uses declarations visible in the current document and is intentionally basic. Completion indexes identifiers lexed from the current open document; it does not yet perform full scope-aware name resolution.
+This is the first protocol foundation, not a complete IDE integration. The current server does not yet provide member completion after `.`, imported-module or standard-library symbol indexing, overload-aware signature selection, scope-aware symbol resolution, cross-file navigation, code actions/quick fixes, automatic imports, or source formatting. Definition, references and rename currently use same-document lexical name matching; they are an initial navigation layer and can include same-spelled identifiers from different scopes. Document symbols are heuristic rather than a complete AST symbol tree. Member completion currently infers a receiver from a simple local declaration and only indexes type declarations in the open document. Signature help uses declarations visible in the current document and is intentionally basic. Completion indexes identifiers lexed from the current open document; it does not yet perform full scope-aware name resolution.
 
 The server currently uses full-document synchronization. Incremental text edits and workspace-wide indexing are future work.
 

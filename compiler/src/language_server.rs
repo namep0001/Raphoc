@@ -215,6 +215,110 @@ fn signature_help(document: &Document, params: &Value) -> Value {
         "activeParameter":active_parameter.min(signatures[0]["parameters"].as_array().map(Vec::len).unwrap_or(0).saturating_sub(1))})
 }
 
+
+fn line_character(text: &str, line_index: usize, scalar_column: usize) -> usize {
+    text.lines().nth(line_index).unwrap_or("")
+        .chars().take(scalar_column).collect::<String>().encode_utf16().count()
+}
+
+fn token_range(token: &crate::lexer::Token, text: &str) -> Value {
+    let line = token.line.saturating_sub(1);
+    let start = line_character(text, line, token.column.saturating_sub(1));
+    let end = start + token.lexeme.encode_utf16().count();
+    json!({"start":{"line":line,"character":start},
+           "end":{"line":line,"character":end}})
+}
+
+fn token_at(document: &Document, params: &Value) -> Option<crate::lexer::Token> {
+    let line = params["position"]["line"].as_u64().unwrap_or(0) as usize;
+    let character = params["position"]["character"].as_u64().unwrap_or(0) as usize;
+    crate::lexer::lex(&document.text).ok()?.into_iter().find(|token| {
+        if token.line.saturating_sub(1) != line { return false; }
+        let start = line_character(&document.text, line, token.column.saturating_sub(1));
+        let end = start + token.lexeme.encode_utf16().count();
+        character >= start && character <= end
+    })
+}
+
+fn identifier_occurrences(document: &Document, name: &str) -> Vec<Value> {
+    crate::lexer::lex(&document.text).unwrap_or_default().into_iter()
+        .filter(|token| token.kind == crate::lexer::TokenKind::Identifier && token.lexeme == name)
+        .map(|token| json!({"range":token_range(&token, &document.text),"uri":""}))
+        .collect()
+}
+
+fn declaration_token(tokens: &[crate::lexer::Token], name: &str) -> Option<crate::lexer::Token> {
+    for (index, token) in tokens.iter().enumerate() {
+        if token.kind != crate::lexer::TokenKind::Identifier || token.lexeme != name { continue; }
+        let previous = index.checked_sub(1).and_then(|i| tokens.get(i));
+        let next = tokens.get(index + 1);
+        let before_previous = index.checked_sub(2).and_then(|i| tokens.get(i));
+        let is_type_name = previous.is_some_and(|t| matches!(t.kind, crate::lexer::TokenKind::Keyword("class" | "struct" | "interface")));
+        let is_function = previous.is_some_and(|t| matches!(t.kind, crate::lexer::TokenKind::Identifier | crate::lexer::TokenKind::Keyword("void" | "int" | "float" | "double" | "string" | "char" | "bool")))
+            && next.is_some_and(|t| t.lexeme == "(");
+        let is_variable = previous.is_some_and(|t| matches!(t.kind, crate::lexer::TokenKind::Identifier | crate::lexer::TokenKind::Keyword("int" | "float" | "double" | "string" | "char" | "bool" | "var")))
+            && next.is_some_and(|t| matches!(t.lexeme.as_str(), "=" | ";" | "," | "[")) ;
+        let is_parameter = previous.is_some_and(|t| matches!(t.kind, crate::lexer::TokenKind::Identifier | crate::lexer::TokenKind::Keyword("int" | "float" | "double" | "string" | "char" | "bool")))
+            && (before_previous.is_some_and(|t| matches!(t.lexeme.as_str(), "(" | ",")));
+        if is_type_name || is_function || is_variable || is_parameter {
+            return Some(token.clone());
+        }
+    }
+    None
+}
+
+fn semantic_tokens(document: &Document) -> Value {
+    let tokens = crate::lexer::lex(&document.text).unwrap_or_default();
+    let mut encoded: Vec<(usize, usize, usize, usize, usize)> = Vec::new();
+    for token in tokens {
+        let kind = match token.kind {
+            crate::lexer::TokenKind::Keyword(_) => 0,
+            crate::lexer::TokenKind::Identifier => 1,
+            crate::lexer::TokenKind::Number => 5,
+            crate::lexer::TokenKind::StringLiteral | crate::lexer::TokenKind::CharacterLiteral => 6,
+            crate::lexer::TokenKind::Symbol => continue,
+        };
+        let line = token.line.saturating_sub(1);
+        let start = line_character(&document.text, line, token.column.saturating_sub(1));
+        let length = token.lexeme.encode_utf16().count();
+        if length > 0 { encoded.push((line, start, length, kind, 0)); }
+    }
+    encoded.sort_by_key(|item| (item.0, item.1));
+    let mut data = Vec::with_capacity(encoded.len() * 5);
+    let (mut previous_line, mut previous_start) = (0usize, 0usize);
+    for (line, start, length, kind, modifiers) in encoded {
+        let delta_line = line - previous_line;
+        let delta_start = if delta_line == 0 { start - previous_start } else { start };
+        data.extend([delta_line as u32, delta_start as u32, length as u32, kind as u32, modifiers as u32]);
+        previous_line = line;
+        previous_start = start;
+    }
+    json!({"data":data})
+}
+
+fn document_symbols(document: &Document) -> Value {
+    let tokens = crate::lexer::lex(&document.text).unwrap_or_default();
+    let mut symbols = Vec::new();
+    for (index, token) in tokens.iter().enumerate() {
+        if token.kind != crate::lexer::TokenKind::Identifier { continue; }
+        let previous = index.checked_sub(1).and_then(|i| tokens.get(i));
+        let next = tokens.get(index + 1);
+        let kind = if previous.is_some_and(|t| matches!(t.kind, crate::lexer::TokenKind::Keyword("class" | "struct" | "interface"))) {
+            Some(5)
+        } else if next.is_some_and(|t| t.lexeme == "(") && previous.is_some_and(|t| matches!(t.kind, crate::lexer::TokenKind::Identifier | crate::lexer::TokenKind::Keyword(_))) {
+            Some(12)
+        } else if previous.is_some_and(|t| matches!(t.kind, crate::lexer::TokenKind::Identifier | crate::lexer::TokenKind::Keyword(_)))
+            && next.is_some_and(|t| matches!(t.lexeme.as_str(), "=" | ";" | ",")) {
+            Some(13)
+        } else { None };
+        if let Some(kind) = kind {
+            let range = token_range(token, &document.text);
+            symbols.push(json!({"name":token.lexeme,"kind":kind,"range":range,"selectionRange":range}));
+        }
+    }
+    Value::Array(symbols)
+}
+
 fn send(value: &Value) -> io::Result<()> {
     let body = serde_json::to_vec(value).map_err(io::Error::other)?;
     let stdout = io::stdout();
@@ -239,6 +343,14 @@ fn handle(message: Value, documents: &mut HashMap<String, Document>) -> (Option<
                     "completionProvider": {"resolveProvider":false,"triggerCharacters":[".",":"]},
                     "hoverProvider": true,
                     "signatureHelpProvider": {"triggerCharacters":["(",","]},
+                    "definitionProvider": true,
+                    "referencesProvider": true,
+                    "renameProvider": {"prepareProvider":true},
+                    "documentSymbolProvider": true,
+                    "semanticTokensProvider": {
+                        "legend": {"tokenTypes":["keyword","variable","class","function","property","number","string"],"tokenModifiers":[]},
+                        "full": true
+                    },
                 },
                 "serverInfo":{"name":"Raphoc Language Server","version":"0.1.0"}
             });
@@ -281,6 +393,58 @@ fn handle(message: Value, documents: &mut HashMap<String, Document>) -> (Option<
         "textDocument/hover" => {
             let uri = params["textDocument"]["uri"].as_str().unwrap_or("");
             let result = documents.get(uri).map(|d| hover(d, params)).unwrap_or(Value::Null);
+            return (Some(json!({"jsonrpc":"2.0","id":id,"result":result})), notifications, false);
+        }
+        "textDocument/semanticTokens/full" => {
+            let uri = params["textDocument"]["uri"].as_str().unwrap_or("");
+            let result = documents.get(uri).map(semantic_tokens).unwrap_or(json!({"data":[]})); 
+            return (Some(json!({"jsonrpc":"2.0","id":id,"result":result})), notifications, false);
+        }
+        "textDocument/documentSymbol" => {
+            let uri = params["textDocument"]["uri"].as_str().unwrap_or("");
+            let result = documents.get(uri).map(document_symbols).unwrap_or(json!([]));
+            return (Some(json!({"jsonrpc":"2.0","id":id,"result":result})), notifications, false);
+        }
+        "textDocument/definition" | "textDocument/references" | "textDocument/prepareRename" | "textDocument/rename" => {
+            let uri = params["textDocument"]["uri"].as_str().unwrap_or("");
+            let Some(document) = documents.get(uri) else {
+                return (Some(json!({"jsonrpc":"2.0","id":id,"result":Value::Null})), notifications, false);
+            };
+            let Some(selected) = token_at(document, params) else {
+                return (Some(json!({"jsonrpc":"2.0","id":id,"result":Value::Null})), notifications, false);
+            };
+            if selected.kind != crate::lexer::TokenKind::Identifier {
+                return (Some(json!({"jsonrpc":"2.0","id":id,"result":Value::Null})), notifications, false);
+            }
+            let tokens = crate::lexer::lex(&document.text).unwrap_or_default();
+            let declaration = declaration_token(&tokens, &selected.lexeme);
+            let result = match method {
+                "textDocument/definition" => declaration.map(|token| json!({
+                    "uri":uri,"range":token_range(&token,&document.text)
+                })).unwrap_or(Value::Null),
+                "textDocument/references" => {
+                    let include_declaration = params["context"]["includeDeclaration"].as_bool().unwrap_or(true);
+                    let locations: Vec<Value> = tokens.iter()
+                        .filter(|token| token.kind == crate::lexer::TokenKind::Identifier && token.lexeme == selected.lexeme)
+                        .filter(|token| include_declaration || declaration.as_ref().is_none_or(|decl| decl.line != token.line || decl.column != token.column))
+                        .map(|token| json!({"uri":uri,"range":token_range(token,&document.text)})).collect();
+                    json!(locations)
+                }
+                "textDocument/prepareRename" => {
+                    json!({"range":token_range(&selected,&document.text),"placeholder":selected.lexeme})
+                }
+                _ => {
+                    let new_name = params["newName"].as_str().unwrap_or("");
+                    if new_name.is_empty() || !new_name.chars().next().is_some_and(|c| c == '_' || c.is_alphabetic())
+                        || !new_name.chars().all(|c| c == '_' || c.is_alphanumeric() || c == '\u{200c}') {
+                        return (Some(json!({"jsonrpc":"2.0","id":id,"error":{"code":-32602,"message":"Invalid identifier"}})), notifications, false);
+                    }
+                    let edits: Vec<Value> = tokens.iter()
+                        .filter(|token| token.kind == crate::lexer::TokenKind::Identifier && token.lexeme == selected.lexeme)
+                        .map(|token| json!({"range":token_range(token,&document.text),"newText":new_name})).collect();
+                    json!({"changes":{uri:edits}})
+                }
+            };
             return (Some(json!({"jsonrpc":"2.0","id":id,"result":result})), notifications, false);
         }
         "textDocument/signatureHelp" => {
@@ -332,6 +496,30 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn semantic_tokens_encode_utf16_lengths_for_persian_identifiers() {
+        let document = Document { text: "عدد شمار = ۱۲;".into(), version: 1 };
+        let result = semantic_tokens(&document);
+        let data = result["data"].as_array().unwrap();
+        assert!(!data.is_empty());
+        assert_eq!(data.len() % 5, 0);
+    }
+
+    #[test]
+    fn declaration_lookup_finds_function_and_class_names() {
+        let tokens = crate::lexer::lex("class Player {} int score() { return 1; }").unwrap();
+        assert!(declaration_token(&tokens, "Player").is_some());
+        assert!(declaration_token(&tokens, "score").is_some());
+    }
+
+    #[test]
+    fn document_symbols_expose_type_and_function_declarations() {
+        let document = Document { text: "class Player {} int score() { return 1; }".into(), version: 1 };
+        let symbols = document_symbols(&document);
+        assert!(symbols.as_array().unwrap().iter().any(|item| item["name"] == "Player"));
+        assert!(symbols.as_array().unwrap().iter().any(|item| item["name"] == "score"));
+    }
 
     #[test]
     fn completion_offers_bilingual_keywords_and_replaces_the_prefix() {

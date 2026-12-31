@@ -2,9 +2,9 @@
 
 ## Brand idea
 
-Raphoc is engineered around three values: power, speed, and reliability. The new shield-monogram combines a bold, forward-leaning **R** with a precision-cut shield. Its metallic core signals strength and engineering discipline; cyan-to-violet edge lighting signals speed and modern computing.
+Raphoc's identity is built around power, speed, and reliability. The primary mark is a bold, forward-leaning R monogram inside a precision-cut shield. Its metallic core communicates strength and engineering discipline; cyan-to-violet edge accents communicate motion and modern computing.
 
-The mark is designed to remain recognizable as a standalone icon at small sizes, while the wordmark provides a strong horizontal lockup for the website, README, documentation, and release materials.
+The compact shield silhouette is designed to remain recognizable at favicon and app-icon sizes. The horizontal wordmark is intended for the README, website, documentation, and release materials.
 
 ## Product positioning
 

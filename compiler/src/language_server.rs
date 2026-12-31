@@ -550,7 +550,7 @@ mod tests {
             text: "class Player { int health; string name { get; set; } void Move(int amount) {} void Test() { Player player; player.he } }".into(),
             version: 1,
         };
-        let result = completion(&document, &json!({"position":{"line":0,"character":120}}));
+        let result = completion(&document, &json!({"position":{"line":0,"character":116}}));
         let labels: Vec<&str> = result["items"].as_array().unwrap().iter()
             .filter_map(|item| item["label"].as_str()).collect();
         assert!(labels.contains(&"health"));

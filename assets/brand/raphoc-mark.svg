@@ -59,13 +59,13 @@
     <feComponentTransfer><feFuncA type="linear" slope=".45"/></feComponentTransfer>
     <feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge>
   </filter>
-  <clipPath id="medallionClip"><circle cx="220" cy="220" r="181"/></clipPath>
+  <clipPath id="medallionClip"><circle cx="220" cy="220" r="195"/></clipPath>
 </defs>
 <circle cx="220" cy="220" r="207" fill="#071328" opacity=".22"/>
 <circle cx="220" cy="220" r="198" fill="url(#medallion)" stroke="url(#rim)" stroke-width="8"/>
 <circle cx="220" cy="220" r="185" fill="none" stroke="#BFEFE8" stroke-opacity=".22" stroke-width="2"/>
 <g clip-path="url(#medallionClip)" filter="url(#softShadow)">
-  <g transform="translate(35 22)">
+  <g transform="translate(35 34)">
     
 <g>
 	<path fill="url(#body)" d="M231.527,0c0.868,0.124,1.735,0.124,2.604,0.434c1.612,1.922,2.047,4.526,1.487,6.945

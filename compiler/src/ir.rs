@@ -363,7 +363,7 @@ impl FunctionLowerer {
                 }
             },
             Expr::Member { object, name } => PreparedTarget::Field {
-                object: self.lower_expression(object),
+                object: self.lower_lvalue_object(object),
                 name: name.clone(),
             },
             Expr::Index { target, index } => PreparedTarget::Index {

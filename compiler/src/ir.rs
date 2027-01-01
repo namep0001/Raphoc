@@ -231,6 +231,25 @@ impl FunctionLowerer {
                     _ => unreachable!("the guard only matches integer literals"),
                 })))
             }
+            Expr::Unary { operator, operand }
+                if matches!(operator.as_str(), "++" | "--" | "post++" | "post--") =>
+            {
+                // Prepare the destination once so indexed/member expressions are not
+                // evaluated twice. Postfix expressions yield the previous value.
+                let target = self.prepare_target(operand);
+                let previous = self.load_prepared_target(&target);
+                let one = self.constant(Constant::Number("1".into()));
+                let result = self.new_value();
+                let arithmetic = if operator.ends_with("++") { "+" } else { "-" };
+                self.emit(Instruction::Binary {
+                    result,
+                    operator: arithmetic.into(),
+                    left: previous,
+                    right: one,
+                });
+                self.store_prepared_target(target, result);
+                if operator.starts_with("post") { previous } else { result }
+            }
             Expr::Unary { operator, operand } => {
                 let operand = self.lower_expression(operand);
                 let result = self.new_value();

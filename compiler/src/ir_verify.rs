@@ -356,6 +356,7 @@ fn known_value_types(
                         match operator.as_str() {
                             "!" if ty == KnownType::Boolean => Some(KnownType::Boolean),
                             "+" | "-" if is_numeric_type(ty) => Some(ty),
+                            "~" if ty == KnownType::Int => Some(KnownType::Int),
                             _ => None,
                         }
                     }),
@@ -366,6 +367,7 @@ fn known_value_types(
                             "&&" | "||" if left == Some(KnownType::Boolean) && right == Some(KnownType::Boolean) => Some(KnownType::Boolean),
                             "==" | "!=" | "<" | ">" | "<=" | ">=" if left.is_some() && right.is_some() => Some(KnownType::Boolean),
                             "+" if left == Some(KnownType::String) || right == Some(KnownType::String) => Some(KnownType::String),
+                            "&" | "|" | "^" | "<<" | ">>" if left == Some(KnownType::Int) && right == Some(KnownType::Int) => Some(KnownType::Int),
                             "+" | "-" | "*" | "/" | "%" => left.zip(right).and_then(|(a, b)| {
                                 if is_numeric_type(a) && is_numeric_type(b) { merge_known_types(a, b) } else { None }
                             }),
@@ -752,11 +754,11 @@ fn verify_instruction_shapes(function: &IrFunction) -> Result<(), IrVerification
                 Instruction::Load { name, .. } | Instruction::Store { name, .. } if name.is_empty() => {
                     return Err(fail(format!("local load/store has an empty name in block {}", block.id)));
                 }
-                Instruction::Unary { operator, .. } if !matches!(operator.as_str(), "!" | "+" | "-") => {
+                Instruction::Unary { operator, .. } if !matches!(operator.as_str(), "!" | "+" | "-" | "~") => {
                     return Err(fail(format!("unsupported unary operator '{operator}' in block {}", block.id)));
                 }
                 Instruction::Binary { operator, .. }
-                    if !matches!(operator.as_str(), "+" | "-" | "*" | "/" | "%" | "<" | ">" | "<=" | ">=" | "==" | "!=" | "&&" | "||") =>
+                    if !matches!(operator.as_str(), "+" | "-" | "*" | "/" | "%" | "<" | ">" | "<=" | ">=" | "==" | "!=" | "&&" | "||" | "&" | "|" | "^" | "<<" | ">>") =>
                 {
                     return Err(fail(format!("unsupported binary operator '{operator}' in block {}", block.id)));
                 }

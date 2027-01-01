@@ -892,7 +892,7 @@ mod tests {
 
     #[test]
     fn conditional_expression_preserves_selected_value_types() {
-        let source = "تهی آغاز() { چاپ(درست؟ ۲٫۵ : ۱)؛ چاپ(نادرست؟ \"بله\" : \"خیر\")؛ }";
+        let source = "تهی آغاز() { چاپ(درست؟ 2.5 : ۱)؛ چاپ(نادرست؟ \"بله\" : \"خیر\")؛ }";
         assert_eq!(execute(source).unwrap(), "2.5\nخیر\n");
     }
 

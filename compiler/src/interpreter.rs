@@ -239,6 +239,7 @@ impl<'a> Interpreter<'a> {
                             "!" => Value::Bool(!v.boolean()?),
                             "+" => v.clone(),
                             "-" => match v { Value::Int(n) => Value::Int(n.checked_neg().ok_or_else(|| RuntimeError::new("سرریز عدد صحیح"))?), Value::Float(n) => Value::Float(-n), Value::Double(n) => Value::Double(-n), _ => return Err(RuntimeError::new("عملگر منفی به عدد نیاز دارد")) },
+                            "~" => match v { Value::Int(n) => Value::Int(!n), _ => return Err(RuntimeError::new("نقیض بیتی به عدد صحیح نیاز دارد")) },
                             _ => return Err(RuntimeError::new("عملگر یکانی پشتیبانی نمی‌شود")),
                         };
                         values.insert(*result, out);
@@ -459,9 +460,21 @@ fn binary(op: &str, a: Value, b: Value, struct_types: &HashSet<String>) -> Resul
         "+" if matches!((&a, &b), (Value::String(_), _) | (_, Value::String(_))) => return Ok(Value::String(format!("{}{}", a.display(), b.display()))),
         _ => {}
     }
+    if matches!(op, "&" | "|" | "^" | "<<" | ">>") {
+        return Err(RuntimeError::new("عملگرهای بیتی و جابه‌جایی تنها به دو مقدار عدد صحیح نیاز دارند"));
+    }
     let (x, y) = (a.number()?, b.number()?);
     if matches!(op, "/" | "%") && y == 0.0 { return Err(RuntimeError::new("تقسیم بر صفر مجاز نیست")); }
     if let (Value::Int(i), Value::Int(j)) = (&a, &b) {
+        let bitwise = match op {
+            "&" => Some(*i & *j),
+            "|" => Some(*i | *j),
+            "^" => Some(*i ^ *j),
+            "<<" => Some(i.wrapping_shl((*j as u32) & 63)),
+            ">>" => Some(i.wrapping_shr((*j as u32) & 63)),
+            _ => None,
+        };
+        if let Some(value) = bitwise { return Ok(Value::Int(value)); }
         let result = match op {
             "+" => i.checked_add(*j),
             "-" => i.checked_sub(*j),
@@ -838,6 +851,18 @@ mod tests {
     fn increments_array_elements_and_object_fields() {
         let source = "رده شمارنده { عدد مقدار؛ } تهی آغاز() { عدد[] داده = [۴]؛ داده[۰]++؛ شمارنده مورد = نو شمارنده()؛ ++مورد.مقدار؛ چاپ(داده[۰])؛ چاپ(مورد.مقدار)؛ }";
         assert_eq!(execute(source).unwrap(), "5\n1\n");
+    }
+
+    #[test]
+    fn executes_bitwise_operations_and_signed_shifts() {
+        let source = "تهی آغاز() { چاپ(۵ & ۳)؛ چاپ(۵ | ۲)؛ چاپ(۵ ^ ۳)؛ چاپ(۱ << ۴)؛ چاپ(-۱۶ >> ۲)؛ چاپ(~۰)؛ }";
+        assert_eq!(execute(source).unwrap(), "1\\n7\\n6\\n16\\n-4\\n-1\\n");
+    }
+
+    #[test]
+    fn executes_bitwise_compound_assignments() {
+        let source = "تهی آغاز() { عدد مقدار = ۷؛ مقدار &= ۳؛ مقدار |= ۸؛ مقدار ^= ۱؛ مقدار <<= ۱؛ مقدار >>= ۲؛ چاپ(مقدار)؛ }";
+        assert_eq!(execute(source).unwrap(), "5\\n");
     }
 
 }

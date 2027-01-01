@@ -1096,8 +1096,8 @@ impl SourceGraphBuilder {
                 Ok(None)
             }
             Statement::Return(Some(_)) => Err(GraphError::new("Non-void returns cannot be represented by the current event graph format")),
-            Statement::Break | Statement::Continue | Statement::For { .. } =>
-                Err(GraphError::new("For loops, break and continue are outside the initial text-to-graph subset")),
+            Statement::Break | Statement::Continue | Statement::For { .. } | Statement::DoWhile { .. } =>
+                Err(GraphError::new("For loops, do-while loops, break and continue are outside the initial text-to-graph subset")),
         }
     }
 

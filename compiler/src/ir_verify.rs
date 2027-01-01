@@ -421,14 +421,125 @@ fn known_value_types(
             array_elements.insert(*result, *element_type);
         }
     }
-    for block in &function.blocks {
-        for instruction in &block.instructions {
-            if let Instruction::GetIndex { result, target, .. } = instruction {
-                if let Some(element_type) = array_elements.get(target).copied() {
-                    types.insert(*result, element_type);
+    // Iterate the dependent inference stages to a bounded fixpoint. A type
+    // learned by an indexed read can flow into an expression, then into a new
+    // array literal, another indexed read, and finally a local load.
+    for _ in 0..=instruction_count {
+        let mut changed = false;
+
+        let mut inferred_locals = HashMap::<String, KnownType>::new();
+        for (name, values) in &stores {
+            let Some(mut merged) = values.first().and_then(|value| types.get(value)).copied() else {
+                continue;
+            };
+            let mut valid = true;
+            for value in values.iter().skip(1) {
+                let Some(next) = types.get(value).copied() else {
+                    valid = false;
+                    break;
+                };
+                let Some(promoted) = merge_known_types(merged, next) else {
+                    valid = false;
+                    break;
+                };
+                merged = promoted;
+            }
+            if valid { inferred_locals.insert(name.clone(), merged); }
+        }
+        for (result, name) in &loads {
+            if let Some(ty) = inferred_locals.get(name) {
+                if types.insert(*result, *ty) != Some(*ty) { changed = true; }
+            }
+        }
+
+        for block in &function.blocks {
+            for instruction in &block.instructions {
+                let inferred = match instruction {
+                    Instruction::Unary { operator, operand, .. } => types.get(operand).copied().and_then(|ty| {
+                        match operator.as_str() {
+                            "!" if ty == KnownType::Boolean => Some(KnownType::Boolean),
+                            "+" | "-" if is_numeric_type(ty) => Some(ty),
+                            _ => None,
+                        }
+                    }),
+                    Instruction::Binary { operator, left, right, .. } => {
+                        let left = types.get(left).copied();
+                        let right = types.get(right).copied();
+                        match operator.as_str() {
+                            "&&" | "||" if left == Some(KnownType::Boolean) && right == Some(KnownType::Boolean) => Some(KnownType::Boolean),
+                            "==" | "!=" | "<" | ">" | "<=" | ">=" if left.is_some() && right.is_some() => Some(KnownType::Boolean),
+                            "+" if left == Some(KnownType::String) || right == Some(KnownType::String) => Some(KnownType::String),
+                            "+" | "-" | "*" | "/" | "%" => left.zip(right).and_then(|(a, b)| {
+                                if is_numeric_type(a) && is_numeric_type(b) { merge_known_types(a, b) } else { None }
+                            }),
+                            _ => None,
+                        }
+                    }
+                    _ => None,
+                };
+                if let (Some(ty), Some(result)) = (inferred, instruction_result(instruction)) {
+                    if types.insert(result, ty) != Some(ty) { changed = true; }
                 }
             }
         }
+
+        for block in &function.blocks {
+            for instruction in &block.instructions {
+                if let Instruction::MakeArray { result, elements } = instruction {
+                    let Some(first) = elements.first().and_then(|value| types.get(value)).copied() else {
+                        if array_elements.remove(result).is_some() { changed = true; }
+                        continue;
+                    };
+                    let mut merged = Some(first);
+                    for value in elements.iter().skip(1) {
+                        let Some(next) = types.get(value).copied() else {
+                            merged = None;
+                            break;
+                        };
+                        merged = merged.and_then(|current| merge_known_types(current, next));
+                    }
+                    if let Some(element_type) = merged {
+                        if array_elements.insert(*result, element_type) != Some(element_type) { changed = true; }
+                    } else if array_elements.remove(result).is_some() {
+                        changed = true;
+                    }
+                }
+            }
+        }
+
+        let mut local_array_elements = HashMap::<String, KnownType>::new();
+        for (name, values) in &array_stores {
+            let Some(first) = values.first().and_then(|value| array_elements.get(value)).copied() else {
+                continue;
+            };
+            let mut merged = Some(first);
+            for value in values.iter().skip(1) {
+                let Some(next) = array_elements.get(value).copied() else {
+                    merged = None;
+                    break;
+                };
+                merged = merged.and_then(|current| merge_known_types(current, next));
+            }
+            if let Some(element_type) = merged {
+                local_array_elements.insert(name.clone(), element_type);
+            }
+        }
+        for (result, name) in &array_loads {
+            if let Some(element_type) = local_array_elements.get(name) {
+                if array_elements.insert(*result, *element_type) != Some(*element_type) { changed = true; }
+            }
+        }
+        for block in &function.blocks {
+            for instruction in &block.instructions {
+                if let Instruction::GetIndex { result, target, .. } = instruction {
+                    if let Some(element_type) = array_elements.get(target).copied() {
+                        if types.insert(*result, element_type) != Some(element_type) { changed = true; }
+                    }
+                }
+            }
+        }
+
+        if !changed { break; }
     }
 
     (types, array_elements)
@@ -1615,5 +1726,34 @@ mod tests {
             },
         ]};
         assert!(verify(&module).is_ok());
+    } 
+    #[test]
+    fn propagates_indexed_read_types_through_nested_array_literals() {
+        let mut module = function(vec![block(0, vec![
+            Instruction::Constant { result: 0, value: Constant::Number("3".into()) },
+            Instruction::Constant { result: 1, value: Constant::Number("4".into()) },
+            Instruction::Binary { result: 2, operator: "+".into(), left: 0, right: 1 },
+            Instruction::MakeArray { result: 3, elements: vec![2] },
+            Instruction::Constant { result: 4, value: Constant::Number("0".into()) },
+            Instruction::GetIndex { result: 5, target: 3, index: 4 },
+            Instruction::MakeArray { result: 6, elements: vec![5] },
+            Instruction::GetIndex { result: 7, target: 6, index: 4 },
+        ], Terminator::Return(Some(7)))]);
+        module.functions[0].return_type = "string".into();
+        assert!(verify(&module).unwrap_err().message.contains("known type Int"));
     }
+
+    #[test]
+    fn propagates_expression_types_into_local_loads_after_expression_inference() {
+        let mut module = function(vec![block(0, vec![
+            Instruction::Constant { result: 0, value: Constant::Number("3".into()) },
+            Instruction::Constant { result: 1, value: Constant::Number("4".into()) },
+            Instruction::Binary { result: 2, operator: "+".into(), left: 0, right: 1 },
+            Instruction::Store { name: "computed".into(), value: 2 },
+            Instruction::Load { result: 3, name: "computed".into() },
+        ], Terminator::Return(Some(3)))]);
+        module.functions[0].return_type = "string".into();
+        assert!(verify(&module).unwrap_err().message.contains("known type Int"));
+    }
+
 }

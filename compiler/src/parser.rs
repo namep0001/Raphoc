@@ -66,6 +66,7 @@ pub enum Expr {
     New { ty: String, arguments: Vec<Expr> },
     Unary { operator: String, operand: Box<Expr> },
     Binary { left: Box<Expr>, operator: String, right: Box<Expr> },
+    Conditional { condition: Box<Expr>, when_true: Box<Expr>, when_false: Box<Expr> },
     Member { object: Box<Expr>, name: String },
     Call { callee: Box<Expr>, arguments: Vec<Expr> },
     Group(Box<Expr>),
@@ -514,6 +515,16 @@ impl Parser {
                 column: operator_column,
             };
         }
+        if minimum <= 1 && self.take_symbol("?") {
+            let when_true = self.parse_expression(0)?;
+            self.expect_symbol(":")?;
+            let when_false = self.parse_expression(1)?;
+            left = Expr::Conditional {
+                condition: Box::new(left),
+                when_true: Box::new(when_true),
+                when_false: Box::new(when_false),
+            };
+        }
         Ok(left)
     }
 
@@ -821,6 +832,20 @@ mod tests {
                 assert!(matches!(members[1], Member::Method(_)));
             }
             _ => panic!("expected class"),
+        }
+    }
+
+    #[test]
+    fn parses_conditional_expressions_and_nested_false_branches() {
+        for source in [
+            "void main() { int x = ready ? 10 : 20; }",
+            "تهی آغاز() { عدد x = درست؟ ۱۰ : نادرست؟ ۲۰ : ۳۰؛ }",
+        ] {
+            let program = Parser::new(lex(source).unwrap()).parse_program().unwrap();
+            assert!(matches!(&program.items[0], Item::Function(function)
+                if matches!(&function.body[0], Statement::Located { statement, .. }
+                    if matches!(statement.as_ref(), Statement::Variable { initializer: Some(Expr::Located { expression, .. }), .. }
+                        if matches!(expression.as_ref(), Expr::Conditional { .. })))));
         }
     }
 

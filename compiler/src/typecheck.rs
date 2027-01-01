@@ -2550,6 +2550,11 @@ mod tests {
     }
 
     #[test]
+    fn accepts_based_integer_literals_in_integer_contexts() {
+        assert!(compile_check("تهی آغاز() { عدد مقدار = ۰xFF؛ چاپ(مقدار & ۰b1010)؛ مقدار <<= ۰o۲؛ }").is_ok());
+    }
+
+    #[test]
     fn accepts_integer_bitwise_operations_and_rejects_floats() {
         assert!(compile_check("تهی آغاز() { عدد مقدار = (۵ & ۳) | (۱ << ۲)؛ مقدار ^= ۱؛ }").is_ok());
         let error = compile_check("تهی آغاز() { اعشاری مقدار = ۱٫۵؛ چاپ(مقدار & ۱)؛ }").unwrap_err();

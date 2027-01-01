@@ -1887,6 +1887,12 @@ mod tests {
     }
 
     #[test]
+    fn rejects_interface_implementation_with_incompatible_return_type() {
+        let source = "پیمان شناسه { عدد دریافت()؛ } رده بازیکن : شناسه { رشته دریافت() { بازگردان \"x\"؛ } }";
+        assert!(compile_check(source).is_err());
+    }
+
+    #[test]
     fn accepts_inherited_interface_contracts() {
         let source = "پیمان پایه { عدد اول()؛ } پیمان پیشرفته : پایه { عدد دوم()؛ } رده بازیکن : پیشرفته { عدد اول() { بازگردان ۱؛ } عدد دوم() { بازگردان ۲؛ } }";
         assert!(compile_check(source).is_ok());

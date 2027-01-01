@@ -2551,7 +2551,7 @@ mod tests {
 
     #[test]
     fn accepts_based_integer_literals_in_integer_contexts() {
-        assert!(compile_check("تهی آغاز() { عدد مقدار = ۰xFF؛ چاپ(مقدار & ۰b1010)؛ مقدار <<= ۰o۲؛ }").is_ok());
+        assert!(compile_check("تهی آغاز() { عدد مقدار = 0xFF؛ چاپ(مقدار & 0b1010)؛ مقدار <<= 0o۲؛ }").is_ok());
     }
 
     #[test]

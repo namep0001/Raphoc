@@ -1273,7 +1273,7 @@ pub fn check(program: &Program) -> Result<(), TypeError> {
     let allow_unresolved_external = program.items.iter().any(|item| matches!(item, Item::Import(_)));
     let mut classes = HashMap::new();
     for item in &program.items {
-        let base = match item { Item::Class { base, .. } => base.clone(), _ => None };
+        let base = match item { Item::Class { base, .. } | Item::Interface { base, .. } => base.clone(), _ => None };
         match item {
             Item::Class { name, members, .. } | Item::Struct { name, members } | Item::Interface { name, members } => {
                 let mut info = ClassInfo::default();

@@ -28,11 +28,13 @@ Persian brand line: **قدرت · سرعت · پایداری**
 
 ## Visual system
 
-Use the supplied logo artwork unchanged on its white background. For dark layouts, place the complete image on a white panel with comfortable padding. Pair it with charcoal backgrounds and restrained warm-red or copper accents; do not alter the logo itself.
+Use the supplied emblem artwork with its white outer background removed for transparent placement. The transparent wordmark has no backing panel; use charcoal lettering on light surfaces and the light variant on dark surfaces. Preserve the emblem's original geometry and colors.
 
 ## Brand assets
 
-- [Canonical logo artwork](../Raphoc%20Logo.png) — authoritative source image.
+- [Canonical source artwork](../Raphoc%20Logo.png) — original supplied image.
+- [Transparent emblem](../assets/brand/raphoc-mark.svg) — white outer background keyed to transparency.
+- [Transparent horizontal wordmark](../assets/brand/raphoc-wordmark.svg) — emblem and RAPHOC lettering without a panel.
 - [Primary emblem wrapper](../assets/brand/raphoc-mark.svg) — displays the canonical image.
 - [Wordmark](../assets/brand/raphoc-wordmark.svg) — canonical image beside the RAPHOC name.
 - [Social preview](../assets/brand/social-card.svg) — dark-background repository artwork using the canonical image.

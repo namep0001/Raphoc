@@ -59,6 +59,8 @@ pub struct IrFunction {
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct IrModule {
     pub functions: Vec<IrFunction>,
+    /// Struct declarations are value types; classes and interfaces remain reference types.
+    pub struct_types: Vec<String>,
 }
 
 enum PreparedTarget {
@@ -658,6 +660,10 @@ fn collect_class_members(
 
 pub fn lower(program: &Program) -> IrModule {
     let mut module = IrModule::default();
+    module.struct_types = program.items.iter().filter_map(|item| match item {
+        Item::Struct { name, .. } => Some(name.clone()),
+        _ => None,
+    }).collect();
     let definitions: HashMap<String, (Option<String>, Vec<Member>)> = program.items.iter()
         .filter_map(|item| match item {
             Item::Class { name, base, members, .. } =>

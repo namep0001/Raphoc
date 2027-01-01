@@ -152,6 +152,18 @@ fn known_type_from_name(name: &str) -> Option<KnownType> {
 fn is_numeric_type(ty: KnownType) -> bool {
     matches!(ty, KnownType::Int | KnownType::Float | KnownType::Double)
 }
+ 
+fn known_type_matches_parameter(ty: KnownType, parameter_type: &str) -> Option<bool> {
+    match parameter_type.trim() {
+        "int" | "عدد" => Some(ty == KnownType::Int),
+        "float" | "اعشاری" => Some(matches!(ty, KnownType::Int | KnownType::Float)),
+        "double" | "دوریز" => Some(is_numeric_type(ty)),
+        "string" | "رشته" => Some(matches!(ty, KnownType::String | KnownType::Null)),
+        "char" | "نویسه" => Some(ty == KnownType::Character),
+        "bool" | "درست‌نما" => Some(ty == KnownType::Boolean),
+        _ => None,
+    }
+}
 
 fn merge_known_types(left: KnownType, right: KnownType) -> Option<KnownType> {
     if left == right { return Some(left); }
@@ -426,6 +438,34 @@ fn known_value_types(
     // array literal, another indexed read, and finally a local load.
     for _ in 0..=instruction_count {
         let mut changed = false;
+
+        // Resolve top-level overload return types once argument values become
+        // known. Arity alone is insufficient when overloads share a parameter
+        // count but differ by primitive parameter types.
+        for block in &function.blocks {
+            for instruction in &block.instructions {
+                if let Instruction::Call { result, callee, receiver: None, arguments } = instruction {
+                    if let Some(candidates) = signatures.get(callee) {
+                        let matching: Vec<_> = candidates.iter().filter(|(arity, parameter_types, _)| {
+                            *arity == arguments.len()
+                                && parameter_types.len() == arguments.len()
+                                && arguments.iter().zip(parameter_types).all(|(argument, parameter_type)| {
+                                    types.get(argument).copied()
+                                        .and_then(|ty| known_type_matches_parameter(ty, parameter_type))
+                                        == Some(true)
+                                })
+                        }).collect();
+                        if matching.len() == 1 {
+                            if let Some(return_type) = known_type_from_name(&matching[0].2) {
+                                if types.insert(*result, return_type) != Some(return_type) {
+                                    changed = true;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
 
         let mut inferred_locals = HashMap::<String, KnownType>::new();
         for (name, values) in &stores {
@@ -1741,6 +1781,72 @@ mod tests {
         ], Terminator::Return(Some(7)))]);
         module.functions[0].return_type = "string".into();
         assert!(verify(&module).unwrap_err().message.contains("known type Int"));
+    }
+
+    #[test]
+    fn infers_overloaded_call_result_from_known_argument_types() {
+        let module = IrModule { functions: vec![
+            IrFunction {
+                name: "choose".into(),
+                parameters: vec!["value".into()],
+                parameter_types: vec!["int".into()],
+                return_type: "int".into(),
+                entry: 0,
+                blocks: vec![block(0, vec![
+                    Instruction::Constant { result: 0, value: Constant::Number("1".into()) },
+                ], Terminator::Return(Some(0)))],
+            },
+            IrFunction {
+                name: "choose".into(),
+                parameters: vec!["value".into()],
+                parameter_types: vec!["string".into()],
+                return_type: "string".into(),
+                entry: 0,
+                blocks: vec![block(0, vec![
+                    Instruction::Constant { result: 0, value: Constant::String("ok".into()) },
+                ], Terminator::Return(Some(0)))],
+            },
+            IrFunction {
+                name: "caller".into(),
+                parameters: vec![],
+                parameter_types: vec![],
+                return_type: "string".into(),
+                entry: 0,
+                blocks: vec![block(0, vec![
+                    Instruction::Constant { result: 0, value: Constant::String("input".into()) },
+                    Instruction::Call { result: 1, callee: "choose".into(), receiver: None, arguments: vec![0] },
+                ], Terminator::Return(Some(1)))],
+            },
+        ]};
+        assert!(verify(&module).is_ok());
+    }
+
+    #[test]
+    fn rejects_return_type_incompatible_with_selected_overload_result() {
+        let module = IrModule { functions: vec![
+            IrFunction {
+                name: "choose".into(),
+                parameters: vec!["value".into()],
+                parameter_types: vec!["string".into()],
+                return_type: "string".into(),
+                entry: 0,
+                blocks: vec![block(0, vec![
+                    Instruction::Constant { result: 0, value: Constant::String("ok".into()) },
+                ], Terminator::Return(Some(0)))],
+            },
+            IrFunction {
+                name: "caller".into(),
+                parameters: vec![],
+                parameter_types: vec![],
+                return_type: "int".into(),
+                entry: 0,
+                blocks: vec![block(0, vec![
+                    Instruction::Constant { result: 0, value: Constant::String("input".into()) },
+                    Instruction::Call { result: 1, callee: "choose".into(), receiver: None, arguments: vec![0] },
+                ], Terminator::Return(Some(1)))],
+            },
+        ]};
+        assert!(verify(&module).unwrap_err().message.contains("known type String"));
     }
 
     #[test]

@@ -8,6 +8,28 @@ The compiler performs structural semantic checks, primitive and class-aware type
 
 An initial control-flow IR lowers functions, methods and constructors into numbered basic blocks. Its verifier checks block structure, value definitions and uses, dominance, return-value presence, unique parameter names, and a limited set of operand types when operands are direct constants. It validates Boolean branch conditions, numeric arithmetic/comparison operands, Boolean logical operands, and supported unary operators. It cannot infer types for values from loads, calls, fields, arrays, or object construction; this is not yet a complete typed IR. The optimizer performs constant folding, cross-block propagation for immutable temporaries, constant-branch simplification and unreachable-block pruning. A bounded verified-IR interpreter executes a supported subset. Signed 64-bit integer addition, subtraction, multiplication, division, remainder, and unary negation use checked operations; overflow produces a runtime error instead of wrapping or panicking. Division by zero is rejected explicitly. Floating-point operations retain floating-point behavior. There is not yet a native code-generation backend or native executable output.
 
+## Increment and decrement
+
+Prefix and postfix `++` and `--` operators are supported for numeric variables, fields, properties with both getter and setter, and array elements. The destination is evaluated once. Prefix forms return the updated value; postfix forms return the value from before the update. Integer overflow follows the checked signed 64-bit arithmetic rules.
+
+```raphoc
+void main()
+{
+    int value = 5;
+    print(value++); // 5
+    print(++value); // 7
+}
+```
+
+```raphoc
+تهی آغاز()
+{
+    عدد مقدار = ۵؛
+    چاپ(مقدار++)؛
+    چاپ(++مقدار)؛
+}
+```
+
 ## Compound remainder assignment
 
 The `%=` operator applies integer or floating-point remainder and stores the result back into the original assignable target. The target is evaluated once, before the right-hand operand. Both operands must be numeric; remainder by zero and signed 64-bit integer overflow are runtime errors.

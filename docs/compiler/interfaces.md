@@ -132,8 +132,7 @@ The checker validates that every name in the implements list resolves to an inte
 
 ## Current limits
 
-- A class has one declared base slot. It can extend one class or implement one interface; multiple interface lists and simultaneous class-plus-interface inheritance are not implemented.
-- An interface can extend one interface.
+- A class can extend one base class and implement multiple interfaces. An interface can extend one interface.
 - Interface fields, default method bodies, static interface methods, generic contracts, and explicit interface implementations are not supported.
 - Interface dispatch is currently implemented in the verified-IR interpreter. A native backend does not exist yet.
 

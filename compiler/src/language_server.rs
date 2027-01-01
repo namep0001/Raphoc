@@ -173,7 +173,7 @@ fn completion(document: &Document, params: &Value) -> Value {
                         for item in program.items {
                             let (name, members) = match item {
                                 crate::parser::Item::Class { name, members, .. }
-                                | crate::parser::Item::Struct { name, members }
+                                | crate::parser::Item::Struct { name, members, .. }
                                 | crate::parser::Item::Interface { name, members, .. } => (name, members),
                                 _ => continue,
                             };

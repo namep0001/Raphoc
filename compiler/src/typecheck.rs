@@ -681,15 +681,14 @@ fn infer(expression: &Expr, context: &mut Context<'_>) -> Result<Type, TypeError
                             return Err(type_error(format!("ویژگی «{property_name}» فقط خواندنی است")));
                         }
                     }
+                    let bitwise_assignment = matches!(operator.as_str(), "&=" | "|=" | "^=" | "<<=" | ">>=");
+                    if bitwise_assignment && (left_type != Type::Int || right_type != Type::Int) {
+                        return Err(type_error("عملگرهای بیتی و جابه‌جایی تنها به دو مقدار عدد صحیح نیاز دارند"));
+                    }
                     if !expression_compatible(&left_type, right, &right_type, context)? {
                         return Err(type_error(format!("نمی‌توان مقدار {:?} را به {:?} نسبت داد", right_type, left_type)));
                     }
-                    let bitwise_assignment = matches!(operator.as_str(), "&=" | "|=" | "^=" | "<<=" | ">>=");
-                    if bitwise_assignment {
-                        if left_type != Type::Int || right_type != Type::Int {
-                            return Err(type_error("عملگرهای بیتی و جابه‌جایی تنها به دو مقدار عدد صحیح نیاز دارند"));
-                        }
-                    } else if operator != "=" && !numeric(&left_type) && !(operator == "+=" && left_type == Type::String) {
+                    if operator != "=" && !bitwise_assignment && !numeric(&left_type) && !(operator == "+=" && left_type == Type::String) {
                         return Err(type_error("این عملگر انتساب برای این گونه‌ها معتبر نیست"));
                     }
                     Ok(left_type)

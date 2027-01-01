@@ -12,7 +12,7 @@ interface IMovable
     int Speed();
 }
 
-class Player : IMovable
+class Player implements IMovable
 {
     int Speed()
     {
@@ -35,7 +35,7 @@ Persian syntax uses the same compiler and runtime pipeline:
     عدد سرعت()؛
 }
 
-رده بازیکن : حرکت
+رده بازیکن پیاده‌سازی حرکت
 {
     عدد سرعت()
     {
@@ -56,7 +56,7 @@ Calls made through an interface-typed variable are dispatched by the runtime obj
 
 ## Interface inheritance
 
-An interface may extend one other interface. A concrete class implementing the derived interface must implement methods declared by it and all inherited interface contracts.
+An interface may extend one other interface. A class may inherit one base class and implement any number of interfaces using an implements clause. A concrete class must satisfy every declared interface and all inherited interface contracts. Methods inherited from its base class can satisfy an interface contract.
 
 ```raphoc
 interface IRead
@@ -69,12 +69,41 @@ interface IReadWrite : IRead
     void Write(int value);
 }
 
-class MemoryCell : IReadWrite
+class MemoryCell implements IReadWrite
 {
     int Read() { return 0; }
     void Write(int value) { }
 }
 ```
+
+## Multiple interfaces and class inheritance
+
+The class base and interface contracts are separate parts of the declaration:
+
+```raphoc
+interface IReadable { int Read(); }
+interface IWritable { void Write(int value); }
+class Buffer : Storage implements IReadable, IWritable
+{
+    int Read() { return 1; }
+    void Write(int value) { }
+}
+```
+
+The Persian equivalent uses the پیاده‌سازی keyword:
+
+```raphoc
+رده انبار {}
+پیمان خواندنی { عدد بخوان()؛ }
+پیمان نوشتنی { تهی بنویس(عدد مقدار)؛ }
+رده بافر : انبار پیاده‌سازی خواندنی، نوشتنی
+{
+    عدد بخوان() { بازگردان ۱؛ }
+    تهی بنویس(عدد مقدار) {}
+}
+```
+
+The checker validates that every name in the implements list resolves to an interface, checks every contract, follows transitive interface inheritance, and recognizes implementations inherited from the base class. Assignability and overload conversion consider the full class/interface ancestry graph.
 
 ## Current limits
 

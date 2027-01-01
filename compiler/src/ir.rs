@@ -592,7 +592,7 @@ fn class_field_names(members: &[Member]) -> HashSet<String> {
     }).collect()
 }
 
-fn default_field_value(ty: &str) -> Expr {
+fn default_field_value(ty: &str, struct_types: &HashSet<String>) -> Expr {\n    if struct_types.contains(ty) {\n        return Expr::New { ty: ty.to_string(), arguments: Vec::new() };\n    }
     match ty {
         "int" | "عدد" => Expr::Number("0".into()),
         "float" | "اعشاری" | "double" | "دوریز" => Expr::Number("0.0".into()),
@@ -602,13 +602,13 @@ fn default_field_value(ty: &str) -> Expr {
     }
 }
 
-fn field_initializers(members: &[Member]) -> Vec<Statement> {
+fn field_initializers(members: &[Member], struct_types: &HashSet<String>) -> Vec<Statement> {
     members.iter().filter_map(|member| {
         let (name, value) = match member {
             Member::Field { name, ty, initializer } => {
-                (name, initializer.clone().unwrap_or_else(|| default_field_value(ty)))
+                (name, initializer.clone().unwrap_or_else(|| default_field_value(ty, struct_types)))
             }
-            Member::Property { name, ty, .. } => (name, default_field_value(ty)),
+            Member::Property { name, ty, .. } => (name, default_field_value(ty, struct_types)),
             _ => return None,
         };
         Some(Statement::Expression(Expr::Binary {
@@ -636,9 +636,9 @@ fn collect_initialization_statements(
         return Vec::new();
     };
     let mut statements = base.as_deref()
-        .map(|base| collect_initialization_statements(base, definitions, visiting, true))
+        .map(|base| collect_initialization_statements(base, definitions, visiting, true, struct_types))
         .unwrap_or_default();
-    statements.extend(field_initializers(members));
+    statements.extend(field_initializers(members, struct_types));
 
     let constructors: Vec<_> = members.iter().filter_map(|member| match member {
         Member::Constructor { parameters, body } => Some((parameters, body)),
@@ -705,7 +705,7 @@ pub fn lower(program: &Program) -> IrModule {
                     Member::Method(function) => Some(function.name.clone()),
                     _ => None,
                 }).collect();
-                let initializers = collect_initialization_statements(name, &definitions, &mut HashSet::new(), false);
+                let initializers = collect_initialization_statements(name, &definitions, &mut HashSet::new(), false, &module.struct_types.iter().cloned().collect());
                 let constructors: Vec<_> = members.iter().filter_map(|member| {
                     if let Member::Constructor { parameters, body } = member {
                         let mut combined = initializers.clone();
@@ -835,6 +835,12 @@ mod tests {
         let constructor = module.functions.iter().find(|f| f.name == "بازیکن::new").unwrap();
         assert!(constructor.blocks.iter().flat_map(|b| &b.instructions).any(|i| matches!(i, Instruction::SetField { name, .. } if name == "جان")));
         assert!(constructor.blocks.iter().flat_map(|b| &b.instructions).any(|i| matches!(i, Instruction::SetField { name, .. } if name == "زنده")));
+    }
+
+    #[test]
+    fn initializes_nested_struct_fields_with_zero_values() {
+        let module = lower_source("ساختار نقطه { عدد x؛ } ساختار قاب { نقطه درون؛ } تهی آغاز() { قاب مورد = نو قاب()؛ چاپ(مورد.درون.x)؛ }");
+        assert_eq!(crate::interpreter::run(&module).unwrap(), "0\n");
     }
 
     #[test]

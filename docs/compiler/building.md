@@ -4,7 +4,7 @@
 
 The Rust compiler crate contains an early Unicode-aware bilingual lexer and parser for a deliberately limited language subset. It supports imports, classes, structs, interfaces, top-level functions, fields, auto-properties, constructors, methods, parameters, blocks, local variables, return statements, conditionals, while/for loops, loop controls, arrays, indexing, object creation and basic expressions.
 
-The compiler performs structural semantic checks, primitive and class-aware type checks, definite-assignment checks, inheritance-aware member lookup, and overload resolution for functions, methods and constructors.
+The compiler performs structural semantic checks, primitive and class-aware type checks, definite-assignment checks, class inheritance, single-interface contracts and dynamic interface dispatch, and overload resolution for functions, methods and constructors.
 
 An initial control-flow IR lowers functions, methods and constructors into numbered basic blocks. Its verifier checks block structure, value definitions and uses, dominance, return-value presence, unique parameter names, and a limited set of operand types when operands are direct constants. It validates Boolean branch conditions, numeric arithmetic/comparison operands, Boolean logical operands, and supported unary operators. It cannot infer types for values from loads, calls, fields, arrays, or object construction; this is not yet a complete typed IR. The optimizer performs constant folding, cross-block propagation for immutable temporaries, constant-branch simplification and unreachable-block pruning. A bounded verified-IR interpreter executes a supported subset. There is not yet a native code-generation backend or native executable output.
 
@@ -46,3 +46,8 @@ Successful validation means that the source fits the implemented subset. It does
 ## Control-flow analysis
 
 See [control-flow and return analysis](control-flow.md) for the non-fallthrough rules used when checking non-void function returns.
+
+
+## Interfaces
+
+See [interfaces and interface dispatch](interfaces.md) for supported interface declarations, implementation checks, inheritance and current limitations.

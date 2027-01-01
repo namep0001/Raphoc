@@ -23,6 +23,7 @@ pub enum Instruction {
     Binary { result: ValueId, operator: String, left: ValueId, right: ValueId },
     NewObject { result: ValueId, ty: String, arguments: Vec<ValueId> },
     GetField { result: ValueId, object: ValueId, name: String },
+    /// Internal lvalue traversal; unlike GetField it preserves a nested struct place.\n    GetFieldRef { result: ValueId, object: ValueId, name: String },
     SetField { object: ValueId, name: String, value: ValueId },
     Call { result: ValueId, callee: String, receiver: Option<ValueId>, arguments: Vec<ValueId> },
     CallIndirect { result: ValueId, callee: ValueId, arguments: Vec<ValueId> },
@@ -333,6 +334,19 @@ impl FunctionLowerer {
         let result = self.new_value();
         self.emit(Instruction::Constant { result, value });
         result
+    }
+
+    fn lower_lvalue_object(&mut self, expression: &Expr) -> ValueId {
+        match expression {
+            Expr::Located { expression, .. } | Expr::Group(expression) => self.lower_lvalue_object(expression),
+            Expr::Member { object, name } => {
+                let object = self.lower_lvalue_object(object);
+                let result = self.new_value();
+                self.emit(Instruction::GetFieldRef { result, object, name: name.clone() });
+                result
+            }
+            _ => self.lower_expression(expression),
+        }
     }
 
     fn prepare_target(&mut self, target: &Expr) -> PreparedTarget {

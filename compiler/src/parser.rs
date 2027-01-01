@@ -617,7 +617,7 @@ impl Parser {
         }
         if self.take_symbol("!") || self.take_symbol("-") || self.take_symbol("+") {
             let operator = self.previous().lexeme.clone();
-            let operand = self.parse_expression(8)?;
+            let operand = self.parse_expression(12)?;
             return Ok(Expr::Unary { operator, operand: Box::new(operand) });
         }
         if self.take_symbol("(") {
@@ -650,6 +650,13 @@ impl Parser {
             _ => return Err(ParseError { message: "این نشانه نمی‌تواند آغازگر عبارت باشد".into(), line: token.line, column: token.column }),
         })
     }
+    #[test]
+    fn parses_bitwise_precedence_and_compound_assignments() {
+        let source = "تهی آغاز() { عدد مقدار = ~۱ & ۳ | ۴ ^ ۲ << ۱؛ مقدار &= ۷؛ مقدار |= ۲؛ مقدار ^= ۱؛ مقدار <<= ۱؛ مقدار >>= ۲؛ }";
+        let program = Parser::new(lex(source).unwrap()).parse_program().unwrap();
+        assert_eq!(program.items.len(), 1);
+    }
+
 }
 
 #[cfg(test)]

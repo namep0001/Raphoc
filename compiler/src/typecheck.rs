@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use crate::parser::{Expr, Function, Item, Member, Program, Statement};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -774,14 +774,14 @@ fn conversion_cost(expected: &Type, actual: &Type, classes: &HashMap<String, Cla
         (Type::Float, Type::Int) | (Type::Double, Type::Float) => Some(1),
         (Type::Double, Type::Int) => Some(2),
         (Type::Named(base), Type::Named(derived)) if is_subtype(derived, base, classes) => {
-            let mut pending = vec![(derived.as_str(), 0u32)];
+            let mut pending = VecDeque::from([(derived.as_str(), 0u32)]);
             let mut visited = HashSet::new();
-            while let Some((current, distance)) = pending.pop() {
+            while let Some((current, distance)) = pending.pop_front() {
                 if current == base { return Some(2 + distance.max(1)); }
                 if !visited.insert(current.to_string()) { continue; }
                 if let Some(info) = classes.get(current) {
-                    if let Some(parent) = info.base.as_deref() { pending.push((parent, distance + 1)); }
-                    for interface in &info.interfaces { pending.push((interface.as_str(), distance + 1)); }
+                    if let Some(parent) = info.base.as_deref() { pending.push_back((parent, distance + 1)); }
+                    for interface in &info.interfaces { pending.push_back((interface.as_str(), distance + 1)); }
                 }
             }
             None

@@ -1908,7 +1908,7 @@ mod tests {
 
     #[test]
     fn rejects_variable_initialized_on_only_one_if_branch() {
-        let source = "رده برنامه { تهی آغاز() { عدد شمار؛ اگر (درست) { شمار = ۱؛ } چاپ(شمار)؛ } }";
+        let source = "رده برنامه { تهی آغاز(درست‌نما شرط) { عدد شمار؛ اگر (شرط) { شمار = ۱؛ } چاپ(شمار)؛ } }";
         assert!(compile_check(source).is_err());
     }
 
@@ -2069,7 +2069,7 @@ mod tests {
     }
     #[test]
     fn ignores_returning_if_branch_when_checking_definite_assignment() {
-        let source = "رده برنامه { تهی آغاز() { عدد شمار؛ اگر (درست) { بازگردان؛ } وگرنه { شمار = ۱؛ } چاپ(شمار)؛ } }";
+        let source = "رده برنامه { تهی آغاز(درست‌نما شرط) { عدد شمار؛ اگر (شرط) { بازگردان؛ } وگرنه { شمار = ۱؛ } چاپ(شمار)؛ } }";
         assert!(compile_check(source).is_ok());
     }
 

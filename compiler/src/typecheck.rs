@@ -574,6 +574,9 @@ fn infer_assignment_target(expression: &Expr, context: &mut Context<'_>) -> Resu
 
 fn infer_member_receiver(expression: &Expr, context: &mut Context<'_>) -> Result<Type, TypeError> {
     if let Expr::Name(name) = unlocated(expression) {
+        if !context.is_local(name) && context.classes.contains_key(name) {
+            return Ok(Type::Named(name.clone()));
+        }
         if !context.is_local(name)
             && context.lookup(name) == Type::Unknown
             && context.allow_unresolved_external

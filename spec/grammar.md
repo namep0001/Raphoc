@@ -39,6 +39,7 @@ block          = "{" { statement } "}" ;
 statement      = block | "return" [ expression ] ";"
                | "if" "(" expression ")" statement [ "else" statement ]
                | "while" "(" expression ")" statement
+               | "do" statement "while" "(" expression ")" ";"
                | "for" "(" [ for-initializer ] ";" [ expression ] ";" [ expression ] ")" statement
                | "break" ";" | "continue" ";"
                | type identifier [ "=" expression ] ";"
@@ -48,19 +49,19 @@ expression     = prefix { postfix | binary-operation } ;
 prefix         = identifier | number | string | character | boolean | null | "this"
                | "new" type "(" [ arguments ] ")"
                | "[" [ arguments ] "]"
-               | ( "!" | "-" | "+" ) expression
+               | ( "!" | "-" | "+" | "~" | "++" | "--" ) expression
                | "(" expression ")" ;
-postfix        = "." identifier | "(" [ arguments ] ")" | "[" expression "]" ;
+postfix        = "." identifier | "(" [ arguments ] ")" | "[" expression "]" | "++" | "--" ;
 arguments      = expression { "," expression } ;
 ```
 
-The grammar above uses canonical English token names for readability. Persian source uses the equivalent Persian spellings listed in [the Persian language specification](persian-language.md). The parser also accepts constructors whose name matches the containing class and counted `for` loops with optional initializer, condition and increment clauses. It recognizes `break` and `continue` statements and rejects them outside a loop. Auto-properties with `get`/`set` or `دریافت`/`گماردن` accessors are supported; accessor bodies are currently skipped rather than semantically compiled. The parser supports array literals, indexed access and repeated array type suffixes such as `int[]` and `بازیکن[][]`. The type checker enforces invariant element types for mutable arrays; full collection semantics are not implemented. It does not yet support generic types, exceptions or lambdas. Interface declarations currently support method signatures only; interface conformance and implementation checking are not yet available.
+The grammar above uses canonical English token names for readability. Persian source uses the equivalent Persian spellings listed in [the Persian language specification](persian-language.md). The parser also accepts constructors whose name matches the containing class, counted `for` loops with optional initializer, condition and increment clauses, and `do … while` loops whose body executes before the condition is tested. Prefix and postfix increment/decrement operators are supported for numeric assignable expressions. It recognizes `break` and `continue` statements and rejects them outside a loop. Auto-properties with `get`/`set` or `دریافت`/`گماردن` accessors are supported; accessor bodies are currently skipped rather than semantically compiled. The parser supports array literals, indexed access and repeated array type suffixes such as `int[]` and `بازیکن[][]`. The type checker enforces invariant element types for mutable arrays; full collection semantics are not implemented. It does not yet support generic types, exceptions or lambdas. Interface declarations currently support method signatures only; interface conformance and implementation checking are not yet available.
 
 ## Expression precedence
 
 From lowest to highest:
 
-1. Assignment: `=`, `+=`, `-=`, `*=`, `/=` (right associative).
+1. Assignment: `=`, `+=`, `-=`, `*=`, `/=`, `%=`, `&=`, `|=`, `^=`, `<<=`, `>>=` (right associative).
 2. Logical OR: `||`.
 3. Logical AND: `&&`.
 4. Equality: `==`, `!=`.

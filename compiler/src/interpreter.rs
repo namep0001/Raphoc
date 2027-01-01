@@ -819,7 +819,7 @@ mod tests {
     #[test]
     fn executes_remainder_assignment() {
         let source = "تهی آغاز() { عدد مقدار = ۱۷؛ مقدار %= ۵؛ چاپ(مقدار)؛ مقدار %= ۲؛ چاپ(مقدار)؛ }";
-        assert_eq!(execute(source).unwrap(), "2\\n0\\n");
+        assert_eq!(execute(source).unwrap(), "2\n0\n");
     }
 
     #[test]

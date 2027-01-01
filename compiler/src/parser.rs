@@ -692,6 +692,13 @@ mod tests {
         assert!(matches!(program.items[1], Item::Interface { .. }));
     }
     #[test]
+    fn preserves_interface_inheritance_in_the_syntax_tree() {
+        let source = "پیمان پایه { تهی اجرا()؛ } پیمان پیشرفته : پایه { تهی توقف()؛ }";
+        let program = Parser::new(lex(source).unwrap()).parse_program().unwrap();
+        assert!(matches!(&program.items[1], Item::Interface { base: Some(base), .. } if base == "پایه"));
+    }
+
+    #[test]
     fn rejects_interface_method_bodies_until_default_interface_methods_exist() {
         let source = "پیمان حرکت { تهی جابه‌جا() {} }";
         assert!(Parser::new(lex(source).unwrap()).parse_program().is_err());

@@ -57,6 +57,14 @@ arguments      = expression { "," expression } ;
 
 The grammar above uses canonical English token names for readability. Persian source uses the equivalent Persian spellings listed in [the Persian language specification](persian-language.md). The parser also accepts constructors whose name matches the containing class, counted `for` loops with optional initializer, condition and increment clauses, and `do … while` loops whose body executes before the condition is tested. Prefix and postfix increment/decrement operators are supported for numeric assignable expressions. It recognizes `break` and `continue` statements and rejects them outside a loop. Auto-properties with `get`/`set` or `دریافت`/`گماردن` accessors are supported; accessor bodies are currently skipped rather than semantically compiled. The parser supports array literals, indexed access and repeated array type suffixes such as `int[]` and `بازیکن[][]`. The type checker enforces invariant element types for mutable arrays; full collection semantics are not implemented. It does not yet support generic types, exceptions or lambdas. Interface declarations currently support method signatures only; interface conformance and implementation checking are not yet available.
 
+## Conditional expressions
+
+The conditional expression evaluates its condition first, then evaluates exactly one branch. Its condition must be Boolean. The selected branch determines the resulting value; branch types must be compatible. Nested conditionals associate from right to left.
+
+```raphoc
+int larger = left > right ? left : right;
+```
+
 ## Expression precedence
 
 From lowest to highest, matching the parser:

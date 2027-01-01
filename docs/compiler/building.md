@@ -29,8 +29,8 @@ Persian source may use Persian decimal digits with the same prefixes:
 ```raphoc
 تهی آغاز()
 {
-    عدد پرچم = ۰b۱۰۱۰؛
-    چاپ(پرچم & ۰xFF)؛
+    عدد پرچم = 0b۱۰۱۰؛
+    چاپ(پرچم & 0xFF)؛
 }
 ```
 

@@ -25,7 +25,30 @@ void main()
 }
 ```
 
-The Persian syntax uses `ساختار`, `عدد`, `بازگردان`, and `آغاز`.
+The Persian syntax uses `ساختار`, `عدد`, `بازگردان`, and `آغاز`. Structs may also implement multiple interfaces using `پیاده‌سازی`; their concrete methods dispatch through interface-typed references.
+
+## Interface contracts
+
+Structs can implement multiple interfaces. Interface assignment still copies the struct value at the assignment boundary, while method calls dispatch to the concrete struct implementation.
+
+```raphoc
+interface IPosition
+{
+    int ReadX();
+}
+
+struct Point implements IPosition
+{
+    int X;
+    int ReadX() { return X; }
+}
+
+void main()
+{
+    IPosition position = new Point();
+    print(position.ReadX());
+}
+```
 
 ## Copy boundaries
 

@@ -8,6 +8,39 @@ The compiler performs structural semantic checks, primitive and class-aware type
 
 An initial control-flow IR lowers functions, methods and constructors into numbered basic blocks. Its verifier checks block structure, value definitions and uses, dominance, return-value presence, unique parameter names, and a limited set of operand types when operands are direct constants. It validates Boolean branch conditions, numeric arithmetic/comparison operands, Boolean logical operands, and supported unary operators. It cannot infer types for values from loads, calls, fields, arrays, or object construction; this is not yet a complete typed IR. The optimizer performs constant folding, cross-block propagation for immutable temporaries, constant-branch simplification and unreachable-block pruning. A bounded verified-IR interpreter executes a supported subset. Signed 64-bit integer addition, subtraction, multiplication, division, remainder, and unary negation use checked operations; overflow produces a runtime error instead of wrapping or panicking. Division by zero is rejected explicitly. Floating-point operations retain floating-point behavior. There is not yet a native code-generation backend or native executable output.
 
+## Integer bitwise operations
+
+Integer values support bitwise AND (`&`), OR (`|`), XOR (`^`), complement (`~`), left shift (`<<`), and arithmetic right shift (`>>`). These operators require signed 64-bit integer operands. Shift counts are reduced modulo 64, and right shift preserves the sign bit. Compound assignments `&=`, `|=`, `^=`, `<<=`, and `>>=` evaluate the destination once.
+
+```raphoc
+void main()
+{
+    int flags = 5;
+    print(flags & 3);  // 1
+    print(flags | 2);  // 7
+    print(flags ^ 3);  // 6
+    print(1 << 4);     // 16
+    print(-16 >> 2);   // -4
+    print(~0);         // -1
+    flags <<= 2;
+}
+```
+
+Persian source uses the same operators:
+
+```raphoc
+تهی آغاز()
+{
+    عدد پرچم = ۵؛
+    چاپ(پرچم & ۳)؛
+    چاپ(پرچم | ۲)؛
+    چاپ(پرچم ^ ۳)؛
+    چاپ(۱ << ۴)؛
+    چاپ(-۱۶ >> ۲)؛
+    چاپ(~۰)؛
+}
+```
+
 ## Increment and decrement
 
 Prefix and postfix `++` and `--` operators are supported for numeric variables, fields, properties with both getter and setter, and array elements. The destination is evaluated once. Prefix forms return the updated value; postfix forms return the value from before the update. Integer overflow follows the checked signed 64-bit arithmetic rules.

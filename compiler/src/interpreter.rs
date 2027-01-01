@@ -855,8 +855,8 @@ mod tests {
 
     #[test]
     fn executes_bitwise_operations_and_signed_shifts() {
-        let source = "تهی آغاز() { چاپ(۵ & ۳)؛ چاپ(۵ | ۲)؛ چاپ(۵ ^ ۳)؛ چاپ(۱ << ۴)؛ چاپ(-۱۶ >> ۲)؛ چاپ(~۰)؛ }";
-        assert_eq!(execute(source).unwrap(), "1\n7\n6\n16\n-4\n-1\n");
+        let source = "تهی آغاز() { چاپ(۵ & ۳)؛ چاپ(۵ | ۲)؛ چاپ(۵ ^ ۳)؛ چاپ(۱ << ۴)؛ چاپ(-۱۶ >> ۲)؛ چاپ(~۰)؛ چاپ(~۱ & ۳ | ۴ ^ ۲ << ۱)؛ }";
+        assert_eq!(execute(source).unwrap(), "1\n7\n6\n16\n-4\n-1\n2\n");
     }
 
     #[test]

@@ -192,7 +192,7 @@ pub fn validate(program: &Program) -> Result<(), SemanticError> {
             }
             Item::Class { name, members, .. }
             | Item::Struct { name, members }
-            | Item::Interface { name, members } => {
+            | Item::Interface { name, members, .. } => {
                 if !classes.insert(name.as_str()) {
                     return Err(SemanticError::unknown(format!(
                         "ردهٔ «{name}» دوبار تعریف شده است"

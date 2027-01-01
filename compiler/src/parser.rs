@@ -230,6 +230,9 @@ impl Parser {
             }
             if self.peek().is_some_and(|t| t.kind == TokenKind::Identifier && t.lexeme == name)
                 && self.peek_n(1).is_some_and(|t| t.kind == TokenKind::Symbol && t.lexeme == "(") {
+                if kind == "interface" {
+                    return Err(self.error("پیمان نمی‌تواند سازنده تعریف کند"));
+                }
                 if is_static { return Err(self.error("سازنده نمی‌تواند ایستا باشد")); }
                 self.advance();
                 self.advance();
@@ -627,6 +630,13 @@ impl Parser {
 mod tests {
     use super::{Item, Member, Parser, Statement};
     use crate::lexer::lex;
+
+    #[test]
+    fn rejects_interface_constructors() {
+        let source = "پیمان حرکت { حرکت()؛ }";
+        let tokens = lex(source).unwrap();
+        assert!(Parser::new(tokens).parse_program().is_err());
+    }
 
     #[test]
     fn parses_persian_class_and_method() {

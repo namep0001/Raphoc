@@ -724,12 +724,16 @@ fn resolve_overload(candidates: &[MethodInfo], arguments: &[Expr], context: &mut
     Ok(matches.remove(0).1)
 }
 
-fn is_literal_true(expression: &Expr) -> bool {
+fn literal_boolean(expression: &Expr) -> Option<bool> {
     match unlocated(expression) {
-        Expr::Boolean(true) => true,
-        Expr::Group(inner) => is_literal_true(inner),
-        _ => false,
+        Expr::Boolean(value) => Some(*value),
+        Expr::Group(inner) => literal_boolean(inner),
+        _ => None,
     }
+}
+
+fn is_literal_true(expression: &Expr) -> bool {
+    literal_boolean(expression) == Some(true)
 }
 
 fn contains_break_for_current_loop(statement: &Statement) -> bool {
@@ -737,9 +741,13 @@ fn contains_break_for_current_loop(statement: &Statement) -> bool {
         Statement::Located { statement, .. } => contains_break_for_current_loop(statement),
         Statement::Break => true,
         Statement::Block(statements) => statements.iter().any(contains_break_for_current_loop),
-        Statement::If { then_branch, else_branch, .. } => {
-            contains_break_for_current_loop(then_branch)
-                || else_branch.as_deref().is_some_and(contains_break_for_current_loop)
+        Statement::If { condition, then_branch, else_branch } => {
+            match literal_boolean(condition) {
+                Some(true) => contains_break_for_current_loop(then_branch),
+                Some(false) => else_branch.as_deref().is_some_and(contains_break_for_current_loop),
+                None => contains_break_for_current_loop(then_branch)
+                    || else_branch.as_deref().is_some_and(contains_break_for_current_loop),
+            }
         }
         // A break inside a nested loop belongs to that loop, not this one.
         Statement::While { .. } | Statement::For { .. } => false,
@@ -761,11 +769,17 @@ fn statement_can_fall_through(statement: &Statement) -> bool {
         Statement::Located { statement, .. } => statement_can_fall_through(statement),
         Statement::Return(_) | Statement::Break | Statement::Continue => false,
         Statement::Block(statements) => statements_can_fall_through(statements),
-        Statement::If { then_branch, else_branch: Some(else_branch), .. } => {
-            statement_can_fall_through(then_branch)
-                || statement_can_fall_through(else_branch)
+        Statement::If { condition, then_branch, else_branch } => {
+            match literal_boolean(condition) {
+                Some(true) => statement_can_fall_through(then_branch),
+                Some(false) => else_branch.as_deref().is_none_or(statement_can_fall_through),
+                None => match else_branch {
+                    Some(else_branch) => statement_can_fall_through(then_branch)
+                        || statement_can_fall_through(else_branch),
+                    None => true,
+                },
+            }
         }
-        Statement::If { else_branch: None, .. } => true,
         Statement::While { condition, body } => {
             !(is_literal_true(condition) && !contains_break_for_current_loop(body))
         }
@@ -1964,6 +1978,24 @@ mod tests {
     #[test]
     fn recognizes_parenthesized_literal_true_loop_conditions() {
         let source = "همگانی عدد پاسخ() { تاوقتی (((درست))) { بازگردان ۱؛ } }";
+        assert!(compile_check(source).is_ok());
+    }
+
+    #[test]
+    fn recognizes_constant_true_if_as_a_guaranteed_return_path() {
+        let source = "همگانی عدد پاسخ() { اگر (درست) بازگردان ۱؛ }";
+        assert!(compile_check(source).is_ok());
+    }
+
+    #[test]
+    fn does_not_count_a_constant_false_return_branch() {
+        let source = "همگانی عدد پاسخ() { اگر (نادرست) بازگردان ۱؛ }";
+        assert!(compile_check(source).is_err());
+    }
+
+    #[test]
+    fn ignores_unreachable_breaks_in_constant_false_branches() {
+        let source = "همگانی عدد پاسخ() { تاوقتی (درست) { اگر (نادرست) بشکن؛ ادامه؛ } }";
         assert!(compile_check(source).is_ok());
     }
 

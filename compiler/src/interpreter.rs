@@ -1,6 +1,6 @@
 use crate::ir::{Constant, Instruction, IrFunction, IrModule, Terminator, ValueId};
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::rc::Rc;
 
@@ -97,6 +97,7 @@ fn argument_conversion_cost(value: &Value, target_type: &str) -> Option<u32> {
 
 struct Interpreter<'a> {
     functions: HashMap<&'a str, Vec<&'a IrFunction>>,
+    struct_types: HashSet<String>,
     steps: usize,
     depth: usize,
     output: String,
@@ -106,7 +107,34 @@ impl<'a> Interpreter<'a> {
     fn new(module: &'a IrModule) -> Self {
         let mut functions: HashMap<&str, Vec<&IrFunction>> = HashMap::new();
         for f in &module.functions { functions.entry(&f.name).or_default().push(f); }
-        Self { functions, steps: 0, depth: 0, output: String::new() }
+        Self {
+            functions,
+            struct_types: module.struct_types.iter().cloned().collect(),
+            steps: 0,
+            depth: 0,
+            output: String::new(),
+        }
+    }
+    fn copy_value(&self, value: &Value) -> Value {
+        fn copy_struct(value: &Value, struct_types: &HashSet<String>, visiting: &mut HashSet<usize>) -> Value {
+            match value {
+                Value::Object(object) => {
+                    let pointer = Rc::as_ptr(object) as usize;
+                    let borrowed = object.borrow();
+                    if !struct_types.contains(&borrowed.0) || !visiting.insert(pointer) {
+                        return value.clone();
+                    }
+                    let name = borrowed.0.clone();
+                    let fields = borrowed.1.iter()
+                        .map(|(field, value)| (field.clone(), copy_struct(value, struct_types, visiting)))
+                        .collect();
+                    visiting.remove(&pointer);
+                    Value::Object(Rc::new(RefCell::new((name, fields))))
+                }
+                _ => value.clone(),
+            }
+        }
+        copy_struct(value, &self.struct_types, &mut HashSet::new())
     }
     fn tick(&mut self) -> Result<(), RuntimeError> {
         self.steps += 1;
@@ -118,6 +146,7 @@ impl<'a> Interpreter<'a> {
             return Err(RuntimeError::new(format!("تابع {} تعداد ورودی نادرست دارد", f.name)));
         }
         self.depth += 1;
+        let args = args.iter().map(|value| self.copy_value(value)).collect();
         let result = self.execute(f, args, receiver);
         self.depth -= 1;
         result
@@ -185,14 +214,14 @@ impl<'a> Interpreter<'a> {
                     Instruction::Constant { result, value } => { values.insert(*result, constant(value)?); }
                     Instruction::Load { result, name } => {
                         let value = locals.get(name).cloned().or_else(|| receiver.as_ref().and_then(|r| match r {
-                            Value::Object(o) => o.borrow().1.get(name).cloned(), _ => None,
+                            Value::Object(o) => o.borrow().1.get(name).map(|value| self.copy_value(value)), _ => None,
                         })).ok_or_else(|| RuntimeError::new(format!("متغیر «{name}» مقداردهی نشده است")))?;
                         values.insert(*result, value);
                     }
                     Instruction::LoadThis { result } => {
                         values.insert(*result, receiver.clone().ok_or_else(|| RuntimeError::new("این بیرون از روش نمونه‌ای استفاده شده است"))?);
                     }
-                    Instruction::Store { name, value } => { locals.insert(name.clone(), get(&values, *value)?.clone()); }
+                    Instruction::Store { name, value } => { locals.insert(name.clone(), self.copy_value(get(&values, *value)?)); }
                     Instruction::Unary { result, operator, operand } => {
                         let v = get(&values, *operand)?;
                         let out = match operator.as_str() {
@@ -222,7 +251,7 @@ impl<'a> Interpreter<'a> {
                     Instruction::GetField { result, object, name } => {
                         let object = get(&values, *object)?;
                         let value = match object {
-                            Value::Object(o) => o.borrow().1.get(name).cloned().ok_or_else(|| RuntimeError::new(format!("ویژگی «{name}» مقداردهی نشده است")))?,
+                            Value::Object(o) => self.copy_value(&o.borrow().1.get(name).cloned().ok_or_else(|| RuntimeError::new(format!("ویژگی «{name}» مقداردهی نشده است")))?),
                             Value::Null => return Err(RuntimeError::new("دسترسی به ویژگی از راه ارجاع تهی")),
                             _ => return Err(RuntimeError::new("این مقدار شیء نیست")),
                         };
@@ -230,7 +259,7 @@ impl<'a> Interpreter<'a> {
                     }
                     Instruction::SetField { object, name, value } => {
                         let object = get(&values, *object)?.clone();
-                        let value = get(&values, *value)?.clone();
+                        let value = self.copy_value(get(&values, *value)?);
                         match object { Value::Object(o) => { o.borrow_mut().1.insert(name.clone(), value); }, _ => return Err(RuntimeError::new("تغییر ویژگی تنها برای شیء مجاز است")) }
                     }
                     Instruction::Call { result, callee, receiver: target, arguments } => {
@@ -241,14 +270,14 @@ impl<'a> Interpreter<'a> {
                     }
                     Instruction::CallIndirect { .. } => return Err(RuntimeError::new("فراخوانی غیرمستقیم هنوز پیاده‌سازی نشده است")),
                     Instruction::MakeArray { result, elements } => {
-                        let items = elements.iter().map(|id| get(&values, *id).cloned()).collect::<Result<Vec<_>, _>>()?;
+                        let items = elements.iter().map(|id| get(&values, *id).map(|value| self.copy_value(value))).collect::<Result<Vec<_>, _>>()?;
                         values.insert(*result, Value::Array(Rc::new(RefCell::new(items))));
                     }
                     Instruction::GetIndex { result, target, index } => {
                         let target = get(&values, *target)?;
                         let index = usize::try_from(get(&values, *index)?.integer()?).unwrap_or(usize::MAX);
                         let value = match target {
-                            Value::Array(a) => a.borrow().get(index).cloned().ok_or_else(|| RuntimeError::new("نمایهٔ آرایه بیرون از محدوده است"))?,
+                            Value::Array(a) => self.copy_value(a.borrow().get(index).ok_or_else(|| RuntimeError::new("نمایهٔ آرایه بیرون از محدوده است"))?),
                             Value::String(s) => s.chars().nth(index).map(Value::Character).ok_or_else(|| RuntimeError::new("نمایهٔ رشته بیرون از محدوده است"))?,
                             _ => return Err(RuntimeError::new("فقط آرایه و رشته قابل نمایه‌گذاری هستند")),
                         };
@@ -257,7 +286,7 @@ impl<'a> Interpreter<'a> {
                     Instruction::SetIndex { target, index, value } => {
                         let target = get(&values, *target)?.clone();
                         let index = usize::try_from(get(&values, *index)?.integer()?).unwrap_or(usize::MAX);
-                        let value = get(&values, *value)?.clone();
+                        let value = self.copy_value(get(&values, *value)?);
                         match target {
                             Value::Array(a) => { let mut a = a.borrow_mut(); *a.get_mut(index).ok_or_else(|| RuntimeError::new("نمایهٔ آرایه بیرون از محدوده است"))? = value; }
                             _ => return Err(RuntimeError::new("فقط خانه‌های آرایه قابل تغییر هستند")),
@@ -266,7 +295,7 @@ impl<'a> Interpreter<'a> {
                 }
             }
             match block.terminator.as_ref().ok_or_else(|| RuntimeError::new("بلوک بدون پایان‌دهندهٔ کنترل جریان"))? {
-                Terminator::Return(id) => return id.map(|id| get(&values, id).cloned()).transpose().map(|v| v.unwrap_or(Value::Null)),
+                Terminator::Return(id) => return id.map(|id| get(&values, id).map(|value| self.copy_value(value))).transpose().map(|v| v.unwrap_or(Value::Null)),
                 Terminator::Jump(target) => block_id = *target,
                 Terminator::Branch { condition, then_block, else_block } => block_id = if get(&values, *condition)?.boolean()? { *then_block } else { *else_block },
                 Terminator::Unreachable => return Err(RuntimeError::new("اجرای مسیر غیرقابل‌دسترس IR")),
@@ -485,6 +514,30 @@ mod tests {
     fn dispatches_methods_inherited_through_interface_contracts() {
         let source = "پیمان پایه { عدد مقدار()؛ } پیمان گسترش‌یافته : پایه { عدد دیگر()؛ } رده ابزار : گسترش‌یافته { عدد مقدار() { بازگردان ۲۰؛ } عدد دیگر() { بازگردان ۲۲؛ } } تهی آغاز() { پایه مورد = نو ابزار()؛ چاپ(مورد.مقدار())؛ }";
         assert_eq!(execute(source).unwrap(), "20\n");
+    }
+
+    #[test]
+    fn struct_assignment_copies_value_instead_of_aliasing() {
+        let source = "ساختار نقطه { عدد x؛ } تهی آغاز() { نقطه الف = نو نقطه()؛ الف.x = ۱؛ نقطه ب = الف؛ ب.x = ۲؛ چاپ(الف.x)؛ چاپ(ب.x)؛ }";
+        assert_eq!(execute(source).unwrap(), "1\n2\n");
+    }
+
+    #[test]
+    fn struct_arguments_are_passed_by_value() {
+        let source = "ساختار نقطه { عدد x؛ } تهی تغییر(نقطه مقدار) { مقدار.x = ۹؛ } تهی آغاز() { نقطه الف = نو نقطه()؛ الف.x = ۱؛ تغییر(الف)؛ چاپ(الف.x)؛ }";
+        assert_eq!(execute(source).unwrap(), "1\n");
+    }
+
+    #[test]
+    fn struct_return_values_are_copied() {
+        let source = "ساختار نقطه { عدد x؛ } نقطه کپی(نقطه مقدار) { بازگردان مقدار؛ } تهی آغاز() { نقطه الف = نو نقطه()؛ الف.x = ۱؛ نقطه ب = کپی(الف)؛ ب.x = ۲؛ چاپ(الف.x)؛ چاپ(ب.x)؛ }";
+        assert_eq!(execute(source).unwrap(), "1\n2\n");
+    }
+
+    #[test]
+    fn nested_struct_fields_are_copied_recursively() {
+        let source = "ساختار نقطه { عدد x؛ } ساختار قاب { نقطه درون؛ } تهی آغاز() { نقطه الف = نو نقطه()؛ الف.x = ۱؛ قاب اول = نو قاب()؛ اول.درون = الف؛ قاب دوم = اول؛ دوم.درون.x = ۲؛ چاپ(اول.درون.x)؛ چاپ(دوم.درون.x)؛ }";
+        assert_eq!(execute(source).unwrap(), "1\n2\n");
     }
 
     #[test] fn runs_persian_entry_and_unicode_output() {

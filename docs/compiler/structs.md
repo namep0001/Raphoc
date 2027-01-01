@@ -38,7 +38,7 @@ A struct value is copied when it is:
 - Inserted into an array or read from an array element.
 - Read from a field containing a struct.
 
-Nested struct fields are copied recursively. Nested member assignment preserves the original lvalue path, so changing a field inside a copied nested struct changes that copy only.
+Nested struct fields are initialized as independent zero-valued struct instances and copied recursively. Nested member assignment preserves the original lvalue path, so changing a field inside a copied nested struct changes that copy only. Recursive by-value layouts are rejected during type checking; arrays and class references can break recursive layouts.
 
 Class instances and arrays retain reference identity when assigned or passed. A struct containing a class reference therefore copies the struct while retaining the referenced class object.
 
@@ -46,4 +46,4 @@ Class instances and arrays retain reference identity when assigned or passed. A 
 
 Struct value-copy semantics are implemented by the verified-IR interpreter. The IR carries the set of declared struct types so runtime copies distinguish structs from classes.
 
-The current implementation does not yet provide native code generation, generic structs, static fields, or complete compile-time layout diagnostics for recursive by-value struct declarations. Structs currently use the same constructor/member syntax as classes, with value-copy behavior applied at the interpreter boundaries above.
+The current implementation does not yet provide native code generation, generic structs, static fields, or generic structs. Structs currently use the same constructor/member syntax as classes, with value-copy behavior applied at the interpreter boundaries above.

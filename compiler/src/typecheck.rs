@@ -1436,7 +1436,7 @@ pub fn check(program: &Program) -> Result<(), TypeError> {
 
     for item in &program.items {
         match item {
-            Item::Class { name, members, .. } | Item::Struct { name, members } | Item::Interface { name, members, .. } => {
+            Item::Class { name, members, .. } | Item::Struct { name, members, .. } | Item::Interface { name, members, .. } => {
                                 for member in members {
                     match member {
                         Member::Field { ty, .. } | Member::Property { ty, .. } => {

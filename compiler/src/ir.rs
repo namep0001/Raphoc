@@ -101,6 +101,7 @@ struct FunctionLowerer {
     fields: HashSet<String>,
     methods: HashSet<String>,
     static_methods: HashSet<String>,
+    class_names: HashSet<String>,
     class_name: Option<String>,
 }
 
@@ -110,6 +111,7 @@ impl FunctionLowerer {
         fields: HashSet<String>,
         methods: HashSet<String>,
         static_methods: HashSet<String>,
+        class_names: HashSet<String>,
         class_name: Option<String>,
     ) -> Self {
         let mut root = HashMap::new();
@@ -130,6 +132,7 @@ impl FunctionLowerer {
             fields,
             methods,
             static_methods,
+            class_names,
             class_name,
         }
     }
@@ -276,7 +279,7 @@ impl FunctionLowerer {
                     Expr::Member { object, name } => {
                         if let Expr::Name(class) = unlocated(object) {
                             let target = format!("{class}::{name}");
-                            if self.static_methods.contains(&target) {
+                            if self.static_methods.contains(&target) || self.class_names.contains(class) {
                                 let arguments = arguments.iter().map(|arg| self.lower_expression(arg)).collect();
                                 let result = self.new_value();
                                 self.emit(Instruction::Call { result, callee: target, receiver: None, arguments });
@@ -602,9 +605,10 @@ fn lower_function(
     fields: HashSet<String>,
     methods: HashSet<String>,
     static_methods: HashSet<String>,
+    class_names: HashSet<String>,
     class_name: Option<String>,
 ) -> IrFunction {
-    FunctionLowerer::new(&function.parameters, fields, methods, static_methods, class_name).finish(function, name)
+    FunctionLowerer::new(&function.parameters, fields, methods, static_methods, class_names, class_name).finish(function, name)
 }
 
 fn class_field_names(members: &[Member]) -> HashSet<String> {
@@ -732,7 +736,7 @@ pub fn lower(program: &Program) -> IrModule {
     for item in &program.items {
         match item {
             Item::Function(function) => {
-                module.functions.push(lower_function(function, function.name.clone(), HashSet::new(), HashSet::new(), static_methods.clone(), None));
+                module.functions.push(lower_function(function, function.name.clone(), HashSet::new(), HashSet::new(), static_methods.clone(), definitions.keys().cloned().collect(), None));
             }
             Item::Class { name, members, .. } | Item::Struct { name, members, .. } => {
                 // Lower the complete inherited member set into each concrete type.
@@ -768,6 +772,7 @@ pub fn lower(program: &Program) -> IrModule {
                                 fields.clone(),
                                 methods.clone(),
                                 static_methods.clone(),
+                                definitions.keys().cloned().collect(),
                                 Some(name.clone()),
                             ));
                         }
@@ -784,7 +789,7 @@ pub fn lower(program: &Program) -> IrModule {
                         column: 1,
                         is_static: false,
                     };
-                    module.functions.push(lower_function(&function, format!("{name}::new"), fields.clone(), methods.clone(), static_methods.clone(), Some(name.clone())));
+                    module.functions.push(lower_function(&function, format!("{name}::new"), fields.clone(), methods.clone(), static_methods.clone(), definitions.keys().cloned().collect(), Some(name.clone())));
                 } else {
                     for (parameters, body) in constructors {
                         let function = Function {

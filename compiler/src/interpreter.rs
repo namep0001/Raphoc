@@ -828,4 +828,16 @@ mod tests {
         assert!(execute(source).unwrap_err().contains("صفر"));
     }
 
+    #[test]
+    fn executes_prefix_and_postfix_increment_and_decrement() {
+        let source = "تهی آغاز() { عدد مقدار = ۵؛ چاپ(مقدار++)؛ چاپ(مقدار)؛ چاپ(++مقدار)؛ چاپ(مقدار--)؛ چاپ(--مقدار)؛ چاپ(مقدار)؛ }";
+        assert_eq!(execute(source).unwrap(), "5\\n7\\n7\\n7\\n5\\n5\\n");
+    }
+
+    #[test]
+    fn increments_array_elements_and_object_fields() {
+        let source = "رده شمارنده { عدد مقدار؛ } تهی آغاز() { عدد[] داده = [۴]؛ داده[۰]++؛ شمارنده مورد = نو شمارنده()؛ ++مورد.مقدار؛ چاپ(داده[۰])؛ چاپ(مورد.مقدار)؛ }";
+        assert_eq!(execute(source).unwrap(), "5\\n1\\n");
+    }
+
 }

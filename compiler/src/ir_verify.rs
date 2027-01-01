@@ -16,7 +16,8 @@ fn instruction_result(instruction: &Instruction) -> Option<ValueId> {
         | Instruction::Unary { result, .. }
         | Instruction::Binary { result, .. }
         | Instruction::NewObject { result, .. }
-        | Instruction::GetField { result, .. }\n        | Instruction::GetFieldRef { result, .. }
+        | Instruction::GetField { result, .. }
+        | Instruction::GetFieldRef { result, .. }
         | Instruction::Call { result, .. }
         | Instruction::CallIndirect { result, .. }
         | Instruction::MakeArray { result, .. }

@@ -175,11 +175,13 @@ fn merge_known_types(left: KnownType, right: KnownType) -> Option<KnownType> {
 fn known_value_types(
     function: &IrFunction,
     signatures: &HashMap<String, Vec<(usize, Vec<String>, String)>>,
-) -> HashMap<ValueId, KnownType> {
+) -> (HashMap<ValueId, KnownType>, HashMap<ValueId, KnownType>) {
     let mut types = HashMap::new();
     let mut stores = HashMap::<String, Vec<ValueId>>::new();
     let mut loads = Vec::<(ValueId, String)>::new();
     let mut array_elements = HashMap::<ValueId, KnownType>::new();
+    let mut array_stores = HashMap::<String, Vec<ValueId>>::new();
+    let mut array_loads = Vec::<(ValueId, String)>::new();
 
     for block in &function.blocks {
         for instruction in &block.instructions {
@@ -194,8 +196,14 @@ fn known_value_types(
                     };
                     types.insert(*result, ty);
                 }
-                Instruction::Store { name, value } => stores.entry(name.clone()).or_default().push(*value),
-                Instruction::Load { result, name } => loads.push((*result, name.clone())),
+                Instruction::Store { name, value } => {
+                    stores.entry(name.clone()).or_default().push(*value);
+                    array_stores.entry(name.clone()).or_default().push(*value);
+                }
+                Instruction::Load { result, name } => {
+                    loads.push((*result, name.clone()));
+                    array_loads.push((*result, name.clone()));
+                }
                 Instruction::MakeArray { result, elements } => {
                     let known: Vec<KnownType> = elements.iter().filter_map(|value| types.get(value).copied()).collect();
                     if let Some(first) = known.first().copied() {
@@ -261,9 +269,34 @@ fn known_value_types(
         if !changed { break; }
     }
 
-    // Propagate array element types through indexed reads. The current IR
-    // verifier tracks primitive element categories conservatively; unknown or
-    // heterogeneous arrays remain untyped rather than receiving a guessed type.
+    // Preserve array element metadata across local stores and loads. Infer a
+    // local array's element type only when every store is a known array and all
+    // element types can be merged without guessing.
+    let mut local_array_elements = HashMap::<String, KnownType>::new();
+    for (name, values) in &array_stores {
+        let Some(first) = values.first().and_then(|value| array_elements.get(value)).copied() else {
+            continue;
+        };
+        let mut merged = Some(first);
+        for value in values.iter().skip(1) {
+            let Some(next) = array_elements.get(value).copied() else {
+                merged = None;
+                break;
+            };
+            merged = merged.and_then(|current| merge_known_types(current, next));
+        }
+        if let Some(element_type) = merged {
+            local_array_elements.insert(name.clone(), element_type);
+        }
+    }
+    for (result, name) in &array_loads {
+        if let Some(element_type) = local_array_elements.get(name) {
+            array_elements.insert(*result, *element_type);
+        }
+    }
+
+    // Propagate array element types through indexed reads after local aliases
+    // have been resolved.
     for block in &function.blocks {
         for instruction in &block.instructions {
             if let Instruction::GetIndex { result, target, .. } = instruction {
@@ -315,12 +348,13 @@ fn known_value_types(
         if !changed { break; }
     }
 
-    types
+    (types, array_elements)
 }
 
 fn verify_known_operand_types(
     function: &IrFunction,
     types: &HashMap<ValueId, KnownType>,
+    array_elements: &HashMap<ValueId, KnownType>,
 ) -> Result<(), IrVerificationError> {
     let fail = |message: String| IrVerificationError { function: function.name.clone(), message };
     for block in &function.blocks {
@@ -388,7 +422,22 @@ fn verify_known_operand_types(
                         }
                     }
                 }
-                Instruction::GetIndex { index, .. } | Instruction::SetIndex { index, .. } => {
+                Instruction::SetIndex { target, index, value } => {
+                    if let Some(ty) = types.get(index) {
+                        if *ty != KnownType::Int {
+                            return Err(fail(format!("array index in block {} has known type {ty:?}; expected Int", block.id)));
+                        }
+                    }
+                    if let (Some(element_type), Some(value_type)) = (array_elements.get(target), types.get(value)) {
+                        let compatible = element_type == value_type
+                            || (is_numeric_type(*element_type) && is_numeric_type(*value_type))
+                            || (*element_type == KnownType::String && *value_type == KnownType::Null);
+                        if !compatible {
+                            return Err(fail(format!("array assignment in block {} has known value type {value_type:?}, incompatible with element type {element_type:?}", block.id)));
+                        }
+                    }
+                }
+                Instruction::GetIndex { index, .. } => {
                     if let Some(ty) = types.get(index) {
                         if *ty != KnownType::Int {
                             return Err(fail(format!("array index in block {} has known type {ty:?}; expected Int", block.id)));
@@ -562,9 +611,9 @@ fn verify_function(
     verify_instruction_shapes(function)?;
 
     // Check types recoverable from constants, compatible local stores, and unique direct calls.
-    let known_types = known_value_types(function, signatures);
+    let (known_types, known_array_elements) = known_value_types(function, signatures);
     verify_direct_call_arities(function, signatures, &known_types)?;
-    verify_known_operand_types(function, &known_types)?;
+    verify_known_operand_types(function, &known_types, &known_array_elements)?;
     verify_known_return_types(function, &known_types)?;
 
     // Values are function-scoped. A definition must occur earlier in its block,
@@ -1066,6 +1115,32 @@ mod tests {
         ], Terminator::Return(Some(3))) ]);
         module.functions[0].return_type = "string".into();
         assert!(verify(&module).unwrap_err().message.contains("known type Int"));
+    }
+
+    #[test]
+    fn infers_array_element_type_through_local_store_and_load() {
+        let mut module = function(vec![block(0, vec![
+            Instruction::Constant { result: 0, value: Constant::Number("7".into()) },
+            Instruction::MakeArray { result: 1, elements: vec![0] },
+            Instruction::Store { name: "items".into(), value: 1 },
+            Instruction::Load { result: 2, name: "items".into() },
+            Instruction::Constant { result: 3, value: Constant::Number("0".into()) },
+            Instruction::GetIndex { result: 4, target: 2, index: 3 },
+        ], Terminator::Return(Some(4)))]);
+        module.functions[0].return_type = "string".into();
+        assert!(verify(&module).unwrap_err().message.contains("known type Int"));
+    }
+
+    #[test]
+    fn rejects_incompatible_value_assigned_to_known_array_element_type() {
+        let module = function(vec![block(0, vec![
+            Instruction::Constant { result: 0, value: Constant::Number("7".into()) },
+            Instruction::MakeArray { result: 1, elements: vec![0] },
+            Instruction::Constant { result: 2, value: Constant::Number("0".into()) },
+            Instruction::Constant { result: 3, value: Constant::String("wrong".into()) },
+            Instruction::SetIndex { target: 1, index: 2, value: 3 },
+        ], Terminator::Return(None))]);
+        assert!(verify(&module).unwrap_err().message.contains("incompatible with element type"));
     }
 
     #[test]

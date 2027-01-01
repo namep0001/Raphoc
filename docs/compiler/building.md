@@ -34,6 +34,32 @@ Persian source may use Persian decimal digits with the same prefixes:
 }
 ```
 
+## Integer literal bases
+
+Integer literals support decimal, binary (`0b`), octal (`0o`), and hexadecimal (`0x`) notation. Prefixes are case-insensitive; hexadecimal digits may use either letter case. Underscores may separate digits but cannot appear at the beginning, end, or in consecutive positions. The optional `L` suffix is accepted for based integers. All forms use the same signed 64-bit range, including the minimum value.
+
+```raphoc
+void main()
+{
+    int permissions = 0b1010_0101;
+    int mask = 0xFF;
+    print(permissions & mask);
+    print(0o17);
+    print(0x7FFF_FFFF_FFFF_FFFF);
+    print(-0x8000_0000_0000_0000);
+}
+```
+
+Persian source may use Persian digits after the ASCII base prefix:
+
+```raphoc
+تهی آغاز()
+{
+    عدد پرچم = 0b۱۰۱۰؛
+    چاپ(پرچم & 0xFF)؛
+}
+```
+
 ## Integer bitwise operations
 
 Integer values support bitwise AND (`&`), OR (`|`), XOR (`^`), complement (`~`), left shift (`<<`), and arithmetic right shift (`>>`). These operators require signed 64-bit integer operands. Shift counts are reduced modulo 64, and right shift preserves the sign bit. Compound assignments `&=`, `|=`, `^=`, `<<=`, and `>>=` evaluate the destination once.

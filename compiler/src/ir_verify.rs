@@ -1554,10 +1554,11 @@ mod tests {
 
     #[test]
     fn recognizes_based_integer_constants_as_signed_integers() {
-        let module = function(vec![block(0, vec![
+        let mut module = function(vec![block(0, vec![
             Instruction::Constant { result: 0, value: Constant::Number("0xFF".into()) },
             Instruction::Unary { result: 1, operator: "~".into(), operand: 0 },
         ], Terminator::Return(Some(1)))]);
+        module.functions[0].return_type = "int".into();
         assert!(verify(&module).is_ok());
     }
 

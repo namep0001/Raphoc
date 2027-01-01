@@ -80,7 +80,14 @@ fn is_i64_min_magnitude(expression: &Expr) -> bool {
         '٫' => '.',
         other => other,
     }).collect();
-    normalized.trim_end_matches(['l', 'L']) == "9223372036854775808"
+    let normalized = normalized.trim_end_matches(['l', 'L']);
+    if normalized == "9223372036854775808" { return true; }
+    let digits = normalized.strip_prefix("0x").or_else(|| normalized.strip_prefix("0X"))
+        .map(|digits| (digits, 16))
+        .or_else(|| normalized.strip_prefix("0b").or_else(|| normalized.strip_prefix("0B")).map(|digits| (digits, 2)))
+        .or_else(|| normalized.strip_prefix("0o").or_else(|| normalized.strip_prefix("0O")).map(|digits| (digits, 8)));
+    digits.and_then(|(digits, radix)| u64::from_str_radix(&digits.replace('_', ""), radix).ok())
+        == Some(1u64 << 63)
 }
 
 fn unlocated(mut expression: &Expr) -> &Expr {

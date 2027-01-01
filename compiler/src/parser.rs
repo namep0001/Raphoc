@@ -650,13 +650,6 @@ impl Parser {
             _ => return Err(ParseError { message: "این نشانه نمی‌تواند آغازگر عبارت باشد".into(), line: token.line, column: token.column }),
         })
     }
-    #[test]
-    fn parses_bitwise_precedence_and_compound_assignments() {
-        let source = "تهی آغاز() { عدد مقدار = ~۱ & ۳ | ۴ ^ ۲ << ۱؛ مقدار &= ۷؛ مقدار |= ۲؛ مقدار ^= ۱؛ مقدار <<= ۱؛ مقدار >>= ۲؛ }";
-        let program = Parser::new(lex(source).unwrap()).parse_program().unwrap();
-        assert_eq!(program.items.len(), 1);
-    }
-
 }
 
 #[cfg(test)]
@@ -851,4 +844,11 @@ mod tests {
         let program = Parser::new(lex(source).unwrap()).parse_program().unwrap();
         assert!(matches!(&program.items[0], Item::Class { base: Some(base), .. } if base == "Entity"));
     }
+    #[test]
+    fn parses_bitwise_precedence_and_compound_assignments() {
+        let source = "تهی آغاز() { عدد مقدار = ~۱ & ۳ | ۴ ^ ۲ << ۱؛ مقدار &= ۷؛ مقدار |= ۲؛ مقدار ^= ۱؛ مقدار <<= ۱؛ مقدار >>= ۲؛ }";
+        let program = Parser::new(lex(source).unwrap()).parse_program().unwrap();
+        assert_eq!(program.items.len(), 1);
+    }
+
 }

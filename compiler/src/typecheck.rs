@@ -1025,12 +1025,12 @@ fn check_assignment_statements(statements: &[Statement], state: &mut AssignmentS
                     check_assignment_scoped_statement(branch, &mut else_state)?;
                 }
                 match else_branch {
-                    Some(branch) if guarantees_return(then_branch) && !guarantees_return(branch) => {
+                    Some(branch) if !statement_can_fall_through(then_branch) && statement_can_fall_through(branch) => {
                         // The then path cannot reach the following statement. Only
                         // the else path contributes to definite assignment.
                         *state = else_state;
                     }
-                    Some(branch) if !guarantees_return(then_branch) && guarantees_return(branch) => {
+                    Some(branch) if !!statement_can_fall_through(then_branch) && !statement_can_fall_through(branch) => {
                         // The else path returns, so only the then path continues.
                         *state = then_state;
                     }

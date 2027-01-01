@@ -905,7 +905,7 @@ mod tests {
     #[test]
     fn executes_binary_octal_and_hexadecimal_integer_literals() {
         let source = "تهی آغاز() { چاپ(0b۱۰۱۰)؛ چاپ(0o۱۷)؛ چاپ(0xFF)؛ چاپ(0x7fff_ffff_ffff_ffff)؛ چاپ(-0x8000_0000_0000_0000)؛ چاپ(0xFF & 0b1010)؛ }";
-        assert_eq!(execute(source).unwrap(), "10\\n15\\n255\\n9223372036854775807\\n-9223372036854775808\\n10\\n");
+        assert_eq!(execute(source).unwrap(), "10\n15\n255\n9223372036854775807\n-9223372036854775808\n10\n");
     }
 
     #[test]

@@ -229,6 +229,33 @@ fn validate_interface_implementations(classes: &HashMap<String, ClassInfo>) -> R
                     }
                 }
             }
+            for (property_name, (required_get, required_set)) in &contract.properties {
+                let required_type = contract.fields.get(property_name);
+                let mut actual = None;
+                let mut implementation_class = Some(class_name.as_str());
+                let mut seen = HashSet::new();
+                while let Some(current_class) = implementation_class {
+                    if !seen.insert(current_class.to_string()) { break; }
+                    let Some(current_info) = classes.get(current_class) else { break; };
+                    if let Some(accessors) = current_info.properties.get(property_name) {
+                        actual = Some((*accessors, current_info.fields.get(property_name)));
+                        break;
+                    }
+                    implementation_class = current_info.base.as_deref().filter(|base| {
+                        classes.get(*base).is_some_and(|base_info| !base_info.is_interface)
+                    });
+                }
+                let Some(((actual_get, actual_set), actual_type)) = actual else {
+                    return Err(type_error(format!(
+                        "ردهٔ «{class_name}» ویژگی «{property_name}» با قرارداد پیمان «{current_interface}» را پیاده‌سازی نکرده است"
+                    )));
+                };
+                if (*required_get && !actual_get) || (*required_set && !actual_set) || required_type != actual_type {
+                    return Err(type_error(format!(
+                        "ویژگی «{property_name}» در ردهٔ «{class_name}» با نوع یا دسترسی‌گرهای موردنیاز پیمان «{current_interface}» سازگار نیست"
+                    )));
+                }
+            }
         }
     }
     Ok(())
@@ -2000,6 +2027,33 @@ mod tests {
     fn accepts_transitive_interface_subtyping_for_assignment() {
         let source = "پیمان پایه { تهی اجرا()؛ } پیمان میانی : پایه {} پیمان نهایی : میانی {} رده بازیکن پیاده‌سازی نهایی { تهی اجرا() {} } تهی آغاز() { پایه مورد = نو بازیکن()؛ مورد.اجرا()؛ }";
         assert!(compile_check(source).is_ok());
+    }
+
+    #[test]
+    fn accepts_interface_property_contract_and_access_through_interface_reference() {
+        let source = "پیمان مقدار { عدد ارزش { دریافت؛ گماردن؛ } } رده داده پیاده‌سازی مقدار { عدد ارزش { دریافت؛ گماردن؛ } } تهی آغاز() { مقدار مورد = نو داده()؛ مورد.ارزش = ۴۲؛ چاپ(مورد.ارزش)؛ }";
+        assert!(compile_check(source).is_ok());
+    }
+
+    #[test]
+    fn rejects_class_missing_interface_property() {
+        let source = "پیمان مقدار { عدد ارزش { دریافت؛ } } رده داده پیاده‌سازی مقدار {}";
+        let error = compile_check(source).unwrap_err();
+        assert!(error.message.contains("ویژگی «ارزش»"));
+    }
+
+    #[test]
+    fn rejects_interface_property_missing_required_setter() {
+        let source = "پیمان مقدار { عدد ارزش { دریافت؛ گماردن؛ } } رده داده پیاده‌سازی مقدار { عدد ارزش { دریافت؛ } }";
+        let error = compile_check(source).unwrap_err();
+        assert!(error.message.contains("دسترسی‌گرهای موردنیاز"));
+    }
+
+    #[test]
+    fn rejects_interface_property_type_mismatch() {
+        let source = "پیمان مقدار { عدد ارزش { دریافت؛ } } رده داده پیاده‌سازی مقدار { رشته ارزش { دریافت؛ } }";
+        let error = compile_check(source).unwrap_err();
+        assert!(error.message.contains("دسترسی‌گرهای موردنیاز"));
     }
 
     #[test]

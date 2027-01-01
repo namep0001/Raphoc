@@ -725,7 +725,11 @@ fn resolve_overload(candidates: &[MethodInfo], arguments: &[Expr], context: &mut
 }
 
 fn is_literal_true(expression: &Expr) -> bool {
-    matches!(unlocated(expression), Expr::Boolean(true))
+    match unlocated(expression) {
+        Expr::Boolean(true) => true,
+        Expr::Group(inner) => is_literal_true(inner),
+        _ => false,
+    }
 }
 
 fn contains_break_for_current_loop(statement: &Statement) -> bool {
@@ -1955,6 +1959,12 @@ mod tests {
     fn rejects_inferred_variable_without_initializer() {
         let source = "رده برنامه { تهی آغاز() { خودکار شمار؛ } }";
         assert!(compile_check(source).is_err());
+    }
+
+    #[test]
+    fn recognizes_parenthesized_literal_true_loop_conditions() {
+        let source = "همگانی عدد پاسخ() { تاوقتی (((درست))) { بازگردان ۱؛ } }";
+        assert!(compile_check(source).is_ok());
     }
 
     #[test]

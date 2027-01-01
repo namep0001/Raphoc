@@ -955,7 +955,25 @@ fn contains_break_for_current_loop(statement: &Statement) -> bool {
             }
         }
         // A break inside a nested loop belongs to that loop, not this one.
-        Statement::While { .. } | Statement::For { .. } => false,
+        Statement::While { .. } | Statement::DoWhile { .. } | Statement::For { .. } => false,
+        _ => false,
+    }
+}
+
+fn contains_continue_for_current_loop(statement: &Statement) -> bool {
+    match statement {
+        Statement::Located { statement, .. } => contains_continue_for_current_loop(statement),
+        Statement::Continue => true,
+        Statement::Block(statements) => statements.iter().any(contains_continue_for_current_loop),
+        Statement::If { condition, then_branch, else_branch } => {
+            match literal_boolean(condition) {
+                Some(true) => contains_continue_for_current_loop(then_branch),
+                Some(false) => else_branch.as_deref().is_some_and(contains_continue_for_current_loop),
+                None => contains_continue_for_current_loop(then_branch)
+                    || else_branch.as_deref().is_some_and(contains_continue_for_current_loop),
+            }
+        }
+        Statement::While { .. } | Statement::DoWhile { .. } | Statement::For { .. } => false,
         _ => false,
     }
 }
@@ -987,6 +1005,13 @@ fn statement_can_fall_through(statement: &Statement) -> bool {
         }
         Statement::While { condition, body } => {
             !(is_literal_true(condition) && !contains_break_for_current_loop(body))
+        }
+        Statement::DoWhile { condition, body } => {
+            let exits_through_condition = !is_literal_true(condition);
+            let body_always_returns = !statement_can_fall_through(body)
+                && !contains_break_for_current_loop(body)
+                && !contains_continue_for_current_loop(body);
+            !(body_always_returns || (!exits_through_condition && !contains_break_for_current_loop(body)))
         }
         Statement::For { condition, body, .. } => {
             let condition_is_infinite = condition.as_ref().is_none_or(is_literal_true);
@@ -1061,6 +1086,16 @@ fn check_statements(statements: &[Statement], context: &mut Context<'_>) -> Resu
                 }
                 check_scoped_statement(then_branch, context)?;
                 if let Some(branch) = else_branch { check_scoped_statement(branch, context)?; }
+            }
+            Statement::DoWhile { body, condition } => {
+                context.loop_depth += 1;
+                let body_result = check_scoped_statement(body, context);
+                context.loop_depth -= 1;
+                body_result?;
+                let condition_type = infer(condition, context)?;
+                if condition_type != Type::Boolean && condition_type != Type::Unknown {
+                    return Err(type_error("شرط حلقه باید از گونهٔ درست‌نما باشد"));
+                }
             }
             Statement::While { condition, body } => {
                 let condition_type = infer(condition, context)?;
@@ -1262,6 +1297,11 @@ fn check_assignment_statements(statements: &[Statement], state: &mut AssignmentS
                     }
                     _ => state.merge_branches(&then_state, &else_state),
                 }
+            }
+            Statement::DoWhile { body, condition } => {
+                let mut loop_state = state.clone();
+                check_assignment_scoped_statement(body, &mut loop_state)?;
+                check_expression_assignment(condition, &mut loop_state)?;
             }
             Statement::While { condition, body } => {
                 check_expression_assignment(condition, state)?;
@@ -2481,6 +2521,19 @@ mod tests {
         let source = "رده ابزار { ایستا عدد تبدیل(عدد مقدار) { بازگردان مقدار؛ } عدد تبدیل(رشته مقدار) { بازگردان ۱؛ } }";
         let error = compile_check(source).unwrap_err();
         assert!(error.message.contains("باید از نظر ایستا"));
+    }
+
+    #[test]
+    fn checks_do_while_condition_and_allows_loop_control() {
+        assert!(compile_check("تهی آغاز() { عدد شمار = ۰؛ انجام { شمار++؛ اگر (شمار < ۳) ادامه؛ } تاوقتی (شمار < ۵)؛ }").is_ok());
+        let error = compile_check("تهی آغاز() { انجام { چاپ(۱)؛ } تاوقتی (۱)؛ }").unwrap_err();
+        assert!(error.message.contains("درست‌نما"));
+    }
+
+    #[test]
+    fn recognizes_do_while_as_a_guaranteed_first_iteration() {
+        assert!(compile_check("عدد پاسخ() { انجام { بازگردان ۴۲؛ } تاوقتی (نادرست)؛ }").is_ok());
+        assert!(compile_check("عدد پاسخ() { انجام { بازگردان ۴۲؛ } تاوقتی (درست)؛ }").is_ok());
     }
 
     #[test]

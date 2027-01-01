@@ -688,7 +688,7 @@ pub fn lower(program: &Program) -> IrModule {
         .filter_map(|item| match item {
             Item::Class { name, base, members, .. } =>
                 Some((name.clone(), (base.clone(), members.clone()))),
-            Item::Struct { name, members } =>
+            Item::Struct { name, members, .. } =>
                 Some((name.clone(), (None, members.clone()))),
             _ => None,
         })
@@ -699,7 +699,7 @@ pub fn lower(program: &Program) -> IrModule {
             Item::Function(function) => {
                 module.functions.push(lower_function(function, function.name.clone(), HashSet::new(), HashSet::new()));
             }
-            Item::Class { name, members, .. } | Item::Struct { name, members } => {
+            Item::Class { name, members, .. } | Item::Struct { name, members, .. } => {
                 // Lower the complete inherited member set into each concrete type.
                 // Runtime dispatch is keyed by the receiver's concrete type, so
                 // inherited methods need concrete-type entries and inherited fields

@@ -734,7 +734,8 @@ fn infer(expression: &Expr, context: &mut Context<'_>) -> Result<Type, TypeError
                 }
                 if context.is_static && !class_qualified_call {
                     if let Expr::Name(name) = unlocated(callee) {
-                        if has_instance {
+                        let class_methods = lookup_method(context.classes, context.class_name, name, &mut HashSet::new());
+                        if class_methods.is_some_and(|candidates| candidates.iter().any(|candidate| !candidate.is_static)) {
                             return Err(type_error(format!("روش ایستای درون‌رده‌ای نمی‌تواند روش نمونه‌ای «{name}» را بدون گیرنده فراخوانی کند")));
                         }
                     }

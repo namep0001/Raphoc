@@ -6,6 +6,39 @@ Raphoc checks that every path through a non-void function either returns a value
 
 A direct `return` terminates the current path. A block is complete when its sequential statements leave no path that can continue beyond the block. An `if` statement is complete only when every reachable branch is complete. Literal `true` and `false` conditions select the corresponding branch for reachability and definite-assignment analysis; an unknown condition without an `else` retains a path that skips its body.
 
+## Post-tested loops
+
+A do-while loop executes its body at least once. Its condition is evaluated after the body on every iteration. A continue transfers control to the condition check; a break exits the loop immediately. The condition must have Boolean type.
+
+English syntax:
+
+```raphoc
+int countUntilThree()
+{
+    int count = 0;
+    do
+    {
+        count++;
+    } while (count < 3);
+    return count;
+}
+```
+
+Persian syntax:
+
+```raphoc
+عدد شمارش()
+{
+    عدد شمار = ۰؛
+    انجام
+    {
+        شمار++؛
+    } تاوقتی (شمار < ۳)؛
+    بازگردان شمار؛
+}
+```
+
+Return analysis accounts for the mandatory first body execution, literal-true conditions, and breaks belonging to the current loop. The IR sends continue to the post-body condition block.
 ## Infinite loops
 
 A `while` loop with the literal condition `true`, or a `for` loop with an omitted condition or literal `true`, is treated as non-fallthrough when no `break` can exit that loop.

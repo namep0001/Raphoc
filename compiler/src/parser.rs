@@ -10,7 +10,7 @@ pub enum Item {
     Import(String),
     Class { name: String, base: Option<String>, members: Vec<Member> },
     Struct { name: String, members: Vec<Member> },
-    Interface { name: String, members: Vec<Member> },
+    Interface { name: String, base: Option<String>, members: Vec<Member> },
     Function(Function),
 }
 
@@ -299,7 +299,7 @@ impl Parser {
         match kind {
             "class" => Ok(Item::Class { name, base, members }),
             "struct" => Ok(Item::Struct { name, members }),
-            "interface" => Ok(Item::Interface { name, members }),
+            "interface" => Ok(Item::Interface { name, base, members }),
             _ => Err(self.error("گونهٔ تعریف ناشناخته است")),
         }
     }

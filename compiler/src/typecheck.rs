@@ -2479,4 +2479,10 @@ mod tests {
         assert!(error.message.contains("عملگر انتساب"));
     }
 
+    #[test]
+    fn rejects_increment_on_non_numeric_and_non_assignable_values() {
+        assert!(compile_check("تهی آغاز() { رشته متن = \"x\"؛ متن++؛ }").unwrap_err().message.contains("گونه‌های عددی"));
+        assert!(compile_check("تهی آغاز() { عدد مقدار = ۱؛ (مقدار + ۱)++؛ }").unwrap_err().message.contains("متغیر"));
+    }
+
 }

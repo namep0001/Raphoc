@@ -100,6 +100,8 @@ struct FunctionLowerer {
     parameter_names: Vec<String>,
     fields: HashSet<String>,
     methods: HashSet<String>,
+    static_methods: HashSet<String>,
+    class_name: Option<String>,
 }
 
 impl FunctionLowerer {
@@ -107,6 +109,8 @@ impl FunctionLowerer {
         parameters: &[crate::parser::Parameter],
         fields: HashSet<String>,
         methods: HashSet<String>,
+        static_methods: HashSet<String>,
+        class_name: Option<String>,
     ) -> Self {
         let mut root = HashMap::new();
         let mut parameter_names = Vec::with_capacity(parameters.len());
@@ -125,6 +129,8 @@ impl FunctionLowerer {
             parameter_names,
             fields,
             methods,
+            static_methods,
+            class_name,
         }
     }
 
@@ -250,19 +256,33 @@ impl FunctionLowerer {
             Expr::Call { callee, arguments } => {
                 match unlocated(callee) {
                     Expr::Name(name) => {
-                        let receiver = if self.methods.contains(name) {
+                        let static_target = self.class_name.as_ref().map(|class| format!("{class}::{name}"));
+                        let is_static = static_target.as_ref().is_some_and(|target| self.static_methods.contains(target));
+                        let receiver = if self.methods.contains(name) && !is_static {
                             let receiver = self.new_value();
                             self.emit(Instruction::LoadThis { result: receiver });
                             Some(receiver)
-                        } else {
-                            None
-                        };
+                        } else { None };
                         let arguments = arguments.iter().map(|arg| self.lower_expression(arg)).collect();
                         let result = self.new_value();
-                        self.emit(Instruction::Call { result, callee: name.clone(), receiver, arguments });
+                        self.emit(Instruction::Call {
+                            result,
+                            callee: if is_static { static_target.unwrap() } else { name.clone() },
+                            receiver,
+                            arguments,
+                        });
                         result
                     }
                     Expr::Member { object, name } => {
+                        if let Expr::Name(class) = unlocated(object) {
+                            let target = format!("{class}::{name}");
+                            if self.static_methods.contains(&target) {
+                                let arguments = arguments.iter().map(|arg| self.lower_expression(arg)).collect();
+                                let result = self.new_value();
+                                self.emit(Instruction::Call { result, callee: target, receiver: None, arguments });
+                                return result;
+                            }
+                        }
                         let receiver = self.lower_expression(object);
                         let arguments = arguments.iter().map(|arg| self.lower_expression(arg)).collect();
                         let result = self.new_value();
@@ -581,8 +601,10 @@ fn lower_function(
     name: String,
     fields: HashSet<String>,
     methods: HashSet<String>,
+    static_methods: HashSet<String>,
+    class_name: Option<String>,
 ) -> IrFunction {
-    FunctionLowerer::new(&function.parameters, fields, methods).finish(function, name)
+    FunctionLowerer::new(&function.parameters, fields, methods, static_methods, class_name).finish(function, name)
 }
 
 fn class_field_names(members: &[Member]) -> HashSet<String> {
@@ -697,7 +719,7 @@ pub fn lower(program: &Program) -> IrModule {
     for item in &program.items {
         match item {
             Item::Function(function) => {
-                module.functions.push(lower_function(function, function.name.clone(), HashSet::new(), HashSet::new()));
+                module.functions.push(lower_function(function, function.name.clone(), HashSet::new(), HashSet::new(), HashSet::new(), None));
             }
             Item::Class { name, members, .. } | Item::Struct { name, members, .. } => {
                 // Lower the complete inherited member set into each concrete type.
@@ -708,6 +730,10 @@ pub fn lower(program: &Program) -> IrModule {
                 let fields = class_field_names(&all_members);
                 let methods: HashSet<String> = all_members.iter().filter_map(|member| match member {
                     Member::Method(function) => Some(function.name.clone()),
+                    _ => None,
+                }).collect();
+                let static_methods: HashSet<String> = all_members.iter().filter_map(|member| match member {
+                    Member::Method(function) if function.is_static => Some(format!("{name}::{}", function.name)),
                     _ => None,
                 }).collect();
                 let initializers = collect_initialization_statements(name, &definitions, &mut HashSet::new(), false, &struct_types);
@@ -732,6 +758,8 @@ pub fn lower(program: &Program) -> IrModule {
                                 format!("{name}::{}", function.name),
                                 fields.clone(),
                                 methods.clone(),
+                                static_methods.clone(),
+                                Some(name.clone()),
                             ));
                         }
                     }
@@ -747,7 +775,7 @@ pub fn lower(program: &Program) -> IrModule {
                         column: 1,
                         is_static: false,
                     };
-                    module.functions.push(lower_function(&function, format!("{name}::new"), fields.clone(), methods.clone()));
+                    module.functions.push(lower_function(&function, format!("{name}::new"), fields.clone(), methods.clone(), static_methods.clone(), Some(name.clone())));
                 } else {
                     for (parameters, body) in constructors {
                         let function = Function {

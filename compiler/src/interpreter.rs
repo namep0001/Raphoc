@@ -476,6 +476,12 @@ mod tests {
     }
 
     #[test]
+    fn reads_and_writes_interface_properties_on_concrete_objects() {
+        let source = "پیمان مقدار { عدد ارزش { دریافت؛ گماردن؛ } } رده داده پیاده‌سازی مقدار { عدد ارزش { دریافت؛ گماردن؛ } } تهی آغاز() { مقدار مورد = نو داده()؛ مورد.ارزش = ۴۲؛ چاپ(مورد.ارزش)؛ }";
+        assert_eq!(execute(source).unwrap(), "42\n");
+    }
+
+    #[test]
     fn dispatches_methods_inherited_through_interface_contracts() {
         let source = "پیمان پایه { عدد مقدار()؛ } پیمان گسترش‌یافته : پایه { عدد دیگر()؛ } رده ابزار : گسترش‌یافته { عدد مقدار() { بازگردان ۲۰؛ } عدد دیگر() { بازگردان ۲۲؛ } } تهی آغاز() { پایه مورد = نو ابزار()؛ چاپ(مورد.مقدار())؛ }";
         assert_eq!(execute(source).unwrap(), "20\n");

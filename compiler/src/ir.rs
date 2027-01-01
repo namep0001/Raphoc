@@ -263,6 +263,7 @@ impl FunctionLowerer {
                 self.emit(Instruction::Unary { result, operator: operator.clone(), operand });
                 result
             }
+            Expr::Conditional { condition, when_true, when_false } => self.lower_conditional(condition, when_true, when_false),
             Expr::Binary { left, operator, right } if matches!(operator.as_str(), "=" | "+=" | "-=" | "*=" | "/=" | "%=" | "&=" | "|=" | "^=" | "<<=" | ">>=") => {
                 self.lower_assignment(left, operator, right)
             }
@@ -342,6 +343,34 @@ impl FunctionLowerer {
                 result
             }
         }
+    }
+
+    fn lower_conditional(&mut self, condition: &Expr, when_true: &Expr, when_false: &Expr) -> ValueId {
+        let condition_value = self.lower_expression(condition);
+        let result_name = format!("$conditional_{}", self.next_value);
+        let true_block = self.new_block();
+        let false_block = self.new_block();
+        let merge_block = self.new_block();
+        self.terminate(Terminator::Branch {
+            condition: condition_value,
+            then_block: true_block,
+            else_block: false_block,
+        });
+
+        self.switch_to(true_block);
+        let true_value = self.lower_expression(when_true);
+        self.emit(Instruction::Store { name: result_name.clone(), value: true_value });
+        if self.current.is_some() { self.terminate(Terminator::Jump(merge_block)); }
+
+        self.switch_to(false_block);
+        let false_value = self.lower_expression(when_false);
+        self.emit(Instruction::Store { name: result_name.clone(), value: false_value });
+        if self.current.is_some() { self.terminate(Terminator::Jump(merge_block)); }
+
+        self.switch_to(merge_block);
+        let result = self.new_value();
+        self.emit(Instruction::Load { result, name: result_name });
+        result
     }
 
     fn lower_short_circuit(&mut self, left: &Expr, operator: &str, right: &Expr) -> ValueId {

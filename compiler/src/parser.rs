@@ -435,10 +435,10 @@ impl Parser {
 
     fn precedence(operator: &str) -> u8 {
         match operator {
-            "=" | "+=" | "-=" | "*=" | "/=" | "%=" => 1,
-            "||" => 2, "&&" => 3, "==" | "!=" => 4,
-            "<" | ">" | "<=" | ">=" => 5,
-            "+" | "-" => 6, "*" | "/" | "%" => 7,
+            "=" | "+=" | "-=" | "*=" | "/=" | "%=" | "&=" | "|=" | "^=" | "<<=" | ">>=" => 1,
+            "||" => 2, "&&" => 3, "|" => 4, "^" => 5, "&" => 6,
+            "==" | "!=" => 7, "<" | ">" | "<=" | ">=" => 8,
+            "<<" | ">>" => 9, "+" | "-" => 10, "*" | "/" | "%" => 11,
             _ => 0,
         }
     }
@@ -606,9 +606,13 @@ impl Parser {
             }
             return Ok(Expr::New { ty, arguments });
         }
+        if self.take_symbol("~") {
+            let operand = self.parse_expression(12)?;
+            return Ok(Expr::Unary { operator: "~".into(), operand: Box::new(operand) });
+        }
         if self.take_symbol("++") || self.take_symbol("--") {
             let operator = self.previous().lexeme.clone();
-            let operand = self.parse_expression(8)?;
+            let operand = self.parse_expression(12)?;
             return Ok(Expr::Unary { operator, operand: Box::new(operand) });
         }
         if self.take_symbol("!") || self.take_symbol("-") || self.take_symbol("+") {

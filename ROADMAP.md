@@ -47,7 +47,10 @@ The current compiler remains a Rust/Cargo implementation with a partial type che
 - [x] Initial Unicode-aware lexer with line and column spans (partial grammar coverage).
 - [x] Initial parser and syntax tree for imports, classes, fields, methods, parameters, blocks, variables, return, if, while and basic expressions (not complete).
 - [x] Initial English and Persian keywords mapped to the same syntax tree.
-- [ ] Complete diagnostic localization and source-span reporting.\n- [x] Initial stdio Language Server Protocol process with incremental/full-document sync, bilingual keyword and document-identifier completion, compiler-backed live diagnostics, keyword hover, and basic signature help.\n- [x] Handle LSP UTF-16 positions for Unicode source text.\n- [ ] Scope-aware completion, imported-symbol lookup, overload-aware signatures, cross-file navigation, code actions, quick fixes, and formatting.
+- [ ] Complete diagnostic localization and source-span reporting.
+- [x] Initial stdio Language Server Protocol process with incremental/full-document sync, bilingual keyword and document-identifier completion, compiler-backed live diagnostics, keyword hover, and basic signature help.
+- [x] Handle LSP UTF-16 positions for Unicode source text.
+- [ ] Scope-aware completion, imported-symbol lookup, overload-aware signatures, cross-file navigation, code actions, quick fixes, and formatting.
 - [x] Initial semantic tokens, document symbols, and same-document lexical go-to-definition, references, and rename support in the language server (scope-aware resolution remains incomplete).
 - [x] Delimiter diagnostics report Unicode-aware positions for mismatched and unclosed delimiters, unterminated quoted literals and block comments.
 - [ ] Complete imports, namespaces, functions, variables and control flow.
@@ -58,7 +61,8 @@ The current compiler remains a Rust/Cargo implementation with a partial type che
 - [x] Reject unresolved local value identifiers and unknown members on locally known types even when imports are present; preserve provisional external static API and imported-call compatibility until a real module resolver exists.
 - [x] Reject duplicate type declarations, duplicate member names, duplicate overload signatures (including bilingual built-in aliases), and duplicate parameter names.
 - [x] Check non-void return coverage and definite assignment across sequential blocks, constant and unknown conditional branches, and literal-infinite loops; nested-loop and unreachable-branch breaks do not escape their owning loop.
-- [x] Interface method and property contracts with implementation-signature/accessor validation, inherited interface contracts, multiple interface implementation alongside single class inheritance, transitive interface assignability, inherited base-class implementations, and concrete-type runtime dispatch through interface references.\n- [x] Struct value semantics in the interpreter: independent value copies on local assignment, field assignment, argument passing, returns, nested struct fields, and array element boundaries; class and array reference identity remains shared; structs can implement multiple interfaces.
+- [x] Interface method and property contracts with implementation-signature/accessor validation, inherited interface contracts, multiple interface implementation alongside single class inheritance, transitive interface assignability, inherited base-class implementations, and concrete-type runtime dispatch through interface references.
+- [x] Struct value semantics in the interpreter: independent value copies on local assignment, field assignment, argument passing, returns, nested struct fields, and array element boundaries; class and array reference identity remains shared; structs can implement multiple interfaces.
 - [ ] Complete class, struct, and generic semantics, including access control, generic constraints, static fields/properties, and remaining class/struct edge cases.
 - [ ] Pattern matching and exhaustive checks.
 - [ ] Ownership, borrowing and lifetime analysis.

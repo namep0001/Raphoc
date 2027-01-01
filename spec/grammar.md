@@ -59,17 +59,22 @@ The grammar above uses canonical English token names for readability. Persian so
 
 ## Expression precedence
 
-From lowest to highest:
+From lowest to highest, matching the parser:
 
-1. Assignment: `=`, `+=`, `-=`, `*=`, `/=`, `%=`, `&=`, `|=`, `^=`, `<<=`, `>>=` (right associative).
-2. Logical OR: `||`.
-3. Logical AND: `&&`.
-4. Equality: `==`, `!=`.
-5. Comparison: `<`, `>`, `<=`, `>=`.
-6. Addition: `+`, `-`.
-7. Multiplication: `*`, `/`, `%`.
-8. Prefix: `!`, `-`, `+`.
+1. Assignment: '=', '+=', '-=', '*=', '/=', '%=', '&=', '|=', '^=', '<<=', '>>=' (right associative).
+2. Logical OR: '||'.
+3. Logical AND: '&&'.
+4. Bitwise OR: '|'.
+5. Bitwise XOR: '^'.
+6. Bitwise AND: '&'.
+7. Equality: '==', '!='.
+8. Comparison: '<', '>', '<=', '>='.
+9. Shifts: '<<', '>>'.
+10. Addition: '+', '-'.
+11. Multiplication: '*', '/', '%'.
+12. Prefix: '!', '-', '+', '~', '++', '--'.
 
+Postfix member access, calls, indexing, '++' and '--' bind more tightly than prefix operators.
 ## Stability
 
 No grammar rule is stable until it has parser tests, diagnostic tests, and an entry in the normative language specification.

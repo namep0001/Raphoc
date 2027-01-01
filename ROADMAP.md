@@ -45,7 +45,7 @@ The current compiler remains a Rust/Cargo implementation with a partial type che
 ## Milestone 1 — Language front end
 
 - [x] Initial Unicode-aware lexer with line and column spans (partial grammar coverage).
-- [x] Initial parser and syntax tree for imports, classes, fields, methods, parameters, blocks, variables, return, if, while and basic expressions (not complete).
+- [x] Initial parser and syntax tree for imports, classes, fields, methods, parameters, blocks, variables, return, if, while, do-while, for loops and basic expressions (not complete).
 - [x] Initial English and Persian keywords mapped to the same syntax tree.
 - [ ] Complete diagnostic localization and source-span reporting.
 - [x] Initial stdio Language Server Protocol process with incremental/full-document sync, bilingual keyword and document-identifier completion, compiler-backed live diagnostics, keyword hover, and basic signature help.

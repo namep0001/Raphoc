@@ -1394,6 +1394,7 @@ pub fn check(program: &Program) -> Result<(), TypeError> {
     for item in &program.items {
         let (base, interfaces) = match item {
             Item::Class { base, interfaces, .. } => (base.clone(), interfaces.clone()),
+            Item::Struct { interfaces, .. } => (None, interfaces.clone()),
             Item::Interface { base, .. } => (base.clone(), Vec::new()),
             _ => (None, Vec::new()),
         };

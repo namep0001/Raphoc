@@ -23,6 +23,8 @@ pub enum Instruction {
     Binary { result: ValueId, operator: String, left: ValueId, right: ValueId },
     NewObject { result: ValueId, ty: String, arguments: Vec<ValueId> },
     GetField { result: ValueId, object: ValueId, name: String },
+    /// Internal lvalue traversal; unlike GetField it preserves a nested struct place.
+    GetFieldRef { result: ValueId, object: ValueId, name: String },
     SetField { object: ValueId, name: String, value: ValueId },
     Call { result: ValueId, callee: String, receiver: Option<ValueId>, arguments: Vec<ValueId> },
     CallIndirect { result: ValueId, callee: ValueId, arguments: Vec<ValueId> },
@@ -59,6 +61,8 @@ pub struct IrFunction {
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct IrModule {
     pub functions: Vec<IrFunction>,
+    /// Struct declarations are value types; classes and interfaces remain reference types.
+    pub struct_types: Vec<String>,
 }
 
 enum PreparedTarget {
@@ -76,7 +80,14 @@ fn is_i64_min_magnitude(expression: &Expr) -> bool {
         '٫' => '.',
         other => other,
     }).collect();
-    normalized.trim_end_matches(['l', 'L']) == "9223372036854775808"
+    let normalized = normalized.trim_end_matches(['l', 'L']);
+    if normalized == "9223372036854775808" { return true; }
+    let digits = normalized.strip_prefix("0x").or_else(|| normalized.strip_prefix("0X"))
+        .map(|digits| (digits, 16))
+        .or_else(|| normalized.strip_prefix("0b").or_else(|| normalized.strip_prefix("0B")).map(|digits| (digits, 2)))
+        .or_else(|| normalized.strip_prefix("0o").or_else(|| normalized.strip_prefix("0O")).map(|digits| (digits, 8)));
+    digits.and_then(|(digits, radix)| u64::from_str_radix(&digits.replace('_', ""), radix).ok())
+        == Some(1u64 << 63)
 }
 
 fn unlocated(mut expression: &Expr) -> &Expr {
@@ -96,6 +107,9 @@ struct FunctionLowerer {
     parameter_names: Vec<String>,
     fields: HashSet<String>,
     methods: HashSet<String>,
+    static_methods: HashSet<String>,
+    class_names: HashSet<String>,
+    class_name: Option<String>,
 }
 
 impl FunctionLowerer {
@@ -103,6 +117,9 @@ impl FunctionLowerer {
         parameters: &[crate::parser::Parameter],
         fields: HashSet<String>,
         methods: HashSet<String>,
+        static_methods: HashSet<String>,
+        class_names: HashSet<String>,
+        class_name: Option<String>,
     ) -> Self {
         let mut root = HashMap::new();
         let mut parameter_names = Vec::with_capacity(parameters.len());
@@ -121,6 +138,9 @@ impl FunctionLowerer {
             parameter_names,
             fields,
             methods,
+            static_methods,
+            class_names,
+            class_name,
         }
     }
 
@@ -218,13 +238,33 @@ impl FunctionLowerer {
                     _ => unreachable!("the guard only matches integer literals"),
                 })))
             }
+            Expr::Unary { operator, operand }
+                if matches!(operator.as_str(), "++" | "--" | "post++" | "post--") =>
+            {
+                // Prepare the destination once so indexed/member expressions are not
+                // evaluated twice. Postfix expressions yield the previous value.
+                let target = self.prepare_target(operand);
+                let previous = self.load_prepared_target(&target);
+                let one = self.constant(Constant::Number("1".into()));
+                let result = self.new_value();
+                let arithmetic = if operator.ends_with("++") { "+" } else { "-" };
+                self.emit(Instruction::Binary {
+                    result,
+                    operator: arithmetic.into(),
+                    left: previous,
+                    right: one,
+                });
+                self.store_prepared_target(target, result);
+                if operator.starts_with("post") { previous } else { result }
+            }
             Expr::Unary { operator, operand } => {
                 let operand = self.lower_expression(operand);
                 let result = self.new_value();
                 self.emit(Instruction::Unary { result, operator: operator.clone(), operand });
                 result
             }
-            Expr::Binary { left, operator, right } if matches!(operator.as_str(), "=" | "+=" | "-=" | "*=" | "/=") => {
+            Expr::Conditional { condition, when_true, when_false } => self.lower_conditional(condition, when_true, when_false),
+            Expr::Binary { left, operator, right } if matches!(operator.as_str(), "=" | "+=" | "-=" | "*=" | "/=" | "%=" | "&=" | "|=" | "^=" | "<<=" | ">>=") => {
                 self.lower_assignment(left, operator, right)
             }
             Expr::Binary { left, operator, right } if operator == "&&" || operator == "||" => {
@@ -246,19 +286,33 @@ impl FunctionLowerer {
             Expr::Call { callee, arguments } => {
                 match unlocated(callee) {
                     Expr::Name(name) => {
-                        let receiver = if self.methods.contains(name) {
+                        let static_target = self.class_name.as_ref().map(|class| format!("{class}::{name}"));
+                        let is_static = static_target.as_ref().is_some_and(|target| self.static_methods.contains(target));
+                        let receiver = if self.methods.contains(name) && !is_static {
                             let receiver = self.new_value();
                             self.emit(Instruction::LoadThis { result: receiver });
                             Some(receiver)
-                        } else {
-                            None
-                        };
+                        } else { None };
                         let arguments = arguments.iter().map(|arg| self.lower_expression(arg)).collect();
                         let result = self.new_value();
-                        self.emit(Instruction::Call { result, callee: name.clone(), receiver, arguments });
+                        self.emit(Instruction::Call {
+                            result,
+                            callee: if is_static { static_target.unwrap() } else { name.clone() },
+                            receiver,
+                            arguments,
+                        });
                         result
                     }
                     Expr::Member { object, name } => {
+                        if let Expr::Name(class) = unlocated(object) {
+                            let target = format!("{class}::{name}");
+                            if self.static_methods.contains(&target) || self.class_names.contains(class) {
+                                let arguments = arguments.iter().map(|arg| self.lower_expression(arg)).collect();
+                                let result = self.new_value();
+                                self.emit(Instruction::Call { result, callee: target, receiver: None, arguments });
+                                return result;
+                            }
+                        }
                         let receiver = self.lower_expression(object);
                         let arguments = arguments.iter().map(|arg| self.lower_expression(arg)).collect();
                         let result = self.new_value();
@@ -289,6 +343,34 @@ impl FunctionLowerer {
                 result
             }
         }
+    }
+
+    fn lower_conditional(&mut self, condition: &Expr, when_true: &Expr, when_false: &Expr) -> ValueId {
+        let condition_value = self.lower_expression(condition);
+        let result_name = format!("$conditional_{}", self.next_value);
+        let true_block = self.new_block();
+        let false_block = self.new_block();
+        let merge_block = self.new_block();
+        self.terminate(Terminator::Branch {
+            condition: condition_value,
+            then_block: true_block,
+            else_block: false_block,
+        });
+
+        self.switch_to(true_block);
+        let true_value = self.lower_expression(when_true);
+        self.emit(Instruction::Store { name: result_name.clone(), value: true_value });
+        if self.current.is_some() { self.terminate(Terminator::Jump(merge_block)); }
+
+        self.switch_to(false_block);
+        let false_value = self.lower_expression(when_false);
+        self.emit(Instruction::Store { name: result_name.clone(), value: false_value });
+        if self.current.is_some() { self.terminate(Terminator::Jump(merge_block)); }
+
+        self.switch_to(merge_block);
+        let result = self.new_value();
+        self.emit(Instruction::Load { result, name: result_name });
+        result
     }
 
     fn lower_short_circuit(&mut self, left: &Expr, operator: &str, right: &Expr) -> ValueId {
@@ -333,6 +415,19 @@ impl FunctionLowerer {
         result
     }
 
+    fn lower_lvalue_object(&mut self, expression: &Expr) -> ValueId {
+        match expression {
+            Expr::Located { expression, .. } | Expr::Group(expression) => self.lower_lvalue_object(expression),
+            Expr::Member { object, name } => {
+                let object = self.lower_lvalue_object(object);
+                let result = self.new_value();
+                self.emit(Instruction::GetFieldRef { result, object, name: name.clone() });
+                result
+            }
+            _ => self.lower_expression(expression),
+        }
+    }
+
     fn prepare_target(&mut self, target: &Expr) -> PreparedTarget {
         match target {
             Expr::Located { expression, .. } => self.prepare_target(expression),
@@ -346,7 +441,7 @@ impl FunctionLowerer {
                 }
             },
             Expr::Member { object, name } => PreparedTarget::Field {
-                object: self.lower_expression(object),
+                object: self.lower_lvalue_object(object),
                 name: name.clone(),
             },
             Expr::Index { target, index } => PreparedTarget::Index {
@@ -481,6 +576,27 @@ impl FunctionLowerer {
                     self.current = None;
                 }
             }
+            Statement::DoWhile { body, condition } => {
+                let body_block = self.new_block();
+                let condition_block = self.new_block();
+                let exit_block = self.new_block();
+                self.terminate(Terminator::Jump(body_block));
+
+                self.loops.push((exit_block, condition_block));
+                self.switch_to(body_block);
+                self.lower_scoped_statement(body);
+                if self.current.is_some() { self.terminate(Terminator::Jump(condition_block)); }
+
+                self.switch_to(condition_block);
+                let condition = self.lower_expression(condition);
+                self.terminate(Terminator::Branch {
+                    condition,
+                    then_block: body_block,
+                    else_block: exit_block,
+                });
+                self.loops.pop();
+                self.switch_to(exit_block);
+            }
             Statement::While { condition, body } => {
                 let condition_block = self.new_block();
                 let body_block = self.new_block();
@@ -564,8 +680,11 @@ fn lower_function(
     name: String,
     fields: HashSet<String>,
     methods: HashSet<String>,
+    static_methods: HashSet<String>,
+    class_names: HashSet<String>,
+    class_name: Option<String>,
 ) -> IrFunction {
-    FunctionLowerer::new(&function.parameters, fields, methods).finish(function, name)
+    FunctionLowerer::new(&function.parameters, fields, methods, static_methods, class_names, class_name).finish(function, name)
 }
 
 fn class_field_names(members: &[Member]) -> HashSet<String> {
@@ -575,7 +694,10 @@ fn class_field_names(members: &[Member]) -> HashSet<String> {
     }).collect()
 }
 
-fn default_field_value(ty: &str) -> Expr {
+fn default_field_value(ty: &str, struct_types: &HashSet<String>) -> Expr {
+    if struct_types.contains(ty) {
+        return Expr::New { ty: ty.to_string(), arguments: Vec::new() };
+    }
     match ty {
         "int" | "عدد" => Expr::Number("0".into()),
         "float" | "اعشاری" | "double" | "دوریز" => Expr::Number("0.0".into()),
@@ -585,13 +707,13 @@ fn default_field_value(ty: &str) -> Expr {
     }
 }
 
-fn field_initializers(members: &[Member]) -> Vec<Statement> {
+fn field_initializers(members: &[Member], struct_types: &HashSet<String>) -> Vec<Statement> {
     members.iter().filter_map(|member| {
         let (name, value) = match member {
             Member::Field { name, ty, initializer } => {
-                (name, initializer.clone().unwrap_or_else(|| default_field_value(ty)))
+                (name, initializer.clone().unwrap_or_else(|| default_field_value(ty, struct_types)))
             }
-            Member::Property { name, ty, .. } => (name, default_field_value(ty)),
+            Member::Property { name, ty, .. } => (name, default_field_value(ty, struct_types)),
             _ => return None,
         };
         Some(Statement::Expression(Expr::Binary {
@@ -610,6 +732,7 @@ fn collect_initialization_statements(
     definitions: &HashMap<String, (Option<String>, Vec<Member>)>,
     visiting: &mut HashSet<String>,
     include_constructor: bool,
+    struct_types: &HashSet<String>,
 ) -> Vec<Statement> {
     if !visiting.insert(name.to_string()) {
         return Vec::new();
@@ -619,9 +742,9 @@ fn collect_initialization_statements(
         return Vec::new();
     };
     let mut statements = base.as_deref()
-        .map(|base| collect_initialization_statements(base, definitions, visiting, true))
+        .map(|base| collect_initialization_statements(base, definitions, visiting, true, struct_types))
         .unwrap_or_default();
-    statements.extend(field_initializers(members));
+    statements.extend(field_initializers(members, struct_types));
 
     let constructors: Vec<_> = members.iter().filter_map(|member| match member {
         Member::Constructor { parameters, body } => Some((parameters, body)),
@@ -658,22 +781,40 @@ fn collect_class_members(
 
 pub fn lower(program: &Program) -> IrModule {
     let mut module = IrModule::default();
+    module.struct_types = program.items.iter().filter_map(|item| match item {
+        Item::Struct { name, .. } => Some(name.clone()),
+        _ => None,
+    }).collect();
+    let struct_types: HashSet<String> = module.struct_types.iter().cloned().collect();
     let definitions: HashMap<String, (Option<String>, Vec<Member>)> = program.items.iter()
         .filter_map(|item| match item {
-            Item::Class { name, base, members } =>
+            Item::Class { name, base, members, .. } =>
                 Some((name.clone(), (base.clone(), members.clone()))),
-            Item::Struct { name, members } =>
+            Item::Struct { name, members, .. } =>
                 Some((name.clone(), (None, members.clone()))),
             _ => None,
         })
         .collect();
+    // Static calls are also emitted from top-level functions, so the lowering
+    // context must know every concrete type's static method targets.
+    let mut static_methods = HashSet::new();
+    for name in definitions.keys() {
+        let all_members = collect_class_members(name, &definitions, &mut HashSet::new());
+        for member in all_members {
+            if let Member::Method(function) = member {
+                if function.is_static {
+                    static_methods.insert(format!("{name}::{}", function.name));
+                }
+            }
+        }
+    }
 
     for item in &program.items {
         match item {
             Item::Function(function) => {
-                module.functions.push(lower_function(function, function.name.clone(), HashSet::new(), HashSet::new()));
+                module.functions.push(lower_function(function, function.name.clone(), HashSet::new(), HashSet::new(), static_methods.clone(), definitions.keys().cloned().collect(), None));
             }
-            Item::Class { name, members, .. } | Item::Struct { name, members } => {
+            Item::Class { name, members, .. } | Item::Struct { name, members, .. } => {
                 // Lower the complete inherited member set into each concrete type.
                 // Runtime dispatch is keyed by the receiver's concrete type, so
                 // inherited methods need concrete-type entries and inherited fields
@@ -684,7 +825,7 @@ pub fn lower(program: &Program) -> IrModule {
                     Member::Method(function) => Some(function.name.clone()),
                     _ => None,
                 }).collect();
-                let initializers = collect_initialization_statements(name, &definitions, &mut HashSet::new(), false);
+                let initializers = collect_initialization_statements(name, &definitions, &mut HashSet::new(), false, &struct_types);
                 let constructors: Vec<_> = members.iter().filter_map(|member| {
                     if let Member::Constructor { parameters, body } = member {
                         let mut combined = initializers.clone();
@@ -706,6 +847,9 @@ pub fn lower(program: &Program) -> IrModule {
                                 format!("{name}::{}", function.name),
                                 fields.clone(),
                                 methods.clone(),
+                                static_methods.clone(),
+                                definitions.keys().cloned().collect(),
+                                Some(name.clone()),
                             ));
                         }
                     }
@@ -721,7 +865,7 @@ pub fn lower(program: &Program) -> IrModule {
                         column: 1,
                         is_static: false,
                     };
-                    module.functions.push(lower_function(&function, format!("{name}::new"), fields.clone(), methods.clone()));
+                    module.functions.push(lower_function(&function, format!("{name}::new"), fields.clone(), methods.clone(), static_methods.clone(), definitions.keys().cloned().collect(), Some(name.clone())));
                 } else {
                     for (parameters, body) in constructors {
                         let function = Function {
@@ -733,7 +877,7 @@ pub fn lower(program: &Program) -> IrModule {
                             column: 1,
                             is_static: false,
                         };
-                        module.functions.push(lower_function(&function, format!("{name}::new"), fields.clone(), methods.clone()));
+                        module.functions.push(lower_function(&function, format!("{name}::new"), fields.clone(), methods.clone(), static_methods.clone(), definitions.keys().cloned().collect(), Some(name.clone())));
                     }
                 }
             }
@@ -801,6 +945,18 @@ mod tests {
     }
 
     #[test]
+    fn lowers_do_while_with_body_first_and_continue_to_condition() {
+        let module = lower_source("تهی اجرا() { عدد شمار = ۰؛ انجام { شمار++؛ اگر (شمار < ۲) ادامه؛ } تاوقتی (شمار < ۴)؛ }");
+        let function = &module.functions[0];
+        let entry = function.blocks.iter().find(|block| block.id == function.entry).unwrap();
+        let body_id = match entry.terminator { Some(Terminator::Jump(target)) => target, _ => panic!("do-while must enter its body first") };
+        let body = function.blocks.iter().find(|block| block.id == body_id).unwrap();
+        assert!(body.instructions.iter().any(|instruction| matches!(instruction, Instruction::Binary { operator, .. } if operator == "+")));
+        let condition_block = function.blocks.iter().find(|block| matches!(block.terminator, Some(Terminator::Branch { .. }))).unwrap();
+        assert!(function.blocks.iter().any(|block| matches!(block.terminator, Some(Terminator::Jump(target)) if target == condition_block.id)));
+    }
+
+    #[test]
     fn lowers_loop_break_and_continue_edges() {
         let module = lower_source("تهی اجرا() { تاوقتی (درست) { اگر (نادرست) { ادامه؛ } بشکن؛ } }");
         let function = &module.functions[0];
@@ -814,6 +970,12 @@ mod tests {
         let constructor = module.functions.iter().find(|f| f.name == "بازیکن::new").unwrap();
         assert!(constructor.blocks.iter().flat_map(|b| &b.instructions).any(|i| matches!(i, Instruction::SetField { name, .. } if name == "جان")));
         assert!(constructor.blocks.iter().flat_map(|b| &b.instructions).any(|i| matches!(i, Instruction::SetField { name, .. } if name == "زنده")));
+    }
+
+    #[test]
+    fn initializes_nested_struct_fields_with_zero_values() {
+        let module = lower_source("ساختار نقطه { عدد x؛ } ساختار قاب { نقطه درون؛ } تهی آغاز() { قاب مورد = نو قاب()؛ چاپ(مورد.درون.x)؛ }");
+        assert_eq!(crate::interpreter::run(&module).unwrap(), "0\n");
     }
 
     #[test]

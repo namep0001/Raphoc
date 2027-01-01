@@ -8,9 +8,9 @@ pub struct Program {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Item {
     Import(String),
-    Class { name: String, base: Option<String>, members: Vec<Member> },
-    Struct { name: String, members: Vec<Member> },
-    Interface { name: String, members: Vec<Member> },
+    Class { name: String, base: Option<String>, interfaces: Vec<String>, members: Vec<Member> },
+    Struct { name: String, interfaces: Vec<String>, members: Vec<Member> },
+    Interface { name: String, base: Option<String>, members: Vec<Member> },
     Function(Function),
 }
 
@@ -46,6 +46,7 @@ pub enum Statement {
     Variable { name: String, ty: String, initializer: Option<Expr> },
     If { condition: Expr, then_branch: Box<Statement>, else_branch: Option<Box<Statement>> },
     While { condition: Expr, body: Box<Statement> },
+    DoWhile { body: Box<Statement>, condition: Expr },
     For { initializer: Option<Box<Statement>>, condition: Option<Expr>, increment: Option<Expr>, body: Box<Statement> },
     Break,
     Continue,
@@ -65,6 +66,7 @@ pub enum Expr {
     New { ty: String, arguments: Vec<Expr> },
     Unary { operator: String, operand: Box<Expr> },
     Binary { left: Box<Expr>, operator: String, right: Box<Expr> },
+    Conditional { condition: Box<Expr>, when_true: Box<Expr>, when_false: Box<Expr> },
     Member { object: Box<Expr>, name: String },
     Call { callee: Box<Expr>, arguments: Vec<Expr> },
     Group(Box<Expr>),
@@ -221,6 +223,13 @@ impl Parser {
         let base = if (kind == "class" || kind == "interface") && self.take_symbol(":") {
             Some(self.expect_identifier()?)
         } else { None };
+        let mut interfaces = Vec::new();
+        if (kind == "class" || kind == "struct") && self.take_keyword("implements") {
+            loop {
+                interfaces.push(self.expect_identifier()?);
+                if !self.take_symbol(",") { break; }
+            }
+        }
         self.expect_symbol("{")?;
         let mut members = Vec::new();
         while !self.check_symbol("}") && !self.at_end() {
@@ -230,6 +239,9 @@ impl Parser {
             }
             if self.peek().is_some_and(|t| t.kind == TokenKind::Identifier && t.lexeme == name)
                 && self.peek_n(1).is_some_and(|t| t.kind == TokenKind::Symbol && t.lexeme == "(") {
+                if kind == "interface" {
+                    return Err(self.error("پیمان نمی‌تواند سازنده تعریف کند"));
+                }
                 if is_static { return Err(self.error("سازنده نمی‌تواند ایستا باشد")); }
                 self.advance();
                 self.advance();
@@ -245,6 +257,9 @@ impl Parser {
             let member_name = self.expect_identifier()?;
             if self.take_symbol("(") {
                 let parameters = self.parse_parameters_after_open()?;
+                if kind == "interface" && is_static {
+                    return Err(self.error("روش ایستا در پیمان پشتیبانی نمی‌شود"));
+                }
                 let has_body = !self.take_symbol(";");
                 if kind == "interface" && has_body {
                     return Err(self.error("پیمان تنها امضای روش را می‌پذیرد؛ بدنهٔ روش در رابط پشتیبانی نمی‌شود"));
@@ -252,7 +267,6 @@ impl Parser {
                 let body = if has_body { self.parse_block()? } else { Vec::new() };
                 members.push(Member::Method(Function { name: member_name, return_type: ty, parameters, body, line, column, is_static }));
             } else if self.take_symbol("{") {
-                if kind == "interface" { return Err(self.error("پیمان تنها امضای روش را می‌پذیرد و ویژگی‌داده در رابط پشتیبانی نمی‌شود")); }
                 if is_static { return Err(self.error("ویژگی ایستا هنوز در مدل اجرایی پشتیبانی نمی‌شود")); }
                 let mut has_get = false;
                 let mut has_set = false;
@@ -268,6 +282,9 @@ impl Parser {
                         _ => return Err(self.error("در ویژگی تنها دریافت یا گماردن پذیرفته می‌شود")),
                     }
                     if self.take_symbol("{") {
+                        if kind == "interface" {
+                            return Err(self.error("ویژگی پیمان تنها امضای دریافت و گماردن را می‌پذیرد؛ بدنهٔ دسترسی‌گر پشتیبانی نمی‌شود"));
+                        }
                         let mut depth = 1usize;
                         while depth > 0 && !self.at_end() {
                             if self.take_symbol("{") { depth += 1; }
@@ -291,9 +308,9 @@ impl Parser {
         }
         self.expect_symbol("}")?;
         match kind {
-            "class" => Ok(Item::Class { name, base, members }),
-            "struct" => Ok(Item::Struct { name, members }),
-            "interface" => Ok(Item::Interface { name, members }),
+            "class" => Ok(Item::Class { name, base, interfaces, members }),
+            "struct" => Ok(Item::Struct { name, interfaces, members }),
+            "interface" => Ok(Item::Interface { name, base, members }),
             _ => Err(self.error("گونهٔ تعریف ناشناخته است")),
         }
     }
@@ -363,6 +380,17 @@ impl Parser {
             let else_branch = if self.take_keyword("else") { Some(Box::new(self.parse_statement()?)) } else { None };
             return Ok(Statement::If { condition, then_branch, else_branch });
         }
+        if self.take_keyword("do") {
+            let body = Box::new(self.parse_statement()?);
+            if !self.take_keyword("while") {
+                return Err(self.error("پس از بدنهٔ حلقهٔ انجام، شرط while لازم است"));
+            }
+            self.expect_symbol("(")?;
+            let condition = self.parse_expression(0)?;
+            self.expect_symbol(")")?;
+            self.expect_symbol(";")?;
+            return Ok(Statement::DoWhile { body, condition });
+        }
         if self.take_keyword("while") {
             self.expect_symbol("(")?;
             let condition = self.parse_expression(0)?;
@@ -420,10 +448,10 @@ impl Parser {
 
     fn precedence(operator: &str) -> u8 {
         match operator {
-            "=" | "+=" | "-=" | "*=" | "/=" => 1,
-            "||" => 2, "&&" => 3, "==" | "!=" => 4,
-            "<" | ">" | "<=" | ">=" => 5,
-            "+" | "-" => 6, "*" | "/" | "%" => 7,
+            "=" | "+=" | "-=" | "*=" | "/=" | "%=" | "&=" | "|=" | "^=" | "<<=" | ">>=" => 1,
+            "||" => 2, "&&" => 3, "|" => 4, "^" => 5, "&" => 6,
+            "==" | "!=" => 7, "<" | ">" | "<=" | ">=" => 8,
+            "<<" | ">>" => 9, "+" | "-" => 10, "*" | "/" | "%" => 11,
             _ => 0,
         }
     }
@@ -446,6 +474,11 @@ impl Parser {
             if self.take_symbol(".") {
                 let name = self.expect_identifier()?;
                 left = Expr::Member { object: Box::new(left), name };
+                continue;
+            }
+            if self.take_symbol("++") || self.take_symbol("--") {
+                let operator = format!("post{}", self.previous().lexeme);
+                left = Expr::Unary { operator, operand: Box::new(left) };
                 continue;
             }
             if self.take_symbol("(") {
@@ -480,6 +513,16 @@ impl Parser {
                 }),
                 line: operator_line,
                 column: operator_column,
+            };
+        }
+        if minimum <= 1 && self.take_symbol("?") {
+            let when_true = self.parse_expression(0)?;
+            self.expect_symbol(":")?;
+            let when_false = self.parse_expression(1)?;
+            left = Expr::Conditional {
+                condition: Box::new(left),
+                when_true: Box::new(when_true),
+                when_false: Box::new(when_false),
             };
         }
         Ok(left)
@@ -586,9 +629,18 @@ impl Parser {
             }
             return Ok(Expr::New { ty, arguments });
         }
+        if self.take_symbol("~") {
+            let operand = self.parse_expression(12)?;
+            return Ok(Expr::Unary { operator: "~".into(), operand: Box::new(operand) });
+        }
+        if self.take_symbol("++") || self.take_symbol("--") {
+            let operator = self.previous().lexeme.clone();
+            let operand = self.parse_expression(12)?;
+            return Ok(Expr::Unary { operator, operand: Box::new(operand) });
+        }
         if self.take_symbol("!") || self.take_symbol("-") || self.take_symbol("+") {
             let operator = self.previous().lexeme.clone();
-            let operand = self.parse_expression(8)?;
+            let operand = self.parse_expression(12)?;
             return Ok(Expr::Unary { operator, operand: Box::new(operand) });
         }
         if self.take_symbol("(") {
@@ -625,8 +677,21 @@ impl Parser {
 
 #[cfg(test)]
 mod tests {
-    use super::{Item, Member, Parser, Statement};
+    use super::{Expr, Item, Member, Parser, Statement};
     use crate::lexer::lex;
+
+    #[test]
+    fn rejects_interface_constructors() {
+        let source = "پیمان حرکت { حرکت()؛ }";
+        let tokens = lex(source).unwrap();
+        assert!(Parser::new(tokens).parse_program().is_err());
+    }
+
+    #[test]
+    fn rejects_static_interface_methods() {
+        let source = "پیمان حرکت { ایستا تهی جابه‌جا()؛ }";
+        assert!(Parser::new(lex(source).unwrap()).parse_program().is_err());
+    }
 
     #[test]
     fn parses_persian_class_and_method() {
@@ -673,15 +738,55 @@ mod tests {
         assert!(matches!(program.items[1], Item::Interface { .. }));
     }
     #[test]
+    fn parses_multiple_interfaces_on_structs() {
+        let source = "struct Point implements IReadable, IWritable {}";
+        let program = Parser::new(lex(source).unwrap()).parse_program().unwrap();
+        assert!(matches!(&program.items[0], Item::Struct { interfaces, .. }
+            if interfaces == &vec!["IReadable".to_string(), "IWritable".to_string()]));
+    }
+
+    #[test]
+    fn parses_multiple_interfaces_with_optional_class_base() {
+        let source = "class Player : Entity implements IMovable, IAttackable {}";
+        let program = Parser::new(lex(source).unwrap()).parse_program().unwrap();
+        assert!(matches!(&program.items[0], Item::Class { base: Some(base), interfaces, .. }
+            if base == "Entity" && interfaces == &vec!["IMovable".to_string(), "IAttackable".to_string()]));
+        let persian = "رده بازیکن پیاده‌سازی حرکت، حمله {}";
+        let program = Parser::new(lex(persian).unwrap()).parse_program().unwrap();
+        assert!(matches!(&program.items[0], Item::Class { base: None, interfaces, .. }
+            if interfaces == &vec!["حرکت".to_string(), "حمله".to_string()]));
+    }
+
+    #[test]
+    fn preserves_interface_inheritance_in_the_syntax_tree() {
+        let source = "پیمان پایه { تهی اجرا()؛ } پیمان پیشرفته : پایه { تهی توقف()؛ }";
+        let program = Parser::new(lex(source).unwrap()).parse_program().unwrap();
+        assert!(matches!(&program.items[1], Item::Interface { base: Some(base), .. } if base == "پایه"));
+    }
+
+    #[test]
     fn rejects_interface_method_bodies_until_default_interface_methods_exist() {
         let source = "پیمان حرکت { تهی جابه‌جا() {} }";
         assert!(Parser::new(lex(source).unwrap()).parse_program().is_err());
     }
     #[test]
+    fn parses_interface_property_contracts() {
+        let source = "interface IValue { int Value { get; set; } }";
+        let program = Parser::new(lex(source).unwrap()).parse_program().unwrap();
+        assert!(matches!(&program.items[0], Item::Interface { members, .. }
+            if matches!(&members[0], Member::Property { name, ty, has_get: true, has_set: true } if name == "Value" && ty == "int")));
+    }
+
+    #[test]
+    fn rejects_interface_property_accessor_bodies() {
+        let source = "interface IValue { int Value { get { return 1; } } }";
+        assert!(Parser::new(lex(source).unwrap()).parse_program().is_err());
+    }
+
+    #[test]
     fn rejects_interface_fields_and_properties() {
         for source in [
             "پیمان حرکت { عدد سرعت؛ }",
-            "پیمان حرکت { عدد سرعت { دریافت؛ } }",
         ] {
             assert!(Parser::new(lex(source).unwrap()).parse_program().is_err());
         }
@@ -731,6 +836,33 @@ mod tests {
     }
 
     #[test]
+    fn parses_conditional_expressions_and_nested_false_branches() {
+        for source in [
+            "void main() { int x = ready ? 10 : 20; }",
+            "تهی آغاز() { عدد x = درست؟ ۱۰ : نادرست؟ ۲۰ : ۳۰؛ }",
+        ] {
+            let program = Parser::new(lex(source).unwrap()).parse_program().unwrap();
+            assert!(matches!(&program.items[0], Item::Function(function)
+                if matches!(&function.body[0], Statement::Located { statement, .. }
+                    if matches!(statement.as_ref(), Statement::Variable { initializer: Some(Expr::Located { expression, .. }), .. }
+                        if matches!(expression.as_ref(), Expr::Conditional { .. })))));
+        }
+    }
+
+    #[test]
+    fn parses_english_and_persian_do_while_loops() {
+        for source in [
+            "void main() { do { print(1); } while (false); }",
+            "تهی آغاز() { انجام { چاپ(۱)؛ } تاوقتی (نادرست)؛ }",
+        ] {
+            let program = Parser::new(lex(source).unwrap()).parse_program().unwrap();
+            assert!(matches!(&program.items[0], Item::Function(function)
+                if matches!(&function.body[0], Statement::Located { statement, .. }
+                    if matches!(statement.as_ref(), Statement::DoWhile { .. }))));
+        }
+    }
+
+    #[test]
     fn parses_persian_for_loop_and_loop_controls() {
         let source = "رده برنامه { تهی آغاز() { برای (عدد شمار = ۰; شمار < ۳; شمار += ۱) { اگر (شمار == ۲) { بشکن; } ادامه; } } }";
         let program = Parser::new(lex(source).unwrap()).parse_program().unwrap();
@@ -762,4 +894,11 @@ mod tests {
         let program = Parser::new(lex(source).unwrap()).parse_program().unwrap();
         assert!(matches!(&program.items[0], Item::Class { base: Some(base), .. } if base == "Entity"));
     }
+    #[test]
+    fn parses_bitwise_precedence_and_compound_assignments() {
+        let source = "تهی آغاز() { عدد مقدار = ~۱ & ۳ | ۴ ^ ۲ << ۱؛ مقدار &= ۷؛ مقدار |= ۲؛ مقدار ^= ۱؛ مقدار <<= ۱؛ مقدار >>= ۲؛ }";
+        let program = Parser::new(lex(source).unwrap()).parse_program().unwrap();
+        assert_eq!(program.items.len(), 1);
+    }
+
 }

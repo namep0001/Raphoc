@@ -17,6 +17,7 @@ fn instruction_result(instruction: &Instruction) -> Option<ValueId> {
         | Instruction::Binary { result, .. }
         | Instruction::NewObject { result, .. }
         | Instruction::GetField { result, .. }
+        | Instruction::GetFieldRef { result, .. }
         | Instruction::Call { result, .. }
         | Instruction::CallIndirect { result, .. }
         | Instruction::MakeArray { result, .. }
@@ -32,7 +33,7 @@ fn instruction_uses(instruction: &Instruction) -> Vec<ValueId> {
         Instruction::Unary { operand, .. } => vec![*operand],
         Instruction::Binary { left, right, .. } => vec![*left, *right],
         Instruction::NewObject { arguments, .. } | Instruction::MakeArray { elements: arguments, .. } => arguments.clone(),
-        Instruction::GetField { object, .. } => vec![*object],
+        Instruction::GetField { object, .. } | Instruction::GetFieldRef { object, .. } => vec![*object],
         Instruction::SetField { object, value, .. } => vec![*object, *value],
         Instruction::Call { receiver, arguments, .. } => receiver.iter().copied().chain(arguments.iter().copied()).collect(),
         Instruction::CallIndirect { callee, arguments, .. } => std::iter::once(*callee).chain(arguments.iter().copied()).collect(),
@@ -131,7 +132,9 @@ fn known_number_type(value: &str) -> KnownType {
         other => other,
     }).collect();
     let lower = normalized.to_ascii_lowercase();
-    if lower.ends_with('d') { KnownType::Double }
+    if lower.starts_with("0x") || lower.starts_with("0b") || lower.starts_with("0o") {
+        KnownType::Int
+    } else if lower.ends_with('d') { KnownType::Double }
     else if lower.ends_with('f') || lower.contains('.') || lower.contains('e') { KnownType::Float }
     else { KnownType::Int }
 }
@@ -151,6 +154,18 @@ fn known_type_from_name(name: &str) -> Option<KnownType> {
 
 fn is_numeric_type(ty: KnownType) -> bool {
     matches!(ty, KnownType::Int | KnownType::Float | KnownType::Double)
+}
+ 
+fn known_type_matches_parameter(ty: KnownType, parameter_type: &str) -> Option<bool> {
+    match parameter_type.trim() {
+        "int" | "عدد" => Some(ty == KnownType::Int),
+        "float" | "اعشاری" => Some(matches!(ty, KnownType::Int | KnownType::Float)),
+        "double" | "دوریز" => Some(is_numeric_type(ty)),
+        "string" | "رشته" => Some(matches!(ty, KnownType::String | KnownType::Null)),
+        "char" | "نویسه" => Some(ty == KnownType::Character),
+        "bool" | "درست‌نما" => Some(ty == KnownType::Boolean),
+        _ => None,
+    }
 }
 
 fn merge_known_types(left: KnownType, right: KnownType) -> Option<KnownType> {
@@ -175,10 +190,13 @@ fn merge_known_types(left: KnownType, right: KnownType) -> Option<KnownType> {
 fn known_value_types(
     function: &IrFunction,
     signatures: &HashMap<String, Vec<(usize, Vec<String>, String)>>,
-) -> HashMap<ValueId, KnownType> {
+) -> (HashMap<ValueId, KnownType>, HashMap<ValueId, KnownType>) {
     let mut types = HashMap::new();
     let mut stores = HashMap::<String, Vec<ValueId>>::new();
     let mut loads = Vec::<(ValueId, String)>::new();
+    let mut array_elements = HashMap::<ValueId, KnownType>::new();
+    let mut array_stores = HashMap::<String, Vec<ValueId>>::new();
+    let mut array_loads = Vec::<(ValueId, String)>::new();
 
     for block in &function.blocks {
         for instruction in &block.instructions {
@@ -193,8 +211,24 @@ fn known_value_types(
                     };
                     types.insert(*result, ty);
                 }
-                Instruction::Store { name, value } => stores.entry(name.clone()).or_default().push(*value),
-                Instruction::Load { result, name } => loads.push((*result, name.clone())),
+                Instruction::Store { name, value } => {
+                    stores.entry(name.clone()).or_default().push(*value);
+                    array_stores.entry(name.clone()).or_default().push(*value);
+                }
+                Instruction::Load { result, name } => {
+                    loads.push((*result, name.clone()));
+                    array_loads.push((*result, name.clone()));
+                }
+                Instruction::MakeArray { result, elements } => {
+                    let known: Vec<KnownType> = elements.iter().filter_map(|value| types.get(value).copied()).collect();
+                    if let Some(first) = known.first().copied() {
+                        let mut merged = Some(first);
+                        for next in known.iter().copied().skip(1) {
+                            merged = merged.and_then(|current| merge_known_types(current, next));
+                        }
+                        if let Some(element_type) = merged { array_elements.insert(*result, element_type); }
+                    }
+                }
                 Instruction::Call { result, callee, receiver: None, arguments, .. } => {
                     let return_type = if let Some(candidates) = signatures.get(callee) {
                         let matching: Vec<_> = candidates.iter()
@@ -250,12 +284,316 @@ fn known_value_types(
         if !changed { break; }
     }
 
-    types
+    // Revisit array literals after local scalar inference. Elements may be
+    // local loads whose primitive types were unavailable during the first scan.
+    for block in &function.blocks {
+        for instruction in &block.instructions {
+            if let Instruction::MakeArray { result, elements } = instruction {
+                let known: Vec<KnownType> = elements.iter()
+                    .filter_map(|value| types.get(value).copied())
+                    .collect();
+                if let Some(first) = known.first().copied() {
+                    let mut merged = Some(first);
+                    for next in known.iter().copied().skip(1) {
+                        merged = merged.and_then(|current| merge_known_types(current, next));
+                    }
+                    if let Some(element_type) = merged {
+                        array_elements.insert(*result, element_type);
+                    } else {
+                        array_elements.remove(result);
+                    }
+                }
+            }
+        }
+    }
+
+    // Preserve array element metadata across local stores and loads. Infer a
+    // local array's element type only when every store is a known array and all
+    // element types can be merged without guessing.
+    let mut local_array_elements = HashMap::<String, KnownType>::new();
+    for (name, values) in &array_stores {
+        let Some(first) = values.first().and_then(|value| array_elements.get(value)).copied() else {
+            continue;
+        };
+        let mut merged = Some(first);
+        for value in values.iter().skip(1) {
+            let Some(next) = array_elements.get(value).copied() else {
+                merged = None;
+                break;
+            };
+            merged = merged.and_then(|current| merge_known_types(current, next));
+        }
+        if let Some(element_type) = merged {
+            local_array_elements.insert(name.clone(), element_type);
+        }
+    }
+    for (result, name) in &array_loads {
+        if let Some(element_type) = local_array_elements.get(name) {
+            array_elements.insert(*result, *element_type);
+        }
+    }
+
+    // Propagate array element types through indexed reads after local aliases
+    // have been resolved.
+    for block in &function.blocks {
+        for instruction in &block.instructions {
+            if let Instruction::GetIndex { result, target, .. } = instruction {
+                if let Some(element_type) = array_elements.get(target).copied() {
+                    types.insert(*result, element_type);
+                }
+            }
+        }
+    }
+
+    // Propagate types through value-producing operations after local loads
+    // have been inferred. This lets return and call checks catch invalid
+    // expressions such as returning a String + Int expression from an Int method.
+    let instruction_count = function.blocks.iter().map(|block| block.instructions.len()).sum::<usize>();
+    for _ in 0..=instruction_count {
+        let mut changed = false;
+        for block in &function.blocks {
+            for instruction in &block.instructions {
+                let inferred = match instruction {
+                    Instruction::Unary { operator, operand, .. } => types.get(operand).copied().and_then(|ty| {
+                        match operator.as_str() {
+                            "!" if ty == KnownType::Boolean => Some(KnownType::Boolean),
+                            "+" | "-" if is_numeric_type(ty) => Some(ty),
+                            "~" if ty == KnownType::Int => Some(KnownType::Int),
+                            _ => None,
+                        }
+                    }),
+                    Instruction::Binary { operator, left, right, .. } => {
+                        let left = types.get(left).copied();
+                        let right = types.get(right).copied();
+                        match operator.as_str() {
+                            "&&" | "||" if left == Some(KnownType::Boolean) && right == Some(KnownType::Boolean) => Some(KnownType::Boolean),
+                            "==" | "!=" | "<" | ">" | "<=" | ">=" if left.is_some() && right.is_some() => Some(KnownType::Boolean),
+                            "+" if left == Some(KnownType::String) || right == Some(KnownType::String) => Some(KnownType::String),
+                            "&" | "|" | "^" | "<<" | ">>" if left == Some(KnownType::Int) && right == Some(KnownType::Int) => Some(KnownType::Int),
+                            "+" | "-" | "*" | "/" | "%" => left.zip(right).and_then(|(a, b)| {
+                                if is_numeric_type(a) && is_numeric_type(b) { merge_known_types(a, b) } else { None }
+                            }),
+                            _ => None,
+                        }
+                    }
+                    _ => None,
+                };
+                if let Some(ty) = inferred {
+                    if let Some(result) = instruction_result(instruction) {
+                        if types.insert(result, ty) != Some(ty) { changed = true; }
+                    }
+                }
+            }
+        }
+        if !changed { break; }
+    }
+
+    // Complete a second inference pass for arrays whose elements are
+    // expression results. The first array scan intentionally runs before
+    // expression propagation; this pass closes that dependency in the other
+    // direction without inventing types for unknown elements.
+    for block in &function.blocks {
+        for instruction in &block.instructions {
+            if let Instruction::MakeArray { result, elements } = instruction {
+                let Some(first) = elements.first().and_then(|value| types.get(value)).copied() else {
+                    continue;
+                };
+                let mut merged = Some(first);
+                for value in elements.iter().skip(1) {
+                    let Some(next) = types.get(value).copied() else {
+                        merged = None;
+                        break;
+                    };
+                    merged = merged.and_then(|current| merge_known_types(current, next));
+                }
+                if let Some(element_type) = merged {
+                    array_elements.insert(*result, element_type);
+                } else {
+                    array_elements.remove(result);
+                }
+            }
+        }
+    }
+
+    // Refresh local array aliases after expression and array-literal inference.
+    let mut local_array_elements = HashMap::<String, KnownType>::new();
+    for (name, values) in &array_stores {
+        let Some(first) = values.first().and_then(|value| array_elements.get(value)).copied() else {
+            continue;
+        };
+        let mut merged = Some(first);
+        for value in values.iter().skip(1) {
+            let Some(next) = array_elements.get(value).copied() else {
+                merged = None;
+                break;
+            };
+            merged = merged.and_then(|current| merge_known_types(current, next));
+        }
+        if let Some(element_type) = merged {
+            local_array_elements.insert(name.clone(), element_type);
+        }
+    }
+    for (result, name) in &array_loads {
+        if let Some(element_type) = local_array_elements.get(name) {
+            array_elements.insert(*result, *element_type);
+        }
+    }
+    // Iterate the dependent inference stages to a bounded fixpoint. A type
+    // learned by an indexed read can flow into an expression, then into a new
+    // array literal, another indexed read, and finally a local load.
+    for _ in 0..=instruction_count {
+        let mut changed = false;
+
+        // Resolve top-level overload return types once argument values become
+        // known. Arity alone is insufficient when overloads share a parameter
+        // count but differ by primitive parameter types.
+        for block in &function.blocks {
+            for instruction in &block.instructions {
+                if let Instruction::Call { result, callee, receiver: None, arguments } = instruction {
+                    if let Some(candidates) = signatures.get(callee) {
+                        let matching: Vec<_> = candidates.iter().filter(|(arity, parameter_types, _)| {
+                            *arity == arguments.len()
+                                && parameter_types.len() == arguments.len()
+                                && arguments.iter().zip(parameter_types).all(|(argument, parameter_type)| {
+                                    types.get(argument).copied()
+                                        .and_then(|ty| known_type_matches_parameter(ty, parameter_type))
+                                        == Some(true)
+                                })
+                        }).collect();
+                        if matching.len() == 1 {
+                            if let Some(return_type) = known_type_from_name(&matching[0].2) {
+                                if types.insert(*result, return_type) != Some(return_type) {
+                                    changed = true;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        let mut inferred_locals = HashMap::<String, KnownType>::new();
+        for (name, values) in &stores {
+            let Some(mut merged) = values.first().and_then(|value| types.get(value)).copied() else {
+                continue;
+            };
+            let mut valid = true;
+            for value in values.iter().skip(1) {
+                let Some(next) = types.get(value).copied() else {
+                    valid = false;
+                    break;
+                };
+                let Some(promoted) = merge_known_types(merged, next) else {
+                    valid = false;
+                    break;
+                };
+                merged = promoted;
+            }
+            if valid { inferred_locals.insert(name.clone(), merged); }
+        }
+        for (result, name) in &loads {
+            if let Some(ty) = inferred_locals.get(name) {
+                if types.insert(*result, *ty) != Some(*ty) { changed = true; }
+            }
+        }
+
+        for block in &function.blocks {
+            for instruction in &block.instructions {
+                let inferred = match instruction {
+                    Instruction::Unary { operator, operand, .. } => types.get(operand).copied().and_then(|ty| {
+                        match operator.as_str() {
+                            "!" if ty == KnownType::Boolean => Some(KnownType::Boolean),
+                            "+" | "-" if is_numeric_type(ty) => Some(ty),
+                            _ => None,
+                        }
+                    }),
+                    Instruction::Binary { operator, left, right, .. } => {
+                        let left = types.get(left).copied();
+                        let right = types.get(right).copied();
+                        match operator.as_str() {
+                            "&&" | "||" if left == Some(KnownType::Boolean) && right == Some(KnownType::Boolean) => Some(KnownType::Boolean),
+                            "==" | "!=" | "<" | ">" | "<=" | ">=" if left.is_some() && right.is_some() => Some(KnownType::Boolean),
+                            "+" if left == Some(KnownType::String) || right == Some(KnownType::String) => Some(KnownType::String),
+                            "+" | "-" | "*" | "/" | "%" => left.zip(right).and_then(|(a, b)| {
+                                if is_numeric_type(a) && is_numeric_type(b) { merge_known_types(a, b) } else { None }
+                            }),
+                            _ => None,
+                        }
+                    }
+                    _ => None,
+                };
+                if let (Some(ty), Some(result)) = (inferred, instruction_result(instruction)) {
+                    if types.insert(result, ty) != Some(ty) { changed = true; }
+                }
+            }
+        }
+
+        for block in &function.blocks {
+            for instruction in &block.instructions {
+                if let Instruction::MakeArray { result, elements } = instruction {
+                    let Some(first) = elements.first().and_then(|value| types.get(value)).copied() else {
+                        if array_elements.remove(result).is_some() { changed = true; }
+                        continue;
+                    };
+                    let mut merged = Some(first);
+                    for value in elements.iter().skip(1) {
+                        let Some(next) = types.get(value).copied() else {
+                            merged = None;
+                            break;
+                        };
+                        merged = merged.and_then(|current| merge_known_types(current, next));
+                    }
+                    if let Some(element_type) = merged {
+                        if array_elements.insert(*result, element_type) != Some(element_type) { changed = true; }
+                    } else if array_elements.remove(result).is_some() {
+                        changed = true;
+                    }
+                }
+            }
+        }
+
+        let mut local_array_elements = HashMap::<String, KnownType>::new();
+        for (name, values) in &array_stores {
+            let Some(first) = values.first().and_then(|value| array_elements.get(value)).copied() else {
+                continue;
+            };
+            let mut merged = Some(first);
+            for value in values.iter().skip(1) {
+                let Some(next) = array_elements.get(value).copied() else {
+                    merged = None;
+                    break;
+                };
+                merged = merged.and_then(|current| merge_known_types(current, next));
+            }
+            if let Some(element_type) = merged {
+                local_array_elements.insert(name.clone(), element_type);
+            }
+        }
+        for (result, name) in &array_loads {
+            if let Some(element_type) = local_array_elements.get(name) {
+                if array_elements.insert(*result, *element_type) != Some(*element_type) { changed = true; }
+            }
+        }
+        for block in &function.blocks {
+            for instruction in &block.instructions {
+                if let Instruction::GetIndex { result, target, .. } = instruction {
+                    if let Some(element_type) = array_elements.get(target).copied() {
+                        if types.insert(*result, element_type) != Some(element_type) { changed = true; }
+                    }
+                }
+            }
+        }
+
+        if !changed { break; }
+    }
+
+    (types, array_elements)
 }
 
 fn verify_known_operand_types(
     function: &IrFunction,
     types: &HashMap<ValueId, KnownType>,
+    array_elements: &HashMap<ValueId, KnownType>,
 ) -> Result<(), IrVerificationError> {
     let fail = |message: String| IrVerificationError { function: function.name.clone(), message };
     for block in &function.blocks {
@@ -323,7 +661,22 @@ fn verify_known_operand_types(
                         }
                     }
                 }
-                Instruction::GetIndex { index, .. } | Instruction::SetIndex { index, .. } => {
+                Instruction::SetIndex { target, index, value } => {
+                    if let Some(ty) = types.get(index) {
+                        if *ty != KnownType::Int {
+                            return Err(fail(format!("array index in block {} has known type {ty:?}; expected Int", block.id)));
+                        }
+                    }
+                    if let (Some(element_type), Some(value_type)) = (array_elements.get(target), types.get(value)) {
+                        let compatible = element_type == value_type
+                            || (is_numeric_type(*element_type) && is_numeric_type(*value_type))
+                            || (*element_type == KnownType::String && *value_type == KnownType::Null);
+                        if !compatible {
+                            return Err(fail(format!("array assignment in block {} has known value type {value_type:?}, incompatible with element type {element_type:?}", block.id)));
+                        }
+                    }
+                }
+                Instruction::GetIndex { index, .. } => {
                     if let Some(ty) = types.get(index) {
                         if *ty != KnownType::Int {
                             return Err(fail(format!("array index in block {} has known type {ty:?}; expected Int", block.id)));
@@ -403,11 +756,11 @@ fn verify_instruction_shapes(function: &IrFunction) -> Result<(), IrVerification
                 Instruction::Load { name, .. } | Instruction::Store { name, .. } if name.is_empty() => {
                     return Err(fail(format!("local load/store has an empty name in block {}", block.id)));
                 }
-                Instruction::Unary { operator, .. } if !matches!(operator.as_str(), "!" | "+" | "-") => {
+                Instruction::Unary { operator, .. } if !matches!(operator.as_str(), "!" | "+" | "-" | "~") => {
                     return Err(fail(format!("unsupported unary operator '{operator}' in block {}", block.id)));
                 }
                 Instruction::Binary { operator, .. }
-                    if !matches!(operator.as_str(), "+" | "-" | "*" | "/" | "%" | "<" | ">" | "<=" | ">=" | "==" | "!=" | "&&" | "||") =>
+                    if !matches!(operator.as_str(), "+" | "-" | "*" | "/" | "%" | "<" | ">" | "<=" | ">=" | "==" | "!=" | "&&" | "||" | "&" | "|" | "^" | "<<" | ">>") =>
                 {
                     return Err(fail(format!("unsupported binary operator '{operator}' in block {}", block.id)));
                 }
@@ -497,9 +850,9 @@ fn verify_function(
     verify_instruction_shapes(function)?;
 
     // Check types recoverable from constants, compatible local stores, and unique direct calls.
-    let known_types = known_value_types(function, signatures);
+    let (known_types, known_array_elements) = known_value_types(function, signatures);
     verify_direct_call_arities(function, signatures, &known_types)?;
-    verify_known_operand_types(function, &known_types)?;
+    verify_known_operand_types(function, &known_types, &known_array_elements)?;
     verify_known_return_types(function, &known_types)?;
 
     // Values are function-scoped. A definition must occur earlier in its block,
@@ -694,7 +1047,7 @@ mod tests {
 
     fn function(blocks: Vec<BasicBlock>) -> IrModule {
         IrModule {
-            functions: vec![IrFunction {
+            struct_types: Vec::new(), functions: vec![IrFunction {
                 name: "test".into(),
                 parameters: vec![],
 
@@ -712,7 +1065,7 @@ mod tests {
 
     #[test]
     fn rejects_duplicate_ir_function_signatures() {
-        let module = IrModule { functions: vec![
+        let module = IrModule { struct_types: Vec::new(), functions: vec![
             IrFunction {
                 name: "sum".into(), parameters: vec!["a".into()], parameter_types: vec!["int".into()],
                 return_type: "int".into(), entry: 0,
@@ -729,7 +1082,7 @@ mod tests {
 
     #[test]
     fn accepts_distinct_ir_overload_signatures() {
-        let module = IrModule { functions: vec![
+        let module = IrModule { struct_types: Vec::new(), functions: vec![
             IrFunction {
                 name: "select".into(), parameters: vec!["a".into()], parameter_types: vec!["int".into()],
                 return_type: "int".into(), entry: 0,
@@ -780,7 +1133,7 @@ mod tests {
 
     #[test]
     fn rejects_wrong_arity_for_unique_direct_function_call() {
-        let module = IrModule { functions: vec![
+        let module = IrModule { struct_types: Vec::new(), functions: vec![
             IrFunction {
                 name: "target".into(),
                 parameters: vec!["value".into()],
@@ -809,7 +1162,7 @@ mod tests {
 
     #[test]
     fn user_defined_print_function_overrides_builtin_call_fallback() {
-        let module = IrModule { functions: vec![
+        let module = IrModule { struct_types: Vec::new(), functions: vec![
             IrFunction {
                 name: "Print".into(),
                 parameters: vec!["value".into()],
@@ -854,7 +1207,7 @@ mod tests {
 
     #[test]
     fn rejects_void_function_result_used_as_an_operand() {
-        let module = IrModule { functions: vec![
+        let module = IrModule { struct_types: Vec::new(), functions: vec![
             IrFunction {
                 name: "do_work".into(),
                 parameters: vec![],
@@ -883,7 +1236,7 @@ mod tests {
 
     #[test]
     fn verifies_known_return_type_of_unique_direct_function_call() {
-        let module = IrModule { functions: vec![
+        let module = IrModule { struct_types: Vec::new(), functions: vec![
             IrFunction {
                 name: "text_value".into(),
                 parameters: vec![],
@@ -981,6 +1334,97 @@ mod tests {
     }
 
     #[test]
+    fn rejects_incompatible_return_type_from_binary_expression() {
+        let mut module = function(vec![block(0, vec![
+            Instruction::Constant { result: 0, value: Constant::String("text".into()) },
+            Instruction::Constant { result: 1, value: Constant::Number("2".into()) },
+            Instruction::Binary { result: 2, operator: "+".into(), left: 0, right: 1 },
+        ], Terminator::Return(Some(2)))]);
+        module.functions[0].return_type = "int".into();
+        assert!(verify(&module).unwrap_err().message.contains("incompatible with return type"));
+    }
+
+    #[test]
+    fn infers_indexed_array_element_type_for_return_verification() {
+        let mut module = function(vec![block(0, vec![
+            Instruction::Constant { result: 0, value: Constant::Number("7".into()) },
+            Instruction::MakeArray { result: 1, elements: vec![0] },
+            Instruction::Constant { result: 2, value: Constant::Number("0".into()) },
+            Instruction::GetIndex { result: 3, target: 1, index: 2 },
+        ], Terminator::Return(Some(3))) ]);
+        module.functions[0].return_type = "string".into();
+        assert!(verify(&module).unwrap_err().message.contains("known type Int"));
+    }
+
+    #[test]
+    fn infers_array_element_type_from_binary_expression_values() {
+        let mut module = function(vec![block(0, vec![
+            Instruction::Constant { result: 0, value: Constant::Number("3".into()) },
+            Instruction::Constant { result: 1, value: Constant::Number("4".into()) },
+            Instruction::Binary { result: 2, operator: "+".into(), left: 0, right: 1 },
+            Instruction::MakeArray { result: 3, elements: vec![2] },
+            Instruction::Constant { result: 4, value: Constant::Number("0".into()) },
+            Instruction::GetIndex { result: 5, target: 3, index: 4 },
+        ], Terminator::Return(Some(5)))]);
+        module.functions[0].return_type = "string".into();
+        assert!(verify(&module).unwrap_err().message.contains("known type Int"));
+    }
+
+    #[test]
+    fn infers_array_element_type_through_local_store_and_load() {
+        let mut module = function(vec![block(0, vec![
+            Instruction::Constant { result: 0, value: Constant::Number("7".into()) },
+            Instruction::MakeArray { result: 1, elements: vec![0] },
+            Instruction::Store { name: "items".into(), value: 1 },
+            Instruction::Load { result: 2, name: "items".into() },
+            Instruction::Constant { result: 3, value: Constant::Number("0".into()) },
+            Instruction::GetIndex { result: 4, target: 2, index: 3 },
+        ], Terminator::Return(Some(4)))]);
+        module.functions[0].return_type = "string".into();
+        assert!(verify(&module).unwrap_err().message.contains("known type Int"));
+    }
+
+    #[test]
+    fn infers_array_element_type_from_local_scalar_loads() {
+        let mut module = function(vec![block(0, vec![
+            Instruction::Constant { result: 0, value: Constant::Number("7".into()) },
+            Instruction::Store { name: "item".into(), value: 0 },
+            Instruction::Load { result: 1, name: "item".into() },
+            Instruction::MakeArray { result: 2, elements: vec![1] },
+            Instruction::Constant { result: 3, value: Constant::Number("0".into()) },
+            Instruction::GetIndex { result: 4, target: 2, index: 3 },
+        ], Terminator::Return(Some(4)))]);
+        module.functions[0].return_type = "string".into();
+        assert!(verify(&module).unwrap_err().message.contains("known type Int"));
+    }
+
+    #[test]
+    fn checks_indexed_assignment_through_local_array_load() {
+        let module = function(vec![block(0, vec![
+            Instruction::Constant { result: 0, value: Constant::Number("7".into()) },
+            Instruction::MakeArray { result: 1, elements: vec![0] },
+            Instruction::Store { name: "items".into(), value: 1 },
+            Instruction::Load { result: 2, name: "items".into() },
+            Instruction::Constant { result: 3, value: Constant::Number("0".into()) },
+            Instruction::Constant { result: 4, value: Constant::String("wrong".into()) },
+            Instruction::SetIndex { target: 2, index: 3, value: 4 },
+        ], Terminator::Return(None))]);
+        assert!(verify(&module).unwrap_err().message.contains("incompatible with element type"));
+    }
+
+    #[test]
+    fn rejects_incompatible_value_assigned_to_known_array_element_type() {
+        let module = function(vec![block(0, vec![
+            Instruction::Constant { result: 0, value: Constant::Number("7".into()) },
+            Instruction::MakeArray { result: 1, elements: vec![0] },
+            Instruction::Constant { result: 2, value: Constant::Number("0".into()) },
+            Instruction::Constant { result: 3, value: Constant::String("wrong".into()) },
+            Instruction::SetIndex { target: 1, index: 2, value: 3 },
+        ], Terminator::Return(None))]);
+        assert!(verify(&module).unwrap_err().message.contains("incompatible with element type"));
+    }
+
+    #[test]
     fn rejects_empty_return_from_non_void_function() {
         let mut module = function(vec![block(0, vec![], Terminator::Return(None))]);
         module.functions[0].return_type = "int".into();
@@ -1013,7 +1457,7 @@ mod tests {
     fn rejects_unknown_ir_unary_operator() {
         let module = function(vec![block(0, vec![
             Instruction::Constant { result: 0, value: Constant::Number("1".into()) },
-            Instruction::Unary { result: 1, operator: "~".into(), operand: 0 },
+            Instruction::Unary { result: 1, operator: "++".into(), operand: 0 },
         ], Terminator::Return(None))]);
         assert!(verify(&module).unwrap_err().message.contains("unsupported unary operator"));
     }
@@ -1105,6 +1549,16 @@ mod tests {
             Instruction::Constant { result: 1, value: Constant::Number("2.5".into()) },
             Instruction::MakeArray { result: 2, elements: vec![0, 1] },
         ], Terminator::Return(None))]);
+        assert!(verify(&module).is_ok());
+    }
+
+    #[test]
+    fn recognizes_based_integer_constants_as_signed_integers() {
+        let mut module = function(vec![block(0, vec![
+            Instruction::Constant { result: 0, value: Constant::Number("0xFF".into()) },
+            Instruction::Unary { result: 1, operator: "~".into(), operand: 0 },
+        ], Terminator::Return(Some(1)))]);
+        module.functions[0].return_type = "int".into();
         assert!(verify(&module).is_ok());
     }
 
@@ -1279,7 +1733,7 @@ mod tests {
 
     #[test]
     fn rejects_known_argument_type_incompatible_with_direct_call_parameter() {
-        let module = IrModule { functions: vec![
+        let module = IrModule { struct_types: Vec::new(), functions: vec![
             IrFunction {
                 name: "target".into(),
                 parameters: vec!["text".into()],
@@ -1305,7 +1759,7 @@ mod tests {
 
     #[test]
     fn accepts_numeric_widening_for_known_direct_call_arguments() {
-        let module = IrModule { functions: vec![
+        let module = IrModule { struct_types: Vec::new(), functions: vec![
             IrFunction {
                 name: "target".into(),
                 parameters: vec!["value".into()],
@@ -1327,5 +1781,100 @@ mod tests {
             },
         ]};
         assert!(verify(&module).is_ok());
+    } 
+    #[test]
+    fn propagates_indexed_read_types_through_nested_array_literals() {
+        let mut module = function(vec![block(0, vec![
+            Instruction::Constant { result: 0, value: Constant::Number("3".into()) },
+            Instruction::Constant { result: 1, value: Constant::Number("4".into()) },
+            Instruction::Binary { result: 2, operator: "+".into(), left: 0, right: 1 },
+            Instruction::MakeArray { result: 3, elements: vec![2] },
+            Instruction::Constant { result: 4, value: Constant::Number("0".into()) },
+            Instruction::GetIndex { result: 5, target: 3, index: 4 },
+            Instruction::MakeArray { result: 6, elements: vec![5] },
+            Instruction::GetIndex { result: 7, target: 6, index: 4 },
+        ], Terminator::Return(Some(7)))]);
+        module.functions[0].return_type = "string".into();
+        assert!(verify(&module).unwrap_err().message.contains("known type Int"));
     }
+
+    #[test]
+    fn infers_overloaded_call_result_from_known_argument_types() {
+        let module = IrModule { struct_types: Vec::new(), functions: vec![
+            IrFunction {
+                name: "choose".into(),
+                parameters: vec!["value".into()],
+                parameter_types: vec!["int".into()],
+                return_type: "int".into(),
+                entry: 0,
+                blocks: vec![block(0, vec![
+                    Instruction::Constant { result: 0, value: Constant::Number("1".into()) },
+                ], Terminator::Return(Some(0)))],
+            },
+            IrFunction {
+                name: "choose".into(),
+                parameters: vec!["value".into()],
+                parameter_types: vec!["string".into()],
+                return_type: "string".into(),
+                entry: 0,
+                blocks: vec![block(0, vec![
+                    Instruction::Constant { result: 0, value: Constant::String("ok".into()) },
+                ], Terminator::Return(Some(0)))],
+            },
+            IrFunction {
+                name: "caller".into(),
+                parameters: vec![],
+                parameter_types: vec![],
+                return_type: "string".into(),
+                entry: 0,
+                blocks: vec![block(0, vec![
+                    Instruction::Constant { result: 0, value: Constant::String("input".into()) },
+                    Instruction::Call { result: 1, callee: "choose".into(), receiver: None, arguments: vec![0] },
+                ], Terminator::Return(Some(1)))],
+            },
+        ]};
+        assert!(verify(&module).is_ok());
+    }
+
+    #[test]
+    fn rejects_return_type_incompatible_with_selected_overload_result() {
+        let module = IrModule { struct_types: Vec::new(), functions: vec![
+            IrFunction {
+                name: "choose".into(),
+                parameters: vec!["value".into()],
+                parameter_types: vec!["string".into()],
+                return_type: "string".into(),
+                entry: 0,
+                blocks: vec![block(0, vec![
+                    Instruction::Constant { result: 0, value: Constant::String("ok".into()) },
+                ], Terminator::Return(Some(0)))],
+            },
+            IrFunction {
+                name: "caller".into(),
+                parameters: vec![],
+                parameter_types: vec![],
+                return_type: "int".into(),
+                entry: 0,
+                blocks: vec![block(0, vec![
+                    Instruction::Constant { result: 0, value: Constant::String("input".into()) },
+                    Instruction::Call { result: 1, callee: "choose".into(), receiver: None, arguments: vec![0] },
+                ], Terminator::Return(Some(1)))],
+            },
+        ]};
+        assert!(verify(&module).unwrap_err().message.contains("known type String"));
+    }
+
+    #[test]
+    fn propagates_expression_types_into_local_loads_after_expression_inference() {
+        let mut module = function(vec![block(0, vec![
+            Instruction::Constant { result: 0, value: Constant::Number("3".into()) },
+            Instruction::Constant { result: 1, value: Constant::Number("4".into()) },
+            Instruction::Binary { result: 2, operator: "+".into(), left: 0, right: 1 },
+            Instruction::Store { name: "computed".into(), value: 2 },
+            Instruction::Load { result: 3, name: "computed".into() },
+        ], Terminator::Return(Some(3)))]);
+        module.functions[0].return_type = "string".into();
+        assert!(verify(&module).unwrap_err().message.contains("known type Int"));
+    }
+
 }

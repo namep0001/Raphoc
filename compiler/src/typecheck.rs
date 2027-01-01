@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use crate::parser::{Expr, Function, Item, Member, Program, Statement};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -26,7 +26,9 @@ struct MethodInfo {
 #[derive(Debug, Clone, Default)]
 struct ClassInfo {
     base: Option<String>,
+    interfaces: Vec<String>,
     is_interface: bool,
+    is_struct: bool,
     fields: HashMap<String, Type>,
     properties: HashMap<String, (bool, bool)>,
     methods: HashMap<String, Vec<MethodInfo>>,
@@ -79,6 +81,41 @@ fn lookup_method(
     if methods.is_empty() { None } else { Some(methods) }
 }
 
+fn validate_struct_layouts(classes: &HashMap<String, ClassInfo>) -> Result<(), TypeError> {
+    fn visit(
+        name: &str,
+        classes: &HashMap<String, ClassInfo>,
+        visiting: &mut HashSet<String>,
+        visited: &mut HashSet<String>,
+    ) -> Result<(), TypeError> {
+        if visited.contains(name) { return Ok(()); }
+        if !visiting.insert(name.to_string()) {
+            return Err(type_error(format!(
+                "ساختار «{name}» دارای چرخهٔ بازگشتی در فیلدهای مقداری است؛ از آرایه یا رده برای شکستن چرخه استفاده کنید"
+            )));
+        }
+        if let Some(info) = classes.get(name) {
+            for field_type in info.fields.values() {
+                if let Type::Named(nested) = field_type {
+                    if classes.get(nested).is_some_and(|candidate| candidate.is_struct) {
+                        visit(nested, classes, visiting, visited)?;
+                    }
+                }
+            }
+        }
+        visiting.remove(name);
+        visited.insert(name.to_string());
+        Ok(())
+    }
+
+    let mut visiting = HashSet::new();
+    let mut visited = HashSet::new();
+    for (name, info) in classes {
+        if info.is_struct { visit(name, classes, &mut visiting, &mut visited)?; }
+    }
+    Ok(())
+}
+
 fn validate_inheritance(classes: &HashMap<String, ClassInfo>, allow_external: bool) -> Result<(), TypeError> {
     for (name, info) in classes {
         if let Some(base) = &info.base {
@@ -86,7 +123,13 @@ fn validate_inheritance(classes: &HashMap<String, ClassInfo>, allow_external: bo
                 return Err(type_error(format!("ردهٔ پایهٔ «{base}» برای «{name}» تعریف نشده است")));
             }
         }
+        for interface in &info.interfaces {
+            if !classes.contains_key(interface) && !allow_external {
+                return Err(type_error(format!("پیمان «{interface}» برای «{name}» تعریف نشده است")));
+            }
+        }
     }
+
     fn visit(
         name: &str,
         classes: &HashMap<String, ClassInfo>,
@@ -97,39 +140,156 @@ fn validate_inheritance(classes: &HashMap<String, ClassInfo>, allow_external: bo
         if !visiting.insert(name.to_string()) {
             return Err(type_error(format!("چرخهٔ ارث‌بری در ردهٔ «{name}» پیدا شد")));
         }
-        if let Some(base) = classes.get(name).and_then(|info| info.base.as_deref()) {
-            visit(base, classes, visiting, visited)?;
+        if let Some(info) = classes.get(name) {
+            if let Some(base) = info.base.as_deref() {
+                if classes.contains_key(base) { visit(base, classes, visiting, visited)?; }
+            }
+            for interface in &info.interfaces {
+                if classes.contains_key(interface) { visit(interface, classes, visiting, visited)?; }
+            }
         }
         visiting.remove(name);
         visited.insert(name.to_string());
         Ok(())
     }
+
     let mut visiting = HashSet::new();
     let mut visited = HashSet::new();
     for name in classes.keys() {
         visit(name, classes, &mut visiting, &mut visited)?;
     }
+
     for (derived_name, info) in classes {
+        if info.is_interface {
+            if let Some(base_name) = info.base.as_deref() {
+                if classes.get(base_name).is_some_and(|base| !base.is_interface) {
+                    return Err(type_error(format!(
+                        "پیمان «{derived_name}» تنها می‌تواند از پیمان دیگری گسترش یابد"
+                    )));
+                }
+            }
+            if !info.interfaces.is_empty() {
+                return Err(type_error(format!("پیمان «{derived_name}» باید از نحو ارث‌بری پیمان استفاده کند")));
+            }
+            continue;
+        }
+
         if let Some(base_name) = info.base.as_deref() {
-            if classes.get(base_name).is_some_and(|base| base.is_interface) {
-                return Err(type_error(format!(
-                    "ارث‌بری یا پیاده‌سازی پیمان «{base_name}» توسط «{derived_name}» هنوز پشتیبانی نمی‌شود"
-                )));
+            if let Some(base) = classes.get(base_name) {
+                if !base.is_interface {
+                    if let Some(constructors) = base.methods.get(base_name) {
+                        if !constructors.iter().any(|constructor| constructor.parameters.is_empty()) {
+                            return Err(type_error(format!(
+                                "ردهٔ «{derived_name}» نمی‌تواند از «{base_name}» ارث ببرد: سازندهٔ پایه ورودی می‌خواهد و فراخوانی سازندهٔ پایه با ورودی هنوز پشتیبانی نمی‌شود"
+                            )));
+                        }
+                    }
+                }
+            }
+        }
+        for interface_name in &info.interfaces {
+            if let Some(interface) = classes.get(interface_name) {
+                if !interface.is_interface {
+                    return Err(type_error(format!(
+                        "ردهٔ «{derived_name}» تنها می‌تواند پیمان پیاده‌سازی کند، اما «{interface_name}» یک رده است"
+                    )));
+                }
             }
         }
     }
-    // Base constructors are invoked automatically. A type with declared
-    // constructors must therefore expose a parameterless constructor to
-    // derived classes until explicit base-constructor arguments are supported.
-    for (derived_name, info) in classes {
-        if let Some(base_name) = info.base.as_deref() {
-            if let Some(base) = classes.get(base_name) {
-                if let Some(constructors) = base.methods.get(base_name) {
-                    if !constructors.iter().any(|constructor| constructor.parameters.is_empty()) {
+    Ok(())
+}
+
+fn validate_interface_implementations(classes: &HashMap<String, ClassInfo>) -> Result<(), TypeError> {
+    for (class_name, class_info) in classes {
+        if class_info.is_interface { continue; }
+
+        let mut interface_names = HashSet::new();
+        let mut pending = Vec::new();
+        let mut class_chain = Some(class_name.as_str());
+        let mut visited_classes = HashSet::new();
+        while let Some(current_class) = class_chain {
+            if !visited_classes.insert(current_class.to_string()) { break; }
+            let Some(current_info) = classes.get(current_class) else { break; };
+            pending.extend(current_info.interfaces.iter().cloned());
+            if let Some(base) = current_info.base.as_deref() {
+                if classes.get(base).is_some_and(|info| info.is_interface) {
+                    pending.push(base.to_string());
+                    class_chain = None;
+                } else {
+                    class_chain = Some(base);
+                }
+            } else {
+                class_chain = None;
+            }
+        }
+
+        while let Some(current) = pending.pop() {
+            if !interface_names.insert(current.clone()) { continue; }
+            if let Some(parent) = classes.get(&current).and_then(|info| info.base.as_ref()) {
+                pending.push(parent.clone());
+            }
+        }
+
+        for current_interface in interface_names {
+            let Some(contract) = classes.get(&current_interface) else { continue; };
+            for (method_name, required_overloads) in &contract.methods {
+                for required in required_overloads {
+                    let mut implementation = None;
+                    let mut implementation_class = Some(class_name.as_str());
+                    let mut seen = HashSet::new();
+                    while let Some(current_class) = implementation_class {
+                        if !seen.insert(current_class.to_string()) { break; }
+                        let Some(current_info) = classes.get(current_class) else { break; };
+                        implementation = current_info.methods.get(method_name)
+                            .and_then(|overloads| overloads.iter().find(|candidate| candidate.parameters == required.parameters));
+                        if implementation.is_some() { break; }
+                        implementation_class = current_info.base.as_deref().filter(|base| {
+                            classes.get(*base).is_some_and(|base_info| !base_info.is_interface)
+                        });
+                    }
+                    let Some(implementation) = implementation else {
                         return Err(type_error(format!(
-                            "ردهٔ «{derived_name}» نمی‌تواند از «{base_name}» ارث ببرد: سازندهٔ پایه ورودی می‌خواهد و فراخوانی سازندهٔ پایه با ورودی هنوز پشتیبانی نمی‌شود"
+                            "ردهٔ «{class_name}» روش «{method_name}» با امضای پیمان «{current_interface}» را پیاده‌سازی نکرده است"
+                        )));
+                    };
+                    let compatible_return = match (&required.return_type, &implementation.return_type) {
+                        (expected, actual) if expected == actual => true,
+                        (Type::Named(expected), Type::Named(actual)) => is_subtype(actual, expected, classes),
+                        _ => false,
+                    };
+                    if required.is_static || implementation.is_static || !compatible_return {
+                        return Err(type_error(format!(
+                            "پیاده‌سازی روش «{method_name}» در ردهٔ «{class_name}» با قرارداد پیمان «{current_interface}» سازگار نیست"
                         )));
                     }
+                }
+            }
+            for (property_name, (required_get, required_set)) in &contract.properties {
+                let required_type = contract.fields.get(property_name);
+                let mut actual = None;
+                let mut implementation_class = Some(class_name.as_str());
+                let mut seen = HashSet::new();
+                while let Some(current_class) = implementation_class {
+                    if !seen.insert(current_class.to_string()) { break; }
+                    let Some(current_info) = classes.get(current_class) else { break; };
+                    if let Some(accessors) = current_info.properties.get(property_name) {
+                        actual = Some((*accessors, current_info.fields.get(property_name)));
+                        break;
+                    }
+                    implementation_class = current_info.base.as_deref().filter(|base| {
+                        classes.get(*base).is_some_and(|base_info| !base_info.is_interface)
+                    });
+                }
+                let Some(((actual_get, actual_set), actual_type)) = actual else {
+                    return Err(type_error(format!(
+                        "ردهٔ «{class_name}» ویژگی «{property_name}» با قرارداد پیمان «{current_interface}» را پیاده‌سازی نکرده است"
+                    )));
+                };
+                if (*required_get && !actual_get) || (*required_set && !actual_set) || required_type != actual_type {
+                    return Err(type_error(format!(
+                        "ویژگی «{property_name}» در ردهٔ «{class_name}» با نوع یا دسترسی‌گرهای موردنیاز پیمان «{current_interface}» سازگار نیست"
+                    )));
                 }
             }
         }
@@ -263,12 +423,15 @@ fn compatible(target: &Type, value: &Type) -> bool {
 
 
 fn is_subtype(derived: &str, base: &str, classes: &HashMap<String, ClassInfo>) -> bool {
-    let mut current = Some(derived);
+    let mut pending = vec![derived.to_string()];
     let mut visited = HashSet::new();
-    while let Some(name) = current {
+    while let Some(name) = pending.pop() {
         if name == base { return true; }
-        if !visited.insert(name.to_string()) { return false; }
-        current = classes.get(name).and_then(|info| info.base.as_deref());
+        if !visited.insert(name.clone()) { continue; }
+        if let Some(info) = classes.get(&name) {
+            if let Some(parent) = &info.base { pending.push(parent.clone()); }
+            pending.extend(info.interfaces.iter().cloned());
+        }
     }
     false
 }
@@ -327,7 +490,9 @@ fn number_type(value: &str) -> Type {
         other => other,
     }).collect();
     let lower = normalized.to_ascii_lowercase();
-    if lower.ends_with('d') { Type::Double }
+    if lower.starts_with("0x") || lower.starts_with("0b") || lower.starts_with("0o") {
+        Type::Int
+    } else if lower.ends_with('d') { Type::Double }
     else if lower.ends_with('f') { Type::Float }
     else if lower.contains('.') || lower.contains('e') { Type::Float }
     else { Type::Int }
@@ -411,6 +576,9 @@ fn infer_assignment_target(expression: &Expr, context: &mut Context<'_>) -> Resu
 
 fn infer_member_receiver(expression: &Expr, context: &mut Context<'_>) -> Result<Type, TypeError> {
     if let Expr::Name(name) = unlocated(expression) {
+        if !context.is_local(name) && context.classes.contains_key(name) {
+            return Ok(Type::Named(name.clone()));
+        }
         if !context.is_local(name)
             && context.lookup(name) == Type::Unknown
             && context.allow_unresolved_external
@@ -467,10 +635,49 @@ fn infer(expression: &Expr, context: &mut Context<'_>) -> Result<Type, TypeError
         Expr::Unary { operator, operand } => {
             let operand_type = infer(operand, context)?;
             match operator.as_str() {
+                "++" | "--" | "post++" | "post--" => {
+                    if !is_assignable(operand) {
+                        return Err(type_error("عملگر افزایش یا کاهش به یک متغیر، ویژگی یا خانهٔ آرایه نیاز دارد"));
+                    }
+                    if !numeric(&operand_type) {
+                        return Err(type_error("عملگر افزایش یا کاهش فقط برای گونه‌های عددی معتبر است"));
+                    }
+                    if let Some((class_name, property_name)) = property_assignment_target(operand, context)? {
+                        if lookup_property_access(context.classes, &class_name, &property_name, &mut HashSet::new())
+                            .is_some_and(|(_, has_set)| !has_set)
+                        {
+                            return Err(type_error(format!("ویژگی «{property_name}» فقط خواندنی است")));
+                        }
+                    }
+                    Ok(operand_type)
+                }
                 "!" if operand_type == Type::Boolean || operand_type == Type::Unknown => Ok(Type::Boolean),
+                "~" if operand_type == Type::Int => Ok(Type::Int),
+                "~" if operand_type == Type::Unknown => Ok(Type::Unknown),
                 "+" | "-" if numeric(&operand_type) => Ok(operand_type),
                 "!" => Err(type_error("عملگر نقیض به مقدار درست‌نما نیاز دارد")),
                 _ => Err(type_error("عملگر یکانی با این گونه سازگار نیست")),
+            }
+        }
+        Expr::Conditional { condition, when_true, when_false } => {
+            let condition_type = infer(condition, context)?;
+            if condition_type != Type::Boolean && condition_type != Type::Unknown {
+                return Err(type_error("شرط عبارت گزینشی باید از گونهٔ درست‌نما باشد"));
+            }
+            let true_type = infer(when_true, context)?;
+            let false_type = infer(when_false, context)?;
+            if true_type == false_type || compatible_with_classes(&true_type, &false_type, context.classes) {
+                Ok(true_type)
+            } else if compatible_with_classes(&false_type, &true_type, context.classes) {
+                Ok(false_type)
+            } else if numeric(&true_type) && numeric(&false_type) {
+                Ok(if true_type == Type::Double || false_type == Type::Double {
+                    Type::Double
+                } else if true_type == Type::Float || false_type == Type::Float {
+                    Type::Float
+                } else { Type::Int })
+            } else {
+                Err(type_error("گونهٔ دو شاخهٔ عبارت گزینشی با یکدیگر سازگار نیست"))
             }
         }
         Expr::Binary { left, operator, right } => {
@@ -481,7 +688,7 @@ fn infer(expression: &Expr, context: &mut Context<'_>) -> Result<Type, TypeError
             };
             let right_type = infer(right, context)?;
             match operator.as_str() {
-                "=" | "+=" | "-=" | "*=" | "/=" => {
+                "=" | "+=" | "-=" | "*=" | "/=" | "%=" | "&=" | "|=" | "^=" | "<<=" | ">>=" => {
                     if !is_assignable(left) {
                         return Err(type_error("سمت چپ انتساب باید یک متغیر، ویژگی یا خانهٔ آرایه باشد"));
                     }
@@ -497,10 +704,14 @@ fn infer(expression: &Expr, context: &mut Context<'_>) -> Result<Type, TypeError
                             return Err(type_error(format!("ویژگی «{property_name}» فقط خواندنی است")));
                         }
                     }
+                    let bitwise_assignment = matches!(operator.as_str(), "&=" | "|=" | "^=" | "<<=" | ">>=");
+                    if bitwise_assignment && (left_type != Type::Int || right_type != Type::Int) {
+                        return Err(type_error("عملگرهای بیتی و جابه‌جایی تنها به دو مقدار عدد صحیح نیاز دارند"));
+                    }
                     if !expression_compatible(&left_type, right, &right_type, context)? {
                         return Err(type_error(format!("نمی‌توان مقدار {:?} را به {:?} نسبت داد", right_type, left_type)));
                     }
-                    if operator != "=" && !numeric(&left_type) && !(operator == "+=" && left_type == Type::String) {
+                    if operator != "=" && !bitwise_assignment && !numeric(&left_type) && !(operator == "+=" && left_type == Type::String) {
                         return Err(type_error("این عملگر انتساب برای این گونه‌ها معتبر نیست"));
                     }
                     Ok(left_type)
@@ -510,6 +721,9 @@ fn infer(expression: &Expr, context: &mut Context<'_>) -> Result<Type, TypeError
                 "<" | ">" | "<=" | ">=" if numeric(&left_type) && numeric(&right_type) => Ok(Type::Boolean),
                 "==" | "!=" if compatible_with_classes(&left_type, &right_type, context.classes) || compatible_with_classes(&right_type, &left_type, context.classes) => Ok(Type::Boolean),
                 "&&" | "||" if left_type == Type::Boolean && right_type == Type::Boolean => Ok(Type::Boolean),
+                "&" | "|" | "^" | "<<" | ">>" if left_type == Type::Int && right_type == Type::Int => Ok(Type::Int),
+                "&" | "|" | "^" | "<<" | ">>" if left_type == Type::Unknown || right_type == Type::Unknown => Ok(Type::Unknown),
+                "&" | "|" | "^" | "<<" | ">>" => Err(type_error("عملگرهای بیتی و جابه‌جایی تنها به دو مقدار عدد صحیح نیاز دارند")),
                 "+" | "-" | "*" | "/" | "%" => Err(type_error("عمل ریاضی به مقدارهای عددی سازگار نیاز دارد")),
                 "&&" | "||" => Err(type_error("عملگر منطقی به دو مقدار درست‌نما نیاز دارد")),
                 _ => Ok(Type::Unknown),
@@ -531,24 +745,13 @@ fn infer(expression: &Expr, context: &mut Context<'_>) -> Result<Type, TypeError
             Ok(Type::Unknown)
         }
         Expr::Call { callee, arguments } => {
-            if let Expr::Member { object, name } = unlocated(callee) {
-                if let Expr::Name(receiver_name) = unlocated(object) {
-                    if context.classes.contains_key(receiver_name) && !context.is_local(receiver_name) {
-                        return Err(type_error(format!(
-                            "فراخوانی ایستای «{receiver_name}.{name}» هنوز در زمان اجرا پشتیبانی نمی‌شود"
-                        )));
-                    }
-                }
-            }
-            if context.is_static {
-                if let Expr::Name(name) = unlocated(callee) {
-                    if lookup_method(context.classes, context.class_name, name, &mut HashSet::new()).is_some() {
-                        return Err(type_error(format!(
-                            "روش ایستا نمی‌تواند روش ردهٔ «{name}» را بدون گیرنده فراخوانی کند؛ فراخوانی ایستای درون‌رده‌ای هنوز پشتیبانی نمی‌شود"
-                        )));
-                    }
-                }
-            }
+            let class_qualified_call = match unlocated(callee) {
+                Expr::Member { object, .. } => match unlocated(object) {
+                    Expr::Name(class_name) => context.classes.contains_key(class_name) && !context.is_local(class_name),
+                    _ => false,
+                },
+                _ => false,
+            };
             let known_receiver = match unlocated(callee) {
                 Expr::Member { object, .. } => match infer_member_receiver(object, context)? {
                     Type::Named(class_name) => context.classes.contains_key(&class_name),
@@ -562,9 +765,6 @@ fn infer(expression: &Expr, context: &mut Context<'_>) -> Result<Type, TypeError
                 Expr::Member { object, name } => {
                     match infer_member_receiver(object, context)? {
                         Type::Named(class_name) => {
-                            if context.classes.get(&class_name).is_some_and(|info| info.is_interface) {
-                                return Err(type_error(format!("فراخوانی روش از پیمان «{class_name}» تا زمان پیاده‌سازی رابط‌ها پشتیبانی نمی‌شود")));
-                            }
                             lookup_method(context.classes, &class_name, name, &mut HashSet::new())
                         }
                         _ => None,
@@ -573,10 +773,34 @@ fn infer(expression: &Expr, context: &mut Context<'_>) -> Result<Type, TypeError
                 _ => None,
             };
             if let Some(methods) = method {
-                if methods.iter().any(|candidate| candidate.is_static) {
-                    return Err(type_error("فراخوانی روش ایستا هنوز در زمان اجرا پیاده‌سازی نشده است"));
+                let has_static = methods.iter().any(|candidate| candidate.is_static);
+                let has_instance = methods.iter().any(|candidate| !candidate.is_static);
+                if class_qualified_call && (!has_static || has_instance) {
+                    return Err(type_error("فراخوانی با نام رده تنها برای روش‌های ایستا و بدون سربار نمونه‌ای مجاز است"));
                 }
-                Ok(resolve_overload(&methods, arguments, context)?.return_type)
+                if !class_qualified_call && has_static && !has_instance {
+                    if matches!(unlocated(callee), Expr::Member { .. }) {
+                        return Err(type_error("روش ایستا باید با نام رده فراخوانی شود"));
+                    }
+                }
+                if context.is_static && !class_qualified_call {
+                    if let Expr::Name(name) = unlocated(callee) {
+                        let class_methods = lookup_method(context.classes, context.class_name, name, &mut HashSet::new());
+                        if class_methods.is_some_and(|candidates| candidates.iter().any(|candidate| !candidate.is_static)) {
+                            return Err(type_error(format!("روش ایستای درون‌رده‌ای نمی‌تواند روش نمونه‌ای «{name}» را بدون گیرنده فراخوانی کند")));
+                        }
+                    }
+                }
+                let selected = resolve_overload(&methods, arguments, context)?;
+                if class_qualified_call && !selected.is_static {
+                    return Err(type_error("روش نمونه‌ای را نمی‌توان از راه نام رده فراخوانی کرد"));
+                }
+                if !class_qualified_call && selected.is_static
+                    && matches!(unlocated(callee), Expr::Member { .. })
+                {
+                    return Err(type_error("روش ایستا باید با نام رده فراخوانی شود"));
+                }
+                Ok(selected.return_type)
             } else if matches!(unlocated(callee), Expr::Name(name) if matches!(name.as_str(), "Print" | "print" | "println" | "چاپ")) {
                 for argument in arguments { let _ = infer(argument, context)?; }
                 Ok(Type::Void)
@@ -677,15 +901,17 @@ fn conversion_cost(expected: &Type, actual: &Type, classes: &HashMap<String, Cla
         (Type::Float, Type::Int) | (Type::Double, Type::Float) => Some(1),
         (Type::Double, Type::Int) => Some(2),
         (Type::Named(base), Type::Named(derived)) if is_subtype(derived, base, classes) => {
-            let mut distance = 1;
-            let mut current = derived.as_str();
+            let mut pending = VecDeque::from([(derived.as_str(), 0u32)]);
             let mut visited = HashSet::new();
-            while current != base {
-                if !visited.insert(current.to_string()) { return None; }
-                current = classes.get(current)?.base.as_deref()?;
-                distance += 1;
+            while let Some((current, distance)) = pending.pop_front() {
+                if current == base { return Some(2 + distance.max(1)); }
+                if !visited.insert(current.to_string()) { continue; }
+                if let Some(info) = classes.get(current) {
+                    if let Some(parent) = info.base.as_deref() { pending.push_back((parent, distance + 1)); }
+                    for interface in &info.interfaces { pending.push_back((interface.as_str(), distance + 1)); }
+                }
             }
-            Some(2 + distance)
+            None
         }
         (Type::Named(_) | Type::Array(_) | Type::String, Type::Null) => Some(3),
         (Type::Array(target), Type::Array(value)) if target == value => Some(0),
@@ -724,15 +950,95 @@ fn resolve_overload(candidates: &[MethodInfo], arguments: &[Expr], context: &mut
     Ok(matches.remove(0).1)
 }
 
-fn guarantees_return(statement: &Statement) -> bool {
+fn literal_boolean(expression: &Expr) -> Option<bool> {
+    match unlocated(expression) {
+        Expr::Boolean(value) => Some(*value),
+        Expr::Group(inner) => literal_boolean(inner),
+        _ => None,
+    }
+}
+
+fn is_literal_true(expression: &Expr) -> bool {
+    literal_boolean(expression) == Some(true)
+}
+
+fn contains_break_for_current_loop(statement: &Statement) -> bool {
     match statement {
-        Statement::Located { statement, .. } => guarantees_return(statement),
-        Statement::Return(_) => true,
-        Statement::Block(statements) => statements.iter().any(guarantees_return),
-        Statement::If { then_branch, else_branch: Some(else_branch), .. } => {
-            guarantees_return(then_branch) && guarantees_return(else_branch)
+        Statement::Located { statement, .. } => contains_break_for_current_loop(statement),
+        Statement::Break => true,
+        Statement::Block(statements) => statements.iter().any(contains_break_for_current_loop),
+        Statement::If { condition, then_branch, else_branch } => {
+            match literal_boolean(condition) {
+                Some(true) => contains_break_for_current_loop(then_branch),
+                Some(false) => else_branch.as_deref().is_some_and(contains_break_for_current_loop),
+                None => contains_break_for_current_loop(then_branch)
+                    || else_branch.as_deref().is_some_and(contains_break_for_current_loop),
+            }
         }
+        // A break inside a nested loop belongs to that loop, not this one.
+        Statement::While { .. } | Statement::DoWhile { .. } | Statement::For { .. } => false,
         _ => false,
+    }
+}
+
+fn contains_continue_for_current_loop(statement: &Statement) -> bool {
+    match statement {
+        Statement::Located { statement, .. } => contains_continue_for_current_loop(statement),
+        Statement::Continue => true,
+        Statement::Block(statements) => statements.iter().any(contains_continue_for_current_loop),
+        Statement::If { condition, then_branch, else_branch } => {
+            match literal_boolean(condition) {
+                Some(true) => contains_continue_for_current_loop(then_branch),
+                Some(false) => else_branch.as_deref().is_some_and(contains_continue_for_current_loop),
+                None => contains_continue_for_current_loop(then_branch)
+                    || else_branch.as_deref().is_some_and(contains_continue_for_current_loop),
+            }
+        }
+        Statement::While { .. } | Statement::DoWhile { .. } | Statement::For { .. } => false,
+        _ => false,
+    }
+}
+
+fn statements_can_fall_through(statements: &[Statement]) -> bool {
+    for statement in statements {
+        if !statement_can_fall_through(statement) {
+            return false;
+        }
+    }
+    true
+}
+
+fn statement_can_fall_through(statement: &Statement) -> bool {
+    match statement {
+        Statement::Located { statement, .. } => statement_can_fall_through(statement),
+        Statement::Return(_) | Statement::Break | Statement::Continue => false,
+        Statement::Block(statements) => statements_can_fall_through(statements),
+        Statement::If { condition, then_branch, else_branch } => {
+            match literal_boolean(condition) {
+                Some(true) => statement_can_fall_through(then_branch),
+                Some(false) => else_branch.as_deref().is_none_or(statement_can_fall_through),
+                None => match else_branch {
+                    Some(else_branch) => statement_can_fall_through(then_branch)
+                        || statement_can_fall_through(else_branch),
+                    None => true,
+                },
+            }
+        }
+        Statement::While { condition, body } => {
+            !(is_literal_true(condition) && !contains_break_for_current_loop(body))
+        }
+        Statement::DoWhile { condition, body } => {
+            let exits_through_condition = !is_literal_true(condition);
+            let body_always_returns = !statement_can_fall_through(body)
+                && !contains_break_for_current_loop(body)
+                && !contains_continue_for_current_loop(body);
+            !(body_always_returns || (!exits_through_condition && !contains_break_for_current_loop(body)))
+        }
+        Statement::For { condition, body, .. } => {
+            let condition_is_infinite = condition.as_ref().is_none_or(is_literal_true);
+            !(condition_is_infinite && !contains_break_for_current_loop(body))
+        }
+        _ => true,
     }
 }
 
@@ -741,11 +1047,9 @@ fn check_return_coverage(
     return_type: &Type,
     statements: &[Statement],
 ) -> Result<(), TypeError> {
-    if *return_type != Type::Void
-        && !statements.iter().any(guarantees_return)
-    {
+    if *return_type != Type::Void && statements_can_fall_through(statements) {
         return Err(type_error(format!(
-            "تابع «{name}» از گونهٔ {:?} باید در همهٔ مسیرها مقداری بازگرداند",
+            "تابع «{name}» از گونهٔ {:?} ممکن است بدون بازگرداندن مقدار به پایان برسد",
             return_type
         )));
     }
@@ -803,6 +1107,16 @@ fn check_statements(statements: &[Statement], context: &mut Context<'_>) -> Resu
                 }
                 check_scoped_statement(then_branch, context)?;
                 if let Some(branch) = else_branch { check_scoped_statement(branch, context)?; }
+            }
+            Statement::DoWhile { body, condition } => {
+                context.loop_depth += 1;
+                let body_result = check_scoped_statement(body, context);
+                context.loop_depth -= 1;
+                body_result?;
+                let condition_type = infer(condition, context)?;
+                if condition_type != Type::Boolean && condition_type != Type::Unknown {
+                    return Err(type_error("شرط حلقه باید از گونهٔ درست‌نما باشد"));
+                }
             }
             Statement::While { condition, body } => {
                 let condition_type = infer(condition, context)?;
@@ -940,6 +1254,13 @@ fn check_expression_assignment(expression: &Expr, state: &mut AssignmentState) -
             let mut conditional_state = state.clone();
             check_expression_assignment(right, &mut conditional_state)?;
         }
+        Expr::Conditional { condition, when_true, when_false } => {
+            check_expression_assignment(condition, state)?;
+            let mut true_state = state.clone();
+            let mut false_state = state.clone();
+            check_expression_assignment(when_true, &mut true_state)?;
+            check_expression_assignment(when_false, &mut false_state)?;
+        }
         Expr::Binary { left, right, .. } => {
             check_expression_assignment(left, state)?;
             check_expression_assignment(right, state)?;
@@ -989,18 +1310,26 @@ fn check_assignment_statements(statements: &[Statement], state: &mut AssignmentS
                 if let Some(branch) = else_branch {
                     check_assignment_scoped_statement(branch, &mut else_state)?;
                 }
-                match else_branch {
-                    Some(branch) if guarantees_return(then_branch) && !guarantees_return(branch) => {
+                match (literal_boolean(condition), else_branch) {
+                    (Some(true), _) => *state = then_state,
+                    (Some(false), Some(_)) => *state = else_state,
+                    (Some(false), None) => {}
+                    (None, Some(branch)) if !statement_can_fall_through(then_branch) && statement_can_fall_through(branch) => {
                         // The then path cannot reach the following statement. Only
                         // the else path contributes to definite assignment.
                         *state = else_state;
                     }
-                    Some(branch) if !guarantees_return(then_branch) && guarantees_return(branch) => {
-                        // The else path returns, so only the then path continues.
+                    (None, Some(branch)) if statement_can_fall_through(then_branch) && !statement_can_fall_through(branch) => {
+                        // The else path cannot reach the following statement, so only the then path continues.
                         *state = then_state;
                     }
                     _ => state.merge_branches(&then_state, &else_state),
                 }
+            }
+            Statement::DoWhile { body, condition } => {
+                let mut loop_state = state.clone();
+                check_assignment_scoped_statement(body, &mut loop_state)?;
+                check_expression_assignment(condition, &mut loop_state)?;
             }
             Statement::While { condition, body } => {
                 check_expression_assignment(condition, state)?;
@@ -1121,12 +1450,13 @@ fn validate_unique_declarations(program: &Program) -> Result<(), TypeError> {
     for item in &program.items {
         let (class_name, members) = match item {
             Item::Class { name, members, .. }
-            | Item::Struct { name, members }
-            | Item::Interface { name, members } => (name, members),
+            | Item::Struct { name, members, .. }
+            | Item::Interface { name, members, .. } => (name, members),
             _ => continue,
         };
         let mut member_kinds: HashMap<&str, &'static str> = HashMap::new();
         let mut method_signatures: HashMap<&str, HashSet<Vec<String>>> = HashMap::new();
+        let mut method_staticness: HashMap<&str, bool> = HashMap::new();
         let mut constructor_signatures: HashSet<Vec<String>> = HashSet::new();
 
         for member in members {
@@ -1144,6 +1474,13 @@ fn validate_unique_declarations(program: &Program) -> Result<(), TypeError> {
                             .at(function.line, function.column));
                     }
                     member_kinds.insert(&function.name, "method");
+                    if method_staticness.get(function.name.as_str()).is_some_and(|is_static| *is_static != function.is_static) {
+                        return Err(type_error(format!(
+                            "همهٔ سربارهای روش «{}» در ردهٔ «{class_name}» باید از نظر ایستا یا نمونه‌ای بودن یکسان باشند",
+                            function.name
+                        )).at(function.line, function.column));
+                    }
+                    method_staticness.insert(&function.name, function.is_static);
                     let signature: Vec<String> = function.parameters.iter().map(|parameter| canonical_type_name(&parameter.ty)).collect();
                     if !method_signatures.entry(&function.name).or_default().insert(signature) {
                         return Err(type_error(format!("روش «{}» در ردهٔ «{class_name}» با همین گونه‌های ورودی دوباره تعریف شده است", function.name))
@@ -1165,11 +1502,6 @@ fn validate_unique_declarations(program: &Program) -> Result<(), TypeError> {
 
 pub fn check(program: &Program) -> Result<(), TypeError> {
     validate_unique_declarations(program)?;
-    if let Some(Item::Struct { name, .. }) = program.items.iter().find(|item| matches!(item, Item::Struct { .. })) {
-        return Err(type_error(format!(
-            "ساختار «{name}» تا زمان پیاده‌سازی معنای مقداری در زمان اجرا قابل کامپایل نیست"
-        )));
-    }
     let mut functions: HashMap<String, Vec<MethodInfo>> = HashMap::new();
     for item in &program.items {
         if let Item::Function(function) = item {
@@ -1179,12 +1511,19 @@ pub fn check(program: &Program) -> Result<(), TypeError> {
     let allow_unresolved_external = program.items.iter().any(|item| matches!(item, Item::Import(_)));
     let mut classes = HashMap::new();
     for item in &program.items {
-        let base = match item { Item::Class { base, .. } => base.clone(), _ => None };
+        let (base, interfaces) = match item {
+            Item::Class { base, interfaces, .. } => (base.clone(), interfaces.clone()),
+            Item::Struct { interfaces, .. } => (None, interfaces.clone()),
+            Item::Interface { base, .. } => (base.clone(), Vec::new()),
+            _ => (None, Vec::new()),
+        };
         match item {
-            Item::Class { name, members, .. } | Item::Struct { name, members } | Item::Interface { name, members } => {
+            Item::Class { name, members, .. } | Item::Struct { name, members, .. } | Item::Interface { name, members, .. } => {
                 let mut info = ClassInfo::default();
                 info.base = base;
+                info.interfaces = interfaces;
                 info.is_interface = matches!(item, Item::Interface { .. });
+                info.is_struct = matches!(item, Item::Struct { .. });
                 for member in members {
                     match member {
                         Member::Field { name, ty, .. } => {
@@ -1210,12 +1549,14 @@ pub fn check(program: &Program) -> Result<(), TypeError> {
         }
     }
 
+    validate_struct_layouts(&classes)?;
     validate_inheritance(&classes, allow_unresolved_external)?;
     validate_method_overrides(&classes)?;
+    validate_interface_implementations(&classes)?;
 
     for item in &program.items {
         match item {
-            Item::Class { name, members, .. } | Item::Struct { name, members } | Item::Interface { name, members } => {
+            Item::Class { name, members, .. } | Item::Struct { name, members, .. } | Item::Interface { name, members, .. } => {
                                 for member in members {
                     match member {
                         Member::Field { ty, .. } | Member::Property { ty, .. } => {
@@ -1246,6 +1587,10 @@ pub fn check(program: &Program) -> Result<(), TypeError> {
                             }
                         }
                         Member::Method(function) => {
+                            if classes.get(name).is_some_and(|info| info.is_interface) {
+                                // Interface methods are signatures, not executable bodies.
+                                continue;
+                            }
                             validate_declared_type(&function.return_type, &classes, true)?;
                             for parameter in &function.parameters {
                                 validate_declared_type(&parameter.ty, &classes, false)?;
@@ -1763,27 +2108,131 @@ mod tests {
         assert!(compile_check(source).is_err());
     }
     #[test]
-    fn rejects_structs_until_value_semantics_are_implemented() {
-        let source = "ساختار جایگاه { عدد ایکس؛ }";
-        let error = compile_check(source).unwrap_err();
-        assert!(error.message.contains("معنای مقداری"));
+    fn accepts_struct_implementation_of_multiple_interfaces() {
+        let source = "پیمان خواندنی { عدد بخوان()؛ } پیمان نوشتنی { تهی بنویس(عدد مقدار)؛ } ساختار بافر پیاده‌سازی خواندنی، نوشتنی { عدد بخوان() { بازگردان ۴۲؛ } تهی بنویس(عدد مقدار) {} } تهی آغاز() { خواندنی مورد = نو بافر()؛ چاپ(مورد.بخوان())؛ }";
+        assert!(compile_check(source).is_ok());
+    }
+
+    #[test]
+    fn rejects_recursive_struct_value_layouts() {
+        let direct = "ساختار گره { گره بعدی؛ }";
+        assert!(compile_check(direct).unwrap_err().message.contains("چرخهٔ بازگشتی"));
+        let indirect = "ساختار الف { ب مقدار؛ } ساختار ب { الف مقدار؛ }";
+        assert!(compile_check(indirect).unwrap_err().message.contains("چرخهٔ بازگشتی"));
+    }
+
+    #[test]
+    fn accepts_struct_declarations_with_value_semantics() {
+        let source = "ساختار جایگاه { عدد ایکس؛ } تهی آغاز() { جایگاه نقطه = نو جایگاه()؛ نقطه.ایکس = ۴۲؛ چاپ(نقطه.ایکس)؛ }";
+        assert!(compile_check(source).is_ok());
     }
     #[test]
-    fn rejects_interface_instantiation_until_implementation_dispatch_exists() {
-        let source = "پیمان حرکت { تهی جابه‌جا()؛ } تهی آغاز() { حرکت مورد = نو حرکت()؛ }";
-        assert!(compile_check(source).is_err());
+    fn accepts_interface_implementation_and_dispatch_through_interface_reference() {
+        let source = "پیمان حرکت { عدد سرعت()؛ } رده بازیکن : حرکت { عدد سرعت() { بازگردان ۷؛ } } تهی آغاز() { حرکت مورد = نو بازیکن()؛ چاپ(مورد.سرعت())؛ }";
+        assert!(compile_check(source).is_ok());
     }
+
     #[test]
-    fn rejects_using_an_interface_as_a_class_base() {
+    fn rejects_class_missing_an_interface_method() {
         let source = "پیمان حرکت { تهی جابه‌جا()؛ } رده بازیکن : حرکت {}";
-        assert!(compile_check(source).is_err());
+        let error = compile_check(source).unwrap_err();
+        assert!(error.message.contains("پیاده‌سازی نکرده"));
     }
+
     #[test]
-    fn rejects_interface_method_dispatch_without_implementation_support() {
-        let source = "پیمان حرکت { تهی جابه‌جا()؛ } تهی آغاز() { حرکت مورد = null؛ مورد.جابه‌جا()؛ }";
+    fn rejects_interface_method_with_incompatible_signature() {
+        let source = "پیمان حرکت { عدد سرعت(عدد مقدار)؛ } رده بازیکن : حرکت { عدد سرعت(رشته مقدار) { بازگردان ۱؛ } }";
         assert!(compile_check(source).is_err());
     }
 
+    #[test]
+    fn rejects_interface_implementation_with_incompatible_return_type() {
+        let source = "پیمان شناسه { عدد دریافت()؛ } رده بازیکن : شناسه { رشته دریافت() { بازگردان \"x\"؛ } }";
+        assert!(compile_check(source).is_err());
+    }
+
+    #[test]
+    fn accepts_inherited_interface_contracts() {
+        let source = "پیمان پایه { عدد اول()؛ } پیمان پیشرفته : پایه { عدد دوم()؛ } رده بازیکن : پیشرفته { عدد اول() { بازگردان ۱؛ } عدد دوم() { بازگردان ۲؛ } }";
+        assert!(compile_check(source).is_ok());
+    }
+
+    #[test]
+    fn accepts_multiple_interfaces_alongside_class_inheritance() {
+        let source = "پیمان حرکت { عدد سرعت()؛ } پیمان حمله { تهی ضربه()؛ } رده موجودیت { تهی زنده() {} } رده بازیکن : موجودیت پیاده‌سازی حرکت، حمله { عدد سرعت() { بازگردان ۸؛ } تهی ضربه() {} } تهی آغاز() { حرکت الف = نو بازیکن()؛ حمله ب = نو بازیکن()؛ چاپ(الف.سرعت())؛ ب.ضربه()؛ }";
+        assert!(compile_check(source).is_ok());
+    }
+
+    #[test]
+    fn rejects_non_interface_in_implements_clause() {
+        let source = "رده پایه {} رده بازیکن پیاده‌سازی پایه {}";
+        let error = compile_check(source).unwrap_err();
+        assert!(error.message.contains("پیمان پیاده‌سازی کند"));
+    }
+
+    #[test]
+    fn rejects_missing_method_from_second_interface() {
+        let source = "پیمان اول { تهی الف()؛ } پیمان دوم { تهی ب()؛ } رده بازیکن پیاده‌سازی اول، دوم { تهی الف() {} }";
+        let error = compile_check(source).unwrap_err();
+        assert!(error.message.contains("پیاده‌سازی نکرده"));
+    }
+
+    #[test]
+    fn accepts_interface_implementation_inherited_from_base_class() {
+        let source = "پیمان شناسه { عدد دریافت()؛ } رده پایه { عدد دریافت() { بازگردان ۹؛ } } رده بازیکن : پایه پیاده‌سازی شناسه {}";
+        assert!(compile_check(source).is_ok());
+    }
+
+    #[test]
+    fn derived_class_inherits_interface_implementation_from_base_class() {
+        let source = "پیمان شناسه { عدد دریافت()؛ } رده پایه پیاده‌سازی شناسه { عدد دریافت() { بازگردان ۴۲؛ } } رده فرزند : پایه {} تهی آغاز() { شناسه مورد = نو فرزند()؛ چاپ(مورد.دریافت())؛ }";
+        assert!(compile_check(source).is_ok());
+    }
+
+    #[test]
+    fn accepts_transitive_interface_subtyping_for_assignment() {
+        let source = "پیمان پایه { تهی اجرا()؛ } پیمان میانی : پایه {} پیمان نهایی : میانی {} رده بازیکن پیاده‌سازی نهایی { تهی اجرا() {} } تهی آغاز() { پایه مورد = نو بازیکن()؛ مورد.اجرا()؛ }";
+        assert!(compile_check(source).is_ok());
+    }
+
+    #[test]
+    fn accepts_interface_property_contract_and_access_through_interface_reference() {
+        let source = "پیمان مقدار { عدد ارزش { دریافت؛ گماردن؛ } } رده داده پیاده‌سازی مقدار { عدد ارزش { دریافت؛ گماردن؛ } } تهی آغاز() { مقدار مورد = نو داده()؛ مورد.ارزش = ۴۲؛ چاپ(مورد.ارزش)؛ }";
+        assert!(compile_check(source).is_ok());
+    }
+
+    #[test]
+    fn rejects_class_missing_interface_property() {
+        let source = "پیمان مقدار { عدد ارزش { دریافت؛ } } رده داده پیاده‌سازی مقدار {}";
+        let error = compile_check(source).unwrap_err();
+        assert!(error.message.contains("ویژگی «ارزش»"));
+    }
+
+    #[test]
+    fn rejects_interface_property_missing_required_setter() {
+        let source = "پیمان مقدار { عدد ارزش { دریافت؛ گماردن؛ } } رده داده پیاده‌سازی مقدار { عدد ارزش { دریافت؛ } }";
+        let error = compile_check(source).unwrap_err();
+        assert!(error.message.contains("دسترسی‌گرهای موردنیاز"));
+    }
+
+    #[test]
+    fn rejects_interface_property_type_mismatch() {
+        let source = "پیمان مقدار { عدد ارزش { دریافت؛ } } رده داده پیاده‌سازی مقدار { رشته ارزش { دریافت؛ } }";
+        let error = compile_check(source).unwrap_err();
+        assert!(error.message.contains("دسترسی‌گرهای موردنیاز"));
+    }
+
+    #[test]
+    fn rejects_interface_extending_a_class() {
+        let source = "رده پایه {} پیمان حرکت : پایه { تهی جابه‌جا()؛ }";
+        assert!(compile_check(source).is_err());
+    }
+
+    #[test]
+    fn rejects_interface_instantiation() {
+        let source = "پیمان حرکت { تهی جابه‌جا()؛ } تهی آغاز() { حرکت مورد = نو حرکت()؛ }";
+        assert!(compile_check(source).is_err());
+    }
     #[test]
     fn rejects_inheritance_cycles() {
         let source = "رده الف: ب {} رده ب: الف {}";
@@ -1852,7 +2301,7 @@ mod tests {
 
     #[test]
     fn rejects_variable_initialized_on_only_one_if_branch() {
-        let source = "رده برنامه { تهی آغاز() { عدد شمار؛ اگر (درست) { شمار = ۱؛ } چاپ(شمار)؛ } }";
+        let source = "رده برنامه { تهی آغاز(درست‌نما شرط) { عدد شمار؛ اگر (شرط) { شمار = ۱؛ } چاپ(شمار)؛ } }";
         assert!(compile_check(source).is_err());
     }
 
@@ -1923,6 +2372,72 @@ mod tests {
     }
 
     #[test]
+    fn recognizes_parenthesized_literal_true_loop_conditions() {
+        let source = "همگانی عدد پاسخ() { تاوقتی (((درست))) { بازگردان ۱؛ } }";
+        assert!(compile_check(source).is_ok());
+    }
+
+    #[test]
+    fn recognizes_constant_true_if_as_a_guaranteed_return_path() {
+        let source = "همگانی عدد پاسخ() { اگر (درست) بازگردان ۱؛ }";
+        assert!(compile_check(source).is_ok());
+    }
+
+    #[test]
+    fn does_not_count_a_constant_false_return_branch() {
+        let source = "همگانی عدد پاسخ() { اگر (نادرست) بازگردان ۱؛ }";
+        assert!(compile_check(source).is_err());
+    }
+
+    #[test]
+    fn ignores_unreachable_breaks_in_constant_false_branches() {
+        let source = "همگانی عدد پاسخ() { تاوقتی (درست) { اگر (نادرست) بشکن؛ ادامه؛ } }";
+        assert!(compile_check(source).is_ok());
+    }
+
+    #[test]
+    fn definite_assignment_uses_constant_true_if_branch() {
+        let source = "تهی بررسی() { عدد مقدار؛ اگر (درست) مقدار = ۱؛ چاپ(مقدار)؛ }";
+        assert!(compile_check(source).is_ok());
+    }
+
+    #[test]
+    fn definite_assignment_ignores_constant_false_if_branch() {
+        let source = "تهی بررسی() { عدد مقدار؛ اگر (نادرست) مقدار = ۱؛ چاپ(مقدار)؛ }";
+        assert!(compile_check(source).is_err());
+    }
+
+    #[test]
+    fn accepts_non_void_functions_that_return_from_an_infinite_while_loop() {
+        let source = "همگانی عدد پاسخ() { تاوقتی (درست) { بازگردان ۱؛ } }";
+        assert!(compile_check(source).is_ok());
+    }
+
+    #[test]
+    fn accepts_non_void_functions_that_diverge_in_an_infinite_for_loop() {
+        let source = "همگانی عدد پاسخ() { برای (;;) { ادامه؛ } }";
+        assert!(compile_check(source).is_ok());
+    }
+
+    #[test]
+    fn rejects_infinite_loops_that_can_break_before_returning() {
+        let source = "همگانی عدد پاسخ(درست‌نما شرط) { تاوقتی (درست) { اگر (شرط) بشکن؛ بازگردان ۱؛ } }";
+        assert!(compile_check(source).is_err());
+    }
+
+    #[test]
+    fn nested_loop_break_does_not_make_outer_infinite_loop_fall_through() {
+        let source = "همگانی عدد پاسخ() { تاوقتی (درست) { تاوقتی (درست) { بشکن؛ } } }";
+        assert!(compile_check(source).is_ok());
+    }
+
+    #[test]
+    fn accepts_english_infinite_loop_return_analysis() {
+        let source = "public int answer() { while (true) { return 1; } }";
+        assert!(compile_check(source).is_ok());
+    }
+
+    #[test]
     fn rejects_non_void_function_without_a_guaranteed_return() {
         let source = "همگانی عدد پاسخ(عدد ورودی) { اگر (ورودی > ۰) { بازگردان ۱؛ } }";
         assert!(compile_check(source).is_err());
@@ -1947,7 +2462,7 @@ mod tests {
     }
     #[test]
     fn ignores_returning_if_branch_when_checking_definite_assignment() {
-        let source = "رده برنامه { تهی آغاز() { عدد شمار؛ اگر (درست) { بازگردان؛ } وگرنه { شمار = ۱؛ } چاپ(شمار)؛ } }";
+        let source = "رده برنامه { تهی آغاز(درست‌نما شرط) { عدد شمار؛ اگر (شرط) { بازگردان؛ } وگرنه { شمار = ۱؛ } چاپ(شمار)؛ } }";
         assert!(compile_check(source).is_ok());
     }
 
@@ -1980,9 +2495,9 @@ mod tests {
         assert!(compile_check(source).is_err());
     }
     #[test]
-    fn rejects_class_qualified_static_calls_until_runtime_dispatch_exists() {
+    fn accepts_class_qualified_static_calls() {
         let source = "رده ابزار { ایستا تهی بازنشانی() {} } رده برنامه { تهی آغاز() { ابزار.بازنشانی()؛ } }";
-        assert!(compile_check(source).is_err());
+        assert!(compile_check(source).is_ok());
     }
     #[test]
     fn rejects_static_methods_called_through_instances() {
@@ -2023,4 +2538,67 @@ mod tests {
         let source = "تهی بررسی(درست‌نما شرط) { عدد مقدار؛ اگر (شرط) مقدار = ۱؛ وگرنه بازگردان؛ چاپ(مقدار)؛ }";
         assert!(compile_check(source).is_ok());
     }
+    #[test]
+    fn accepts_unqualified_static_calls_inside_static_methods() {
+        let source = "رده ابزار { ایستا عدد پایه() { بازگردان ۴۰؛ } ایستا عدد پاسخ() { بازگردان پایه() + ۲؛ } }";
+        assert!(compile_check(source).is_ok());
+    }
+
+    #[test]
+    fn rejects_mixing_static_and_instance_method_overloads() {
+        let source = "رده ابزار { ایستا عدد تبدیل(عدد مقدار) { بازگردان مقدار؛ } عدد تبدیل(رشته مقدار) { بازگردان ۱؛ } }";
+        let error = compile_check(source).unwrap_err();
+        assert!(error.message.contains("باید از نظر ایستا"));
+    }
+
+    #[test]
+    fn checks_conditional_expression_condition_and_branch_types() {
+        assert!(compile_check("عدد گزینش(درست‌نما شرط) { بازگردان شرط؟ ۱ : ۲؛ }").is_ok());
+        assert!(compile_check("دوریز گزینش(درست‌نما شرط) { بازگردان شرط؟ ۱ : 2.5؛ }").is_ok());
+        let error = compile_check("عدد گزینش(درست‌نما شرط) { بازگردان شرط؟ ۱ : \"متن\"؛ }").unwrap_err();
+        assert!(error.message.contains("سازگار"));
+        let error = compile_check("عدد گزینش() { بازگردان ۱؟ ۲ : ۳؛ }").unwrap_err();
+        assert!(error.message.contains("درست‌نما"));
+    }
+
+    #[test]
+    fn checks_do_while_condition_and_allows_loop_control() {
+        assert!(compile_check("تهی آغاز() { عدد شمار = ۰؛ انجام { شمار++؛ اگر (شمار < ۳) ادامه؛ } تاوقتی (شمار < ۵)؛ }").is_ok());
+        let error = compile_check("تهی آغاز() { انجام { چاپ(۱)؛ } تاوقتی (۱)؛ }").unwrap_err();
+        assert!(error.message.contains("درست‌نما"));
+    }
+
+    #[test]
+    fn recognizes_do_while_as_a_guaranteed_first_iteration() {
+        assert!(compile_check("عدد پاسخ() { انجام { بازگردان ۴۲؛ } تاوقتی (نادرست)؛ }").is_ok());
+        assert!(compile_check("عدد پاسخ() { انجام { بازگردان ۴۲؛ } تاوقتی (درست)؛ }").is_ok());
+    }
+
+    #[test]
+    fn accepts_integer_remainder_assignment_and_rejects_non_numeric_targets() {
+        assert!(compile_check("تهی آغاز() { عدد مقدار = ۱۷؛ مقدار %= ۵؛ چاپ(مقدار)؛ }").is_ok());
+        let error = compile_check("تهی آغاز() { رشته مقدار = \"رافوک\"؛ مقدار %= \"x\"؛ }").unwrap_err();
+        assert!(error.message.contains("عملگر انتساب"));
+    }
+
+    #[test]
+    fn rejects_increment_on_non_numeric_and_non_assignable_values() {
+        assert!(compile_check("تهی آغاز() { رشته متن = \"x\"؛ متن++؛ }").unwrap_err().message.contains("گونه‌های عددی"));
+        assert!(compile_check("تهی آغاز() { عدد مقدار = ۱؛ (مقدار + ۱)++؛ }").unwrap_err().message.contains("متغیر"));
+    }
+
+    #[test]
+    fn accepts_based_integer_literals_in_integer_contexts() {
+        assert!(compile_check("تهی آغاز() { عدد مقدار = 0xFF؛ چاپ(مقدار & 0b1010)؛ مقدار <<= 0o۲؛ }").is_ok());
+    }
+
+    #[test]
+    fn accepts_integer_bitwise_operations_and_rejects_floats() {
+        assert!(compile_check("تهی آغاز() { عدد مقدار = (۵ & ۳) | (۱ << ۲)؛ مقدار ^= ۱؛ }").is_ok());
+        let error = compile_check("تهی آغاز() { اعشاری مقدار = ۱٫۵؛ چاپ(مقدار & ۱)؛ }").unwrap_err();
+        assert!(error.message.contains("عدد صحیح"));
+        let error = compile_check("تهی آغاز() { عدد مقدار = ۱؛ مقدار <<= ۱٫۵؛ }").unwrap_err();
+        assert!(error.message.contains("عدد صحیح"));
+    }
+
 }

@@ -1,6 +1,38 @@
 # Raphoc roadmap
 
+> Development rule: milestones must represent integrated, user-facing capabilities across all applicable layers. Do not split a coherent feature into trivial standalone progress steps. See [DEVELOPMENT_RULES.md](DEVELOPMENT_RULES.md).
+
 This roadmap distinguishes implemented work from design goals. A feature is not complete merely because it appears in the specification.
+
+
+## Strategic redesign — next-generation Raphoc
+
+Raphoc's product direction is now explicitly centered on native performance, C#-familiar application development, CPython ecosystem interoperability, and first-class English, Persian, and visual authoring. All source modes must converge on one verified typed IR and one compiler pipeline.
+
+The detailed architecture, Blood audit, integration designs, branding direction, acceptance gates, and implementation dependencies are in [the next-generation plan](docs/architecture/next-generation-plan.md).
+
+### Priority sequence
+
+1. Complete language semantics, module resolution, symbol identity, and LSP diagnostics.
+2. Build a fully typed, verified SSA/CFG IR; bind every call target before code generation.
+3. Specify and implement ownership/borrowing, explicit unsafe boundaries, and capability/effect checking.
+4. Build the LLVM native backend and a stable runtime ABI.
+5. Add content-addressed incremental compilation, package resolution, lockfiles, and reproducible builds.
+6. Build the core standard library, structured concurrency, deterministic services, property testing, and profiling.
+7. Add the optional CPython bridge and Unity integration as independently tested packages.
+8. Complete visual graph semantics and cross-platform native/WebAssembly targets.
+9. Begin self-hosting only after the language and runtime are capable of building real projects.
+
+### Blood-inspired engineering decisions
+
+- Adopt incremental compiler queries, persistent caching, ownership analysis, capability-based services, structured concurrency, compile-time derives, property testing, model checking, and manifest-driven benchmark parity gates.
+- Implement these ideas using Raphoc's own language specification, compiler IR, runtime, and test suite.
+- Keep LLVM as the direct native backend. Do not route Raphoc through the Blood compiler or make Blood a required build dependency.
+- Do not claim universal speed superiority over Rust. Blood's current published evidence includes a 25–27% smaller compressed WebAssembly result for six specific workloads; its benchmark README currently withholds speed figures pending remeasurement.
+
+### Current implementation boundary
+
+The current compiler remains a Rust/Cargo implementation with a partial type checker, partially typed internal IR, bounded interpreter, LSP, and visual prototype. Native code generation, ownership/effect checking, full CPython interoperability, and Unity integration remain planned work. Existing interpreter benchmark results must not be used as native-language performance comparisons.
 
 ## Milestone 0 — Project foundation
 
@@ -13,9 +45,12 @@ This roadmap distinguishes implemented work from design goals. A feature is not 
 ## Milestone 1 — Language front end
 
 - [x] Initial Unicode-aware lexer with line and column spans (partial grammar coverage).
-- [x] Initial parser and syntax tree for imports, classes, fields, methods, parameters, blocks, variables, return, if, while and basic expressions (not complete).
+- [x] Initial parser and syntax tree for imports, classes, fields, methods, parameters, blocks, variables, return, if, while, do-while, for loops, conditional expressions and basic expressions (not complete).
 - [x] Initial English and Persian keywords mapped to the same syntax tree.
-- [ ] Complete diagnostic localization and source-span reporting.\n- [x] Initial stdio Language Server Protocol process with incremental/full-document sync, bilingual keyword and document-identifier completion, compiler-backed live diagnostics, keyword hover, and basic signature help.\n- [x] Handle LSP UTF-16 positions for Unicode source text.\n- [ ] Scope-aware completion, imported-symbol lookup, overload-aware signatures, cross-file navigation, code actions, quick fixes, and formatting.
+- [ ] Complete diagnostic localization and source-span reporting.
+- [x] Initial stdio Language Server Protocol process with incremental/full-document sync, bilingual keyword and document-identifier completion, compiler-backed live diagnostics, keyword hover, and basic signature help.
+- [x] Handle LSP UTF-16 positions for Unicode source text.
+- [ ] Scope-aware completion, imported-symbol lookup, overload-aware signatures, cross-file navigation, code actions, quick fixes, and formatting.
 - [x] Initial semantic tokens, document symbols, and same-document lexical go-to-definition, references, and rename support in the language server (scope-aware resolution remains incomplete).
 - [x] Delimiter diagnostics report Unicode-aware positions for mismatched and unclosed delimiters, unterminated quoted literals and block comments.
 - [ ] Complete imports, namespaces, functions, variables and control flow.
@@ -25,7 +60,11 @@ This roadmap distinguishes implemented work from design goals. A feature is not 
 - [ ] Complete static type system and inference (initial primitive-expression and local inference checks, inheritance, overload resolution, nested array type declarations, contextual empty-array literals, array overload selection, lexical control-body scopes, integer indexing checks and mutable-array invariance exist).
 - [x] Reject unresolved local value identifiers and unknown members on locally known types even when imports are present; preserve provisional external static API and imported-call compatibility until a real module resolver exists.
 - [x] Reject duplicate type declarations, duplicate member names, duplicate overload signatures (including bilingual built-in aliases), and duplicate parameter names.
-- [ ] Classes, structs, interfaces and generics.
+- [x] Check non-void return coverage and definite assignment across sequential blocks, constant and unknown conditional branches, and literal-infinite loops; nested-loop and unreachable-branch breaks do not escape their owning loop.
+- [x] Interface method and property contracts with implementation-signature/accessor validation, inherited interface contracts, multiple interface implementation alongside single class inheritance, transitive interface assignability, inherited base-class implementations, and concrete-type runtime dispatch through interface references.
+- [x] Static method declarations, class-qualified calls, unqualified calls within class methods, overload selection, and static/instance receiver restrictions in the interpreter.
+- [x] Struct value semantics in the interpreter: independent value copies on local assignment, field assignment, argument passing, returns, nested struct fields, and array element boundaries; class and array reference identity remains shared; structs can implement multiple interfaces.
+- [ ] Complete class, struct, and generic semantics, including access control, generic constraints, static fields/properties, and remaining class/struct edge cases.
 - [ ] Pattern matching and exhaustive checks.
 - [ ] Ownership, borrowing and lifetime analysis.
 - [ ] Clear rules for unsafe operations.
@@ -36,12 +75,15 @@ This roadmap distinguishes implemented work from design goals. A feature is not 
 - [x] Reject duplicate function signatures in verified IR modules, canonicalizing bilingual built-in parameter type aliases while preserving distinct overloads.
 - [x] Check direct-call argument counts and reject known argument types incompatible with the uniquely arity-matched function parameters.
 - [x] Initial verified-IR interpreter for scalar expressions, direct overload dispatch, branches, loops, arrays, supported constructors/methods, auto-property storage and console output; bounded execution prevents runaway programs.
+- [x] Checked signed 64-bit integer arithmetic with explicit overflow diagnostics for addition, subtraction, multiplication, division, remainder and unary negation; division by zero is rejected.
+- [x] Integer bitwise AND/OR/XOR/complement and signed shifts, including compound assignment, with integer-only type checking, verified-IR validation, and bounded interpreter execution.
+- [x] Decimal, binary, octal and hexadecimal signed 64-bit integer literals with validated separators, Persian digit normalization, range checking and minimum-value support.
 - [x] Decode common string/character escapes and Unicode scalar escapes (`\\u{HEX}`), with lexer support for escaped Unicode character literals and invalid-scalar rejection.
 - [x] Initial repeatable interpreter benchmark command with warm-up, five samples, and min/median/max reporting; wired into release CI.
 - [ ] Add a full benchmark suite covering compiler phases, memory use, representative workloads and cross-platform baselines.
 - [ ] Complete interpreter semantics, overload target binding, object initialization, runtime diagnostics and test harness.
 - [ ] Fully typed IR with type information for every value and instruction.
-- [ ] Complete instruction, call-signature, return-type and control-flow type verification (current checks cover known constants, conservatively inferred locals, direct-call arity and known argument compatibility when a unique overload can be selected by arity, primitive call results, array indices, and known array element categories).
+- [ ] Complete instruction, call-signature, return-type and control-flow type verification (current checks cover known constants, conservatively inferred locals, unary/binary expression results, direct-call arity and known argument compatibility, overload return-type inference when known arguments uniquely select a primitive signature, primitive call results, primitive array element types through local stores/loads and indexed reads, fixpoint propagation across dependent expressions and nested array literals, and known indexed-array assignment compatibility; full value typing and complete call-target binding remain unfinished).
 - [ ] LLVM backend and optimization pipeline.
 - [ ] Native executable and library output.
 - [ ] Cross-platform targets, debug information and reproducible benchmarks.
@@ -98,6 +140,34 @@ This roadmap distinguishes implemented work from design goals. A feature is not 
 - [ ] Full reference, tutorials and migration guides.
 - [ ] Release candidate feedback cycle.
 
+## Incremental compiler and build system
+
+- [ ] Introduce stable module and symbol identities before caching semantic results.
+- [ ] Add a dependency-aware query graph for lexing, parsing, resolution, type checking, IR, optimization, and code generation.
+- [ ] Add content-addressed cache keys covering source, dependency interfaces, compiler version, target, options, and relevant toolchain fingerprints.
+- [ ] Reuse unaffected compiler results after local edits and rebuild dependents after public interface changes.
+- [ ] Store caches outside project directories by default, with inspect, prune, and size-limit commands.
+- [ ] Benchmark cold, warm, no-op, local-edit, and dependency-edit build paths.
+- [ ] Share the incremental engine between the CLI, LSP, tests, and editor.
+
+## Unity and C#-familiar integration
+
+- [ ] Preserve C#-familiar class, method, property, field, constructor, and attribute/annotation authoring.
+- [ ] Design a `Raphoc.Unity` facade for behaviours, lifecycle callbacks, transforms, vectors, time, input, scene objects, and serialization.
+- [ ] Build a Unity C# host adapter and generated bindings over a documented Raphoc C ABI.
+- [ ] Add Unity Editor diagnostics, build integration, component metadata, and source navigation.
+- [ ] Validate native plugin packaging, AOT, IL2CPP, linker stripping, threading, and serialization per supported platform.
+- [ ] Publish a verified platform compatibility matrix; do not claim arbitrary C# source compatibility.
+
+## Blood-inspired runtime and language services
+
+- [ ] Specify safe ownership, borrowing, explicit moves, linear resources, and narrow unsafe boundaries.
+- [ ] Add capability/effect declarations for filesystem, network, process, environment, clock, randomness, I/O, and scheduler services.
+- [ ] Add scoped tasks, cancellation, deterministic scheduling, bounded parallel work, and join-on-scope-exit.
+- [ ] Add deterministic service providers for tests, seeded property testing, input shrinking/replay, and bounded model checks.
+- [ ] Add resource-bounded compile-time evaluation and typed derive/code-generation facilities.
+- [ ] Require verifier, soundness, fuzz, and conformance tests for every safety-related feature.
+
 ## Performance engineering
 
 - [x] Establish a performance policy that separates interpreter measurements from native-language comparisons.
@@ -121,4 +191,4 @@ Persian source mode must be fully usable without English keywords, type names, s
 
 ## Current truth
 
-Raphoc remains in early front-end, type-system, control-flow IR and visual-editor development. The visual graph compiler now validates version-1 JSON, lowers its implemented node subset into source, parses it into the shared AST, and can emit verified IR; full graph semantics and text/graph round-tripping remain unfinished. The IR has limited constant-derived operand validation and is not fully typed. An initial bounded interpreter now executes a useful subset of verified IR, but it is not a native backend and does not yet support all language constructs. Native code generation, complete language semantics, ownership checking, Python interoperability and production tooling remain unfinished.
+Raphoc remains in early front-end, type-system, control-flow IR, language-server, and visual-editor development. The main branch includes bilingual completion, member completion, semantic tokens, document symbols, same-document lexical navigation/references/rename, document highlights/folding, and incremental LSP document synchronization. The compiler still has no native backend, complete typed IR, ownership checker, capability/effect checker, package manager, CPython bridge, or Unity integration. The bounded interpreter and its stress timings are not native performance measurements. The visual graph compiler now validates version-1 JSON, lowers its implemented node subset into source, parses it into the shared AST, and can emit verified IR; full graph semantics and text/graph round-tripping remain unfinished. The IR has conservative constant-derived and local type propagation, including primitive array element tracking through local stores/loads and checks for known indexed-array assignment values; it is not fully typed. An initial bounded interpreter now executes a useful subset of verified IR, but it is not a native backend and does not yet support all language constructs. Native code generation, complete language semantics, ownership checking, Python interoperability and production tooling remain unfinished.

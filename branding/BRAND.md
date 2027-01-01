@@ -1,36 +1,48 @@
 # Raphoc brand guide
 
-## Brand idea
+## Identity
 
-Raphoc represents a bridge between ways of thinking: text, visual logic, English and Persian, all converging on one language model.
+The canonical Raphoc logo is the artwork in [Raphoc Logo.png](../Raphoc%20Logo.png). Use that supplied image as the source of truth; do not redraw, reinterpret, recolor, crop, or substitute the emblem.
+
+## Product positioning
+
+**Raphoc is a general-purpose language designed for native performance, C#-familiar application development, and direct access to the Python ecosystem—with first-class English, Persian, and visual authoring.**
+
+Use future-oriented wording for capabilities that are still planned. The native backend, ownership checker, Python bridge, Unity package, and production visual editor are not implemented yet.
 
 ## Voice
 
-- Technical, welcoming and precise.
-- Confident about implemented capabilities; explicit about work in progress.
-- No unsupported performance or safety claims.
+- Technical, welcoming, exact, and confident.
+- Prefer measurable engineering claims over superlatives.
+- Distinguish current functionality from planned functionality.
+- Explain performance by workload, platform, compiler version, and test conditions.
+- Do not claim universal superiority over Rust or other native languages.
 
-## Visual direction
+## Taglines
 
-- Deep ink background `#101827` with a bright cyan `#35D6C5` to violet `#7867FF` accent.
-- Primary text `#F5FAFF`; muted text `#9AABC0`; canvas background `#0B1220`.
-- Geometric mark suggesting three paths converging into one.
-- Strong wordmark with generous spacing.
-- Persian typography must use a high-quality Persian-capable font and correct shaping.
+Primary: **Power · Speed · Reliability**
 
-## Tagline
+Product line: **Write naturally. Build natively.**
 
-**One language. Three ways to create.**
+Persian brand line: **قدرت · سرعت · پایداری**
 
-Persian brand line: **یک زبان، سه راه برای آفرینش**.
+## Visual system
 
-## Product description
-
-Raphoc is a planned native, multilingual and visual programming language. It brings a Unity-inspired coding style together with first-class English and Persian source modes and a node-based visual workflow, backed by one compiler architecture.
-
+Use the supplied emblem artwork with its white outer background removed for transparent placement. The transparent wordmark has no backing panel; use charcoal lettering on light surfaces and the light variant on dark surfaces. Preserve the emblem's original geometry and colors.
 
 ## Brand assets
 
-- [Mark](../assets/brand/raphoc-mark.svg)
-- [Wordmark](../assets/brand/raphoc-wordmark.svg)
-- [Social preview](../assets/brand/social-card.svg)
+- [Canonical source artwork](../Raphoc%20Logo.png) — original supplied image.
+- [Transparent emblem](../assets/brand/raphoc-mark.svg) — white outer background keyed to transparency.
+- [Transparent horizontal wordmark](../assets/brand/raphoc-wordmark.svg) — emblem and RAPHOC lettering without a panel.
+- [Primary emblem wrapper](../assets/brand/raphoc-mark.svg) — displays the canonical image.
+- [Wordmark](../assets/brand/raphoc-wordmark.svg) — canonical image beside the RAPHOC name.
+- [Social preview](../assets/brand/social-card.svg) — dark-background repository artwork using the canonical image.
+
+## Usage rules
+
+- Use the supplied PNG as-is. Do not generate a replacement symbol.
+- Keep the entire emblem visible; do not crop or distort it.
+- Use the standalone PNG for the logo and the wordmark lockup for documentation headers.
+- Keep the tagline separate from the standalone emblem; omit it at favicon and app-icon sizes.
+- Include "Early development" or an equivalent status label while the compiler remains pre-native and major integrations remain planned.

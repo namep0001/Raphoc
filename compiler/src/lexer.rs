@@ -33,6 +33,7 @@ fn keyword(word: &str) -> Option<&'static str> {
         "class" | "رده" => "class",
         "struct" | "ساختار" => "struct",
         "interface" | "پیمان" => "interface",
+        "implements" | "پیاده‌سازی" => "implements",
         "void" | "تهی" => "void",
         "int" | "عدد" => "int",
         "float" | "اعشاری" => "float",
@@ -43,6 +44,7 @@ fn keyword(word: &str) -> Option<&'static str> {
         "if" | "اگر" => "if",
         "else" | "وگرنه" => "else",
         "while" | "تاوقتی" => "while",
+        "do" | "انجام" => "do",
         "for" | "برای" => "for",
         "return" | "بازگردان" => "return",
         "new" | "نو" => "new",
@@ -72,6 +74,11 @@ fn digit_value(c: char) -> Option<char> {
         _ if c.is_ascii_digit() => Some(c),
         _ => None,
     }
+}
+
+fn radix_digit(c: char, radix: u32) -> bool {
+    digit_value(c).is_some_and(|digit| digit.to_digit(10).is_some_and(|value| value < radix))
+        || (radix == 16 && c.is_ascii_hexdigit())
 }
 
 pub fn lex(source: &str) -> Result<Vec<Token>, LexError> {
@@ -185,6 +192,39 @@ pub fn lex(source: &str) -> Result<Vec<Token>, LexError> {
                 return Err(LexError { message: "نویسهٔ متنی باید دقیقاً یک نویسه یا دنبالهٔ گریز داشته باشد".into(), line: start_line, column: start_column });
             }
             kind = if quote == '"' { TokenKind::StringLiteral } else { TokenKind::CharacterLiteral };
+        } else if c == '0' && i + 1 < chars.len() && matches!(chars[i + 1], 'x' | 'X' | 'b' | 'B' | 'o' | 'O') {
+            let radix = match chars[i + 1].to_ascii_lowercase() { 'x' => 16, 'b' => 2, 'o' => 8, _ => unreachable!() };
+            advance(chars[i], &mut line, &mut column);
+            advance(chars[i + 1], &mut line, &mut column);
+            i += 2;
+            let digits_start = i;
+            while i < chars.len() {
+                if radix_digit(chars[i], radix) {
+                    advance(chars[i], &mut line, &mut column);
+                    i += 1;
+                } else if chars[i] == '_' {
+                    let previous_is_digit = i > digits_start && radix_digit(chars[i - 1], radix);
+                    let next_is_digit = i + 1 < chars.len() && radix_digit(chars[i + 1], radix);
+                    if !previous_is_digit || !next_is_digit {
+                        return Err(LexError { message: "جداکنندهٔ زیرخط باید میان دو رقم معتبر قرار گیرد".into(), line, column });
+                    }
+                    advance(chars[i], &mut line, &mut column);
+                    i += 1;
+                } else {
+                    break;
+                }
+            }
+            if i == digits_start {
+                return Err(LexError { message: "عدد مبنایی باید دست‌کم یک رقم معتبر داشته باشد".into(), line: start_line, column: start_column });
+            }
+            if i < chars.len() && matches!(chars[i], 'l' | 'L') {
+                advance(chars[i], &mut line, &mut column);
+                i += 1;
+            }
+            if i < chars.len() && (chars[i].is_alphanumeric() || chars[i] == '_') {
+                return Err(LexError { message: "رقم یا پسوند با مبنای عدد سازگار نیست".into(), line, column });
+            }
+            kind = TokenKind::Number;
         } else if digit_value(c).is_some() {
             let mut seen_decimal = false;
             let mut seen_exponent = false;
@@ -286,14 +326,16 @@ pub fn lex(source: &str) -> Result<Vec<Token>, LexError> {
                 advance(chars[i], &mut line, &mut column);
                 i += 1;
             }
-            let symbol: String = chars[start..i].iter().collect();
+            let raw_symbol: String = chars[start..i].iter().collect();
+            let symbol = if raw_symbol == "؟" { "?".to_string() } else { raw_symbol };
             if !symbol.chars().all(|x| "(){}[];,.?:+-*/%!=<>|&^~،؛".contains(x)) {
                 return Err(LexError { message: format!("نشان ناشناخته: {symbol}"), line: start_line, column: start_column });
             }
             kind = TokenKind::Symbol;
         }
 
-        let lexeme: String = chars[start..i].iter().collect();
+        let raw_lexeme: String = chars[start..i].iter().collect();
+        let lexeme = if raw_lexeme == "؟" { "?".to_string() } else { raw_lexeme };
         tokens.push(Token { kind, lexeme, line: start_line, column: start_column });
     }
     Ok(tokens)
@@ -317,7 +359,7 @@ mod tests {
         let pairs = [
             ("using", "استفاده"), ("public", "همگانی"), ("private", "نهان"),
             ("protected", "وابسته"), ("class", "رده"), ("struct", "ساختار"),
-            ("interface", "پیمان"), ("void", "تهی"), ("int", "عدد"),
+            ("interface", "پیمان"), ("implements", "پیاده‌سازی"), ("void", "تهی"), ("int", "عدد"),
             ("float", "اعشاری"), ("double", "دوریز"), ("string", "رشته"),
             ("char", "نویسه"), ("bool", "درست‌نما"), ("var", "خودکار"), ("if", "اگر"),
             ("else", "وگرنه"), ("while", "تاوقتی"), ("for", "برای"),
@@ -330,6 +372,13 @@ mod tests {
             let right = lex(persian).unwrap();
             assert_eq!(left[0].kind, right[0].kind, "keyword mismatch: {english}");
         }
+    }
+
+    #[test]
+    fn normalizes_persian_question_mark_to_conditional_operator() {
+        let tokens = lex("درست؟ ۱ : ۲").unwrap();
+        assert_eq!(tokens[1].lexeme, "?");
+        assert_eq!(tokens[1].kind, TokenKind::Symbol);
     }
 
     #[test]
@@ -388,6 +437,20 @@ mod tests {
     }
 
     #[test]
+    fn recognizes_binary_octal_and_hexadecimal_integer_literals() {
+        let tokens = lex("0b1010 0o17 0xFF 0X1a 0b10_01 0xFFL").unwrap();
+        let numbers: Vec<_> = tokens.iter().filter(|token| token.kind == TokenKind::Number).map(|token| token.lexeme.as_str()).collect();
+        assert_eq!(numbers, vec!["0b1010", "0o17", "0xFF", "0X1a", "0b10_01", "0xFFL"]);
+    }
+
+    #[test]
+    fn rejects_invalid_base_prefixed_integer_literals() {
+        for source in ["0x", "0b2", "0o8", "0xGG", "0b102", "0x_FF", "0xFF_"] {
+            assert!(lex(source).is_err(), "accepted invalid based integer: {source}");
+        }
+    }
+
+    #[test]
     fn supports_persian_and_arabic_indic_digits() {
         let tokens = lex("۱۲۳ ١٢٣ 123").unwrap();
         assert_eq!(tokens.iter().filter(|t| t.kind == TokenKind::Number).count(), 3);
@@ -398,4 +461,13 @@ mod tests {
         assert_eq!(lex("// comment\nعدد x;").unwrap().len(), 3);
         assert!(lex("چاپ(\"ناتمام)").is_err());
     }
+    #[test]
+    fn recognizes_bitwise_shift_and_compound_assignment_tokens() {
+        let tokens = lex("a & b | c ^ d << 2 >> 1; a &= 3; a |= 4; a ^= 5; a <<= 1; a >>= 2; ~a;").unwrap();
+        let symbols: Vec<_> = tokens.iter().filter(|token| token.kind == TokenKind::Symbol).map(|token| token.lexeme.as_str()).collect();
+        for operator in ["&", "|", "^", "<<", ">>", "&=", "|=", "^=", "<<=", ">>=", "~"] {
+            assert!(symbols.contains(&operator), "missing operator token {operator}");
+        }
+    }
+
 }

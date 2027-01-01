@@ -1,6 +1,6 @@
 use crate::ir::{Constant, Instruction, IrFunction, IrModule, Terminator, ValueId};
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::rc::Rc;
 
@@ -35,7 +35,7 @@ impl Value {
             Self::Object(v) => format!("<{}>", v.borrow().0),
         }
     }
-    fn equals(&self, other: &Self) -> bool {
+    fn equals(&self, other: &Self, struct_types: &HashSet<String>) -> bool {
         fn integer_equals_float(integer: i64, float: f64) -> bool {
             // A cast alone can round large integers or saturate at i64 bounds.
             // Require an exact, finite, integral round-trip instead.
@@ -61,7 +61,18 @@ impl Value {
             (Self::Character(a), Self::Character(b)) => a == b,
             (Self::Null, Self::Null) => true,
             (Self::Array(a), Self::Array(b)) => Rc::ptr_eq(a, b),
-            (Self::Object(a), Self::Object(b)) => Rc::ptr_eq(a, b),
+            (Self::Object(a), Self::Object(b)) => {
+                let left = a.borrow();
+                let right = b.borrow();
+                if left.0 == right.0 && struct_types.contains(&left.0) {
+                    left.1.len() == right.1.len()
+                        && left.1.iter().all(|(name, value)| {
+                            right.1.get(name).is_some_and(|other| value.equals(other, struct_types))
+                        })
+                } else {
+                    Rc::ptr_eq(a, b)
+                }
+            },
             _ => false,
         }
     }
@@ -97,6 +108,7 @@ fn argument_conversion_cost(value: &Value, target_type: &str) -> Option<u32> {
 
 struct Interpreter<'a> {
     functions: HashMap<&'a str, Vec<&'a IrFunction>>,
+    struct_types: HashSet<String>,
     steps: usize,
     depth: usize,
     output: String,
@@ -106,7 +118,34 @@ impl<'a> Interpreter<'a> {
     fn new(module: &'a IrModule) -> Self {
         let mut functions: HashMap<&str, Vec<&IrFunction>> = HashMap::new();
         for f in &module.functions { functions.entry(&f.name).or_default().push(f); }
-        Self { functions, steps: 0, depth: 0, output: String::new() }
+        Self {
+            functions,
+            struct_types: module.struct_types.iter().cloned().collect(),
+            steps: 0,
+            depth: 0,
+            output: String::new(),
+        }
+    }
+    fn copy_value(&self, value: &Value) -> Value {
+        fn copy_struct(value: &Value, struct_types: &HashSet<String>, visiting: &mut HashSet<usize>) -> Value {
+            match value {
+                Value::Object(object) => {
+                    let pointer = Rc::as_ptr(object) as usize;
+                    let borrowed = object.borrow();
+                    if !struct_types.contains(&borrowed.0) || !visiting.insert(pointer) {
+                        return value.clone();
+                    }
+                    let name = borrowed.0.clone();
+                    let fields = borrowed.1.iter()
+                        .map(|(field, value)| (field.clone(), copy_struct(value, struct_types, visiting)))
+                        .collect();
+                    visiting.remove(&pointer);
+                    Value::Object(Rc::new(RefCell::new((name, fields))))
+                }
+                _ => value.clone(),
+            }
+        }
+        copy_struct(value, &self.struct_types, &mut HashSet::new())
     }
     fn tick(&mut self) -> Result<(), RuntimeError> {
         self.steps += 1;
@@ -118,6 +157,7 @@ impl<'a> Interpreter<'a> {
             return Err(RuntimeError::new(format!("تابع {} تعداد ورودی نادرست دارد", f.name)));
         }
         self.depth += 1;
+        let args = args.iter().map(|value| self.copy_value(value)).collect();
         let result = self.execute(f, args, receiver);
         self.depth -= 1;
         result
@@ -185,20 +225,21 @@ impl<'a> Interpreter<'a> {
                     Instruction::Constant { result, value } => { values.insert(*result, constant(value)?); }
                     Instruction::Load { result, name } => {
                         let value = locals.get(name).cloned().or_else(|| receiver.as_ref().and_then(|r| match r {
-                            Value::Object(o) => o.borrow().1.get(name).cloned(), _ => None,
+                            Value::Object(o) => o.borrow().1.get(name).map(|value| self.copy_value(value)), _ => None,
                         })).ok_or_else(|| RuntimeError::new(format!("متغیر «{name}» مقداردهی نشده است")))?;
                         values.insert(*result, value);
                     }
                     Instruction::LoadThis { result } => {
                         values.insert(*result, receiver.clone().ok_or_else(|| RuntimeError::new("این بیرون از روش نمونه‌ای استفاده شده است"))?);
                     }
-                    Instruction::Store { name, value } => { locals.insert(name.clone(), get(&values, *value)?.clone()); }
+                    Instruction::Store { name, value } => { locals.insert(name.clone(), self.copy_value(get(&values, *value)?)); }
                     Instruction::Unary { result, operator, operand } => {
                         let v = get(&values, *operand)?;
                         let out = match operator.as_str() {
                             "!" => Value::Bool(!v.boolean()?),
                             "+" => v.clone(),
                             "-" => match v { Value::Int(n) => Value::Int(n.checked_neg().ok_or_else(|| RuntimeError::new("سرریز عدد صحیح"))?), Value::Float(n) => Value::Float(-n), Value::Double(n) => Value::Double(-n), _ => return Err(RuntimeError::new("عملگر منفی به عدد نیاز دارد")) },
+                            "~" => match v { Value::Int(n) => Value::Int(!n), _ => return Err(RuntimeError::new("نقیض بیتی به عدد صحیح نیاز دارد")) },
                             _ => return Err(RuntimeError::new("عملگر یکانی پشتیبانی نمی‌شود")),
                         };
                         values.insert(*result, out);
@@ -206,7 +247,7 @@ impl<'a> Interpreter<'a> {
                     Instruction::Binary { result, operator, left, right } => {
                         let a = get(&values, *left)?.clone();
                         let b = get(&values, *right)?.clone();
-                        values.insert(*result, binary(operator, a, b)?);
+                        values.insert(*result, binary(operator, a, b, &self.struct_types)?);
                     }
                     Instruction::NewObject { result, ty, arguments } => {
                         let args = arguments.iter().map(|id| get(&values, *id).cloned()).collect::<Result<Vec<_>, _>>()?;
@@ -222,6 +263,15 @@ impl<'a> Interpreter<'a> {
                     Instruction::GetField { result, object, name } => {
                         let object = get(&values, *object)?;
                         let value = match object {
+                            Value::Object(o) => self.copy_value(&o.borrow().1.get(name).cloned().ok_or_else(|| RuntimeError::new(format!("ویژگی «{name}» مقداردهی نشده است")))?),
+                            Value::Null => return Err(RuntimeError::new("دسترسی به ویژگی از راه ارجاع تهی")),
+                            _ => return Err(RuntimeError::new("این مقدار شیء نیست")),
+                        };
+                        values.insert(*result, value);
+                    }
+                    Instruction::GetFieldRef { result, object, name } => {
+                        let object = get(&values, *object)?;
+                        let value = match object {
                             Value::Object(o) => o.borrow().1.get(name).cloned().ok_or_else(|| RuntimeError::new(format!("ویژگی «{name}» مقداردهی نشده است")))?,
                             Value::Null => return Err(RuntimeError::new("دسترسی به ویژگی از راه ارجاع تهی")),
                             _ => return Err(RuntimeError::new("این مقدار شیء نیست")),
@@ -230,7 +280,7 @@ impl<'a> Interpreter<'a> {
                     }
                     Instruction::SetField { object, name, value } => {
                         let object = get(&values, *object)?.clone();
-                        let value = get(&values, *value)?.clone();
+                        let value = self.copy_value(get(&values, *value)?);
                         match object { Value::Object(o) => { o.borrow_mut().1.insert(name.clone(), value); }, _ => return Err(RuntimeError::new("تغییر ویژگی تنها برای شیء مجاز است")) }
                     }
                     Instruction::Call { result, callee, receiver: target, arguments } => {
@@ -241,14 +291,14 @@ impl<'a> Interpreter<'a> {
                     }
                     Instruction::CallIndirect { .. } => return Err(RuntimeError::new("فراخوانی غیرمستقیم هنوز پیاده‌سازی نشده است")),
                     Instruction::MakeArray { result, elements } => {
-                        let items = elements.iter().map(|id| get(&values, *id).cloned()).collect::<Result<Vec<_>, _>>()?;
+                        let items = elements.iter().map(|id| get(&values, *id).map(|value| self.copy_value(value))).collect::<Result<Vec<_>, _>>()?;
                         values.insert(*result, Value::Array(Rc::new(RefCell::new(items))));
                     }
                     Instruction::GetIndex { result, target, index } => {
                         let target = get(&values, *target)?;
                         let index = usize::try_from(get(&values, *index)?.integer()?).unwrap_or(usize::MAX);
                         let value = match target {
-                            Value::Array(a) => a.borrow().get(index).cloned().ok_or_else(|| RuntimeError::new("نمایهٔ آرایه بیرون از محدوده است"))?,
+                            Value::Array(a) => self.copy_value(a.borrow().get(index).ok_or_else(|| RuntimeError::new("نمایهٔ آرایه بیرون از محدوده است"))?),
                             Value::String(s) => s.chars().nth(index).map(Value::Character).ok_or_else(|| RuntimeError::new("نمایهٔ رشته بیرون از محدوده است"))?,
                             _ => return Err(RuntimeError::new("فقط آرایه و رشته قابل نمایه‌گذاری هستند")),
                         };
@@ -257,7 +307,7 @@ impl<'a> Interpreter<'a> {
                     Instruction::SetIndex { target, index, value } => {
                         let target = get(&values, *target)?.clone();
                         let index = usize::try_from(get(&values, *index)?.integer()?).unwrap_or(usize::MAX);
-                        let value = get(&values, *value)?.clone();
+                        let value = self.copy_value(get(&values, *value)?);
                         match target {
                             Value::Array(a) => { let mut a = a.borrow_mut(); *a.get_mut(index).ok_or_else(|| RuntimeError::new("نمایهٔ آرایه بیرون از محدوده است"))? = value; }
                             _ => return Err(RuntimeError::new("فقط خانه‌های آرایه قابل تغییر هستند")),
@@ -266,7 +316,7 @@ impl<'a> Interpreter<'a> {
                 }
             }
             match block.terminator.as_ref().ok_or_else(|| RuntimeError::new("بلوک بدون پایان‌دهندهٔ کنترل جریان"))? {
-                Terminator::Return(id) => return id.map(|id| get(&values, id).cloned()).transpose().map(|v| v.unwrap_or(Value::Null)),
+                Terminator::Return(id) => return id.map(|id| get(&values, id).map(|value| self.copy_value(value))).transpose().map(|v| v.unwrap_or(Value::Null)),
                 Terminator::Jump(target) => block_id = *target,
                 Terminator::Branch { condition, then_block, else_block } => block_id = if get(&values, *condition)?.boolean()? { *then_block } else { *else_block },
                 Terminator::Unreachable => return Err(RuntimeError::new("اجرای مسیر غیرقابل‌دسترس IR")),
@@ -330,10 +380,41 @@ fn decode(s: &str, quote: char) -> Result<String, RuntimeError> {
     }
     Ok(out)
 }
+fn parse_based_integer(value: &str) -> Option<i64> {
+    let value = value.trim_end_matches(['l', 'L']);
+    let (negative, unsigned) = value.strip_prefix('-').map_or((false, value), |rest| (true, rest));
+    let (radix, digits) = if let Some(digits) = unsigned.strip_prefix("0x").or_else(|| unsigned.strip_prefix("0X")) {
+        (16, digits)
+    } else if let Some(digits) = unsigned.strip_prefix("0b").or_else(|| unsigned.strip_prefix("0B")) {
+        (2, digits)
+    } else if let Some(digits) = unsigned.strip_prefix("0o").or_else(|| unsigned.strip_prefix("0O")) {
+        (8, digits)
+    } else {
+        return None;
+    };
+    let magnitude = u64::from_str_radix(digits, radix).ok()?;
+    if negative {
+        if magnitude == (1u64 << 63) { Some(i64::MIN) }
+        else if magnitude <= i64::MAX as u64 { Some(-(magnitude as i64)) }
+        else { None }
+    } else if magnitude <= i64::MAX as u64 {
+        Some(magnitude as i64)
+    } else {
+        None
+    }
+}
+
 fn constant(c: &Constant) -> Result<Value, RuntimeError> {
     match c {
         Constant::Number(s) => {
             let s = normalize_number(s);
+            if s.starts_with("0x") || s.starts_with("0X") || s.starts_with("0b") || s.starts_with("0B")
+                || s.starts_with("0o") || s.starts_with("0O") || s.starts_with("-0x") || s.starts_with("-0X")
+                || s.starts_with("-0b") || s.starts_with("-0B") || s.starts_with("-0o") || s.starts_with("-0O")
+            {
+                return parse_based_integer(&s).map(Value::Int)
+                    .ok_or_else(|| RuntimeError::new("عدد صحیح مبنایی خارج از محدودهٔ پشتیبانی‌شده است"));
+            }
             let suffix = s.chars().last();
             let n = s.trim_end_matches(['f','F','d','D','u','U','l','L']);
             match suffix {
@@ -386,7 +467,7 @@ fn compare_numeric(a: &Value, b: &Value) -> Option<std::cmp::Ordering> {
     }
 }
 
-fn binary(op: &str, a: Value, b: Value) -> Result<Value, RuntimeError> {
+fn binary(op: &str, a: Value, b: Value, struct_types: &HashSet<String>) -> Result<Value, RuntimeError> {
     if matches!(op, "<" | ">" | "<=" | ">=") {
         if let Some(ordering) = compare_numeric(&a, &b) {
             use std::cmp::Ordering;
@@ -404,7 +485,7 @@ fn binary(op: &str, a: Value, b: Value) -> Result<Value, RuntimeError> {
         }
     }
     match op {
-        "==" => return Ok(Value::Bool(a.equals(&b))), "!=" => return Ok(Value::Bool(!a.equals(&b))),
+        "==" => return Ok(Value::Bool(a.equals(&b, struct_types))), "!=" => return Ok(Value::Bool(!a.equals(&b, struct_types))),
         "&&" => return Ok(Value::Bool(a.boolean()? && b.boolean()?)),
         "||" => return Ok(Value::Bool(a.boolean()? || b.boolean()?)),
         "+" if matches!((&a, &b), (Value::String(_), _) | (_, Value::String(_))) => return Ok(Value::String(format!("{}{}", a.display(), b.display()))),
@@ -413,13 +494,39 @@ fn binary(op: &str, a: Value, b: Value) -> Result<Value, RuntimeError> {
     let (x, y) = (a.number()?, b.number()?);
     if matches!(op, "/" | "%") && y == 0.0 { return Err(RuntimeError::new("تقسیم بر صفر مجاز نیست")); }
     if let (Value::Int(i), Value::Int(j)) = (&a, &b) {
+        let bitwise = match op {
+            "&" => Some(*i & *j),
+            "|" => Some(*i | *j),
+            "^" => Some(*i ^ *j),
+            "<<" => Some(i.wrapping_shl((*j as u32) & 63)),
+            ">>" => Some(i.wrapping_shr((*j as u32) & 63)),
+            _ => None,
+        };
+        if let Some(value) = bitwise { return Ok(Value::Int(value)); }
         let result = match op {
-            "+" => i.checked_add(*j), "-" => i.checked_sub(*j), "*" => i.checked_mul(*j),
-            "/" => i.checked_div(*j), "%" => i.checked_rem(*j), _ => None,
+            "+" => i.checked_add(*j),
+            "-" => i.checked_sub(*j),
+            "*" => i.checked_mul(*j),
+            "/" => i.checked_div(*j),
+            "%" => i.checked_rem(*j),
+            _ => None,
         };
         if matches!(op, "+" | "-" | "*" | "/" | "%") {
-            return result.map(Value::Int).ok_or_else(|| RuntimeError::new("سرریز عدد صحیح یا تقسیم بر صفر"));
+            return result.map(Value::Int).ok_or_else(|| {
+                let operation = match op {
+                    "+" => "جمع",
+                    "-" => "تفریق",
+                    "*" => "ضرب",
+                    "/" => "تقسیم",
+                    "%" => "باقی‌مانده‌گیری",
+                    _ => unreachable!(),
+                };
+                RuntimeError::new(format!("سرریز در عملیات {operation} با عدد صحیح ۶۴ بیتی"))
+            });
         }
+    }
+    if matches!(op, "&" | "|" | "^" | "<<" | ">>") {
+        return Err(RuntimeError::new("عملگرهای بیتی و جابه‌جایی تنها به دو مقدار عدد صحیح نیاز دارند"));
     }
     let result = match op {
         "+" => x + y, "-" => x - y, "*" => x * y,
@@ -457,6 +564,138 @@ mod tests {
         ir_verify::verify(&module).map_err(|e| e.message)?;
         run(&module).map_err(|e| e.message)
     }
+    #[test]
+    fn reports_signed_integer_addition_overflow() {
+        let source = "تهی آغاز() { عدد مقدار = ۹۲۲۳۳۷۲۰۳۶۸۵۴۷۷۵۸۰۰ + ۷؛ چاپ(مقدار + ۱)؛ }";
+        let error = execute(source).unwrap_err();
+        assert!(error.contains("سرریز در عملیات جمع"), "{error}");
+    }
+
+    #[test]
+    fn reports_signed_integer_subtraction_overflow() {
+        let source = "تهی آغاز() { عدد کمینه = -۹۲۲۳۳۷۲۰۳۶۸۵۴۷۷۵۸۰۷ - ۱؛ چاپ(کمینه - ۱)؛ }";
+        let error = execute(source).unwrap_err();
+        assert!(error.contains("سرریز در عملیات تفریق"), "{error}");
+    }
+
+    #[test]
+    fn reports_signed_integer_multiplication_overflow() {
+        let source = "تهی آغاز() { عدد بیشینه = ۹۲۲۳۳۷۲۰۳۶۸۵۴۷۷۵۸۰۷؛ چاپ(بیشینه * ۲)؛ }";
+        let error = execute(source).unwrap_err();
+        assert!(error.contains("سرریز در عملیات ضرب"), "{error}");
+    }
+
+    #[test]
+    fn reports_signed_integer_negation_overflow() {
+        let source = "تهی آغاز() { عدد کمینه = -۹۲۲۳۳۷۲۰۳۶۸۵۴۷۷۵۸۰۷ - ۱؛ چاپ(-کمینه)؛ }";
+        let error = execute(source).unwrap_err();
+        assert!(error.contains("سرریز عدد صحیح"), "{error}");
+    }
+
+    #[test]
+    fn reports_signed_integer_division_overflow() {
+        let source = "تهی آغاز() { عدد کمینه = -۹۲۲۳۳۷۲۰۳۶۸۵۴۷۷۵۸۰۷ - ۱؛ چاپ(کمینه / -۱)؛ }";
+        let error = execute(source).unwrap_err();
+        assert!(error.contains("سرریز در عملیات تقسیم"), "{error}");
+    }
+
+    #[test]
+    fn reports_signed_integer_remainder_overflow() {
+        let source = "تهی آغاز() { عدد کمینه = -۹۲۲۳۳۷۲۰۳۶۸۵۴۷۷۵۸۰۷ - ۱؛ چاپ(کمینه % -۱)؛ }";
+        let error = execute(source).unwrap_err();
+        assert!(error.contains("سرریز در عملیات باقی‌مانده‌گیری"), "{error}");
+    }
+
+    #[test]
+    fn dispatches_interface_calls_to_the_concrete_implementing_type() {
+        let source = "پیمان حرکت { عدد سرعت()؛ } رده بازیکن : حرکت { عدد سرعت() { بازگردان ۴۲؛ } } تهی آغاز() { حرکت مورد = نو بازیکن()؛ چاپ(مورد.سرعت())؛ }";
+        assert_eq!(execute(source).unwrap(), "42\n");
+    }
+
+    #[test]
+    fn dispatches_multiple_interface_calls_on_a_class_with_a_base_class() {
+        let source = "پیمان خواندنی { عدد بخوان()؛ } پیمان نوشتنی { تهی بنویس(عدد مقدار)؛ } رده انبار { عدد مقدار() { بازگردان ۴۲؛ } } رده بافر : انبار پیاده‌سازی خواندنی، نوشتنی { عدد بخوان() { بازگردان مقدار()؛ } تهی بنویس(عدد مقدار) { چاپ(مقدار)؛ } } تهی آغاز() { خواندنی خواننده = نو بافر()؛ نوشتنی نویسنده = نو بافر()؛ چاپ(خواننده.بخوان())؛ نویسنده.بنویس(۷)؛ }";
+        assert_eq!(execute(source).unwrap(), "42\n7\n");
+    }
+
+    #[test]
+    fn dispatches_inherited_interface_implementation_on_derived_instance() {
+        let source = "پیمان شناسه { عدد دریافت()؛ } رده پایه پیاده‌سازی شناسه { عدد دریافت() { بازگردان ۴۲؛ } } رده فرزند : پایه {} تهی آغاز() { شناسه مورد = نو فرزند()؛ چاپ(مورد.دریافت())؛ }";
+        assert_eq!(execute(source).unwrap(), "42\n");
+    }
+
+    #[test]
+    fn reads_and_writes_interface_properties_on_concrete_objects() {
+        let source = "پیمان مقدار { عدد ارزش { دریافت؛ گماردن؛ } } رده داده پیاده‌سازی مقدار { عدد ارزش { دریافت؛ گماردن؛ } } تهی آغاز() { مقدار مورد = نو داده()؛ مورد.ارزش = ۴۲؛ چاپ(مورد.ارزش)؛ }";
+        assert_eq!(execute(source).unwrap(), "42\n");
+    }
+
+    #[test]
+    fn dispatches_methods_inherited_through_interface_contracts() {
+        let source = "پیمان پایه { عدد مقدار()؛ } پیمان گسترش‌یافته : پایه { عدد دیگر()؛ } رده ابزار : گسترش‌یافته { عدد مقدار() { بازگردان ۲۰؛ } عدد دیگر() { بازگردان ۲۲؛ } } تهی آغاز() { پایه مورد = نو ابزار()؛ چاپ(مورد.مقدار())؛ }";
+        assert_eq!(execute(source).unwrap(), "20\n");
+    }
+
+    #[test]
+    fn dispatches_interface_methods_on_struct_values() {
+        let source = "پیمان خواندنی { عدد بخوان()؛ } ساختار بافر پیاده‌سازی خواندنی { عدد بخوان() { بازگردان ۴۲؛ } } تهی آغاز() { خواندنی مورد = نو بافر()؛ چاپ(مورد.بخوان())؛ }";
+        assert_eq!(execute(source).unwrap(), "42\n");
+    }
+
+    #[test]
+    fn default_nested_struct_values_are_independent() {
+        let source = "ساختار نقطه { عدد x؛ } ساختار قاب { نقطه درون؛ } تهی آغاز() { قاب الف = نو قاب()؛ قاب ب = الف؛ ب.درون.x = ۷؛ چاپ(الف.درون.x)؛ چاپ(ب.درون.x)؛ }";
+        assert_eq!(execute(source).unwrap(), "0\n7\n");
+    }
+
+    #[test]
+    fn struct_assignment_copies_value_instead_of_aliasing() {
+        let source = "ساختار نقطه { عدد x؛ } تهی آغاز() { نقطه الف = نو نقطه()؛ الف.x = ۱؛ نقطه ب = الف؛ ب.x = ۲؛ چاپ(الف.x)؛ چاپ(ب.x)؛ }";
+        assert_eq!(execute(source).unwrap(), "1\n2\n");
+    }
+
+    #[test]
+    fn struct_equality_compares_values_while_class_equality_compares_identity() {
+        let source = "ساختار نقطه { عدد x؛ } رده شیء { عدد x؛ } تهی آغاز() { نقطه الف = نو نقطه()؛ الف.x = ۴؛ نقطه ب = الف؛ شیء اول = نو شیء()؛ شیء دوم = نو شیء()؛ چاپ(الف == ب)؛ چاپ(اول == دوم)؛ }";
+        assert_eq!(execute(source).unwrap(), "درست\nنادرست\n");
+    }
+
+    #[test]
+    fn struct_arguments_are_passed_by_value() {
+        let source = "ساختار نقطه { عدد x؛ } تهی تغییر(نقطه مقدار) { مقدار.x = ۹؛ } تهی آغاز() { نقطه الف = نو نقطه()؛ الف.x = ۱؛ تغییر(الف)؛ چاپ(الف.x)؛ }";
+        assert_eq!(execute(source).unwrap(), "1\n");
+    }
+
+    #[test]
+    fn struct_return_values_are_copied() {
+        let source = "ساختار نقطه { عدد x؛ } نقطه کپی(نقطه مقدار) { بازگردان مقدار؛ } تهی آغاز() { نقطه الف = نو نقطه()؛ الف.x = ۱؛ نقطه ب = کپی(الف)؛ ب.x = ۲؛ چاپ(الف.x)؛ چاپ(ب.x)؛ }";
+        assert_eq!(execute(source).unwrap(), "1\n2\n");
+    }
+
+    #[test]
+    fn nested_struct_fields_are_copied_recursively() {
+        let source = "ساختار نقطه { عدد x؛ } ساختار قاب { نقطه درون؛ } تهی آغاز() { نقطه الف = نو نقطه()؛ الف.x = ۱؛ قاب اول = نو قاب()؛ اول.درون = الف؛ قاب دوم = اول؛ دوم.درون.x = ۲؛ چاپ(اول.درون.x)؛ چاپ(دوم.درون.x)؛ }";
+        assert_eq!(execute(source).unwrap(), "1\n2\n");
+    }
+
+    #[test]
+    fn struct_array_elements_are_copied_on_insert_and_read() {
+        let source = "ساختار نقطه { عدد x؛ } تهی آغاز() { نقطه الف = نو نقطه()؛ الف.x = ۱؛ نقطه[] داده = [الف]؛ نقطه ب = داده[۰]؛ ب.x = ۲؛ چاپ(داده[۰].x)؛ چاپ(ب.x)؛ }";
+        assert_eq!(execute(source).unwrap(), "1\n2\n");
+    }
+
+    #[test]
+    fn class_assignment_preserves_reference_identity() {
+        let source = "رده شیء { عدد x؛ } تهی آغاز() { شیء الف = نو شیء()؛ الف.x = ۱؛ شیء ب = الف؛ ب.x = ۲؛ چاپ(الف.x)؛ }";
+        assert_eq!(execute(source).unwrap(), "2\n");
+    }
+
+    #[test]
+    fn array_assignment_preserves_reference_identity() {
+        let source = "تهی آغاز() { عدد[] الف = [۱]؛ عدد[] ب = الف؛ ب[۰] = ۲؛ چاپ(الف[۰])؛ }";
+        assert_eq!(execute(source).unwrap(), "2\n");
+    }
+
     #[test] fn runs_persian_entry_and_unicode_output() {
         assert_eq!(execute("تهی آغاز() { چاپ(\"درود رافوک\"); }").unwrap(), "درود رافوک\n");
     }
@@ -609,4 +848,88 @@ mod tests {
         let s = "تهی آغاز() { چاپ(۱ == ۱٫۰)؛ چاپ(۹۰۰۷۱۹۹۲۵۴۷۴۰۹۹۳ == ۹۰۰۷۱۹۹۲۵۴۷۴۰۹۹۲٫۰)؛ چاپ(۹۲۲۳۳۷۲۰۳۶۸۵۴۷۷۵۸۰۷ == ۹۲۲۳۳۷۲۰۳۶۸۵۴۷۷۵۸۰۸٫۰)؛ }";
         assert_eq!(execute(s).unwrap(), "درست\nنادرست\nنادرست\n");
     }
+    #[test]
+    fn executes_class_qualified_static_method_calls() {
+        let source = "رده ابزار { ایستا عدد جمع(عدد الف، عدد ب) { بازگردان الف + ب؛ } } تهی آغاز() { چاپ(ابزار.جمع(۱۹، ۲۳))؛ }";
+        assert_eq!(execute(source).unwrap(), "42\n");
+    }
+
+    #[test]
+    fn executes_unqualified_static_calls_from_static_methods() {
+        let source = "رده ابزار { ایستا عدد پایه() { بازگردان ۴۰؛ } ایستا عدد پاسخ() { بازگردان پایه() + ۲؛ } } تهی آغاز() { چاپ(ابزار.پاسخ())؛ }";
+        assert_eq!(execute(source).unwrap(), "42\n");
+    }
+
+    #[test]
+    fn executes_remainder_assignment() {
+        let source = "تهی آغاز() { عدد مقدار = ۱۷؛ مقدار %= ۵؛ چاپ(مقدار)؛ مقدار %= ۲؛ چاپ(مقدار)؛ }";
+        assert_eq!(execute(source).unwrap(), "2\n0\n");
+    }
+
+    #[test]
+    fn rejects_remainder_assignment_by_zero() {
+        let source = "تهی آغاز() { عدد مقدار = ۱۷؛ مقدار %= ۰؛ }";
+        assert!(execute(source).unwrap_err().contains("صفر"));
+    }
+
+    #[test]
+    fn executes_prefix_and_postfix_increment_and_decrement() {
+        let source = "تهی آغاز() { عدد مقدار = ۵؛ چاپ(مقدار++)؛ چاپ(مقدار)؛ چاپ(++مقدار)؛ چاپ(مقدار--)؛ چاپ(--مقدار)؛ چاپ(مقدار)؛ }";
+        assert_eq!(execute(source).unwrap(), "5\n6\n7\n7\n5\n5\n");
+    }
+
+    #[test]
+    fn increments_array_elements_and_object_fields() {
+        let source = "رده شمارنده { عدد مقدار؛ } تهی آغاز() { عدد[] داده = [۴]؛ داده[۰]++؛ شمارنده مورد = نو شمارنده()؛ ++مورد.مقدار؛ چاپ(داده[۰])؛ چاپ(مورد.مقدار)؛ }";
+        assert_eq!(execute(source).unwrap(), "5\n1\n");
+    }
+
+    #[test]
+    fn executes_only_the_selected_conditional_expression_branch() {
+        let source = "تهی آغاز() { چاپ(درست؟ ۷ : ۱ / ۰)؛ چاپ(نادرست؟ ۱ / ۰ : ۹)؛ چاپ(درست؟ ۱۱ : نادرست؟ ۱ / ۰ : ۱۳)؛ }";
+        assert_eq!(execute(source).unwrap(), "7\n9\n11\n");
+    }
+
+    #[test]
+    fn conditional_expression_preserves_selected_value_types() {
+        let source = "تهی آغاز() { چاپ(درست؟ 2.5 : ۱)؛ چاپ(نادرست؟ \"بله\" : \"خیر\")؛ }";
+        assert_eq!(execute(source).unwrap(), "2.5\nخیر\n");
+    }
+
+    #[test]
+    fn executes_do_while_body_at_least_once() {
+        let source = "تهی آغاز() { عدد شمار = ۰؛ انجام { شمار++؛ } تاوقتی (نادرست)؛ چاپ(شمار)؛ }";
+        assert_eq!(execute(source).unwrap(), "1\n");
+    }
+
+    #[test]
+    fn executes_do_while_continue_and_break() {
+        let source = "تهی آغاز() { عدد شمار = ۰؛ عدد مجموع = ۰؛ انجام { شمار++؛ اگر (شمار == ۲) ادامه؛ مجموع += شمار؛ اگر (شمار == ۴) بشکن؛ } تاوقتی (شمار < ۱۰)؛ چاپ(مجموع)؛ چاپ(شمار)؛ }";
+        assert_eq!(execute(source).unwrap(), "8\n4\n");
+    }
+
+    #[test]
+    fn executes_bitwise_operations_and_signed_shifts() {
+        let source = "تهی آغاز() { چاپ(۵ & ۳)؛ چاپ(۵ | ۲)؛ چاپ(۵ ^ ۳)؛ چاپ(۱ << ۴)؛ چاپ(-۱۶ >> ۲)؛ چاپ(~۰)؛ چاپ(~۱ & ۳ | ۴ ^ ۲ << ۱)؛ }";
+        assert_eq!(execute(source).unwrap(), "1\n7\n6\n16\n-4\n-1\n2\n");
+    }
+
+    #[test]
+    fn executes_binary_octal_and_hexadecimal_integer_literals() {
+        let source = "تهی آغاز() { چاپ(0b۱۰۱۰)؛ چاپ(0o۱۷)؛ چاپ(0xFF)؛ چاپ(0x7fff_ffff_ffff_ffff)؛ چاپ(-0x8000_0000_0000_0000)؛ چاپ(0xFF & 0b1010)؛ }";
+        assert_eq!(execute(source).unwrap(), "10\n15\n255\n9223372036854775807\n-9223372036854775808\n10\n");
+    }
+
+    #[test]
+    fn rejects_based_integer_literals_outside_signed_range() {
+        let source = "تهی آغاز() { چاپ(0x8000_0000_0000_0000)؛ }";
+        assert!(execute(source).unwrap_err().contains("مبنایی"));
+    }
+
+    #[test]
+    fn executes_bitwise_compound_assignments() {
+        let source = "تهی آغاز() { عدد مقدار = ۷؛ مقدار &= ۳؛ مقدار |= ۸؛ مقدار ^= ۱؛ مقدار <<= ۱؛ مقدار >>= ۲؛ چاپ(مقدار)؛ }";
+        assert_eq!(execute(source).unwrap(), "5\n");
+    }
+
 }

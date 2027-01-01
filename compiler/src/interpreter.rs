@@ -528,6 +528,27 @@ mod tests {
     }
 
     #[test]
+    fn reports_signed_integer_subtraction_overflow() {
+        let source = "تهی آغاز() { عدد کمینه = -۹۲۲۳۳۷۲۰۳۶۸۵۴۷۷۵۸۰۷ - ۱؛ چاپ(کمینه - ۱)؛ }";
+        let error = execute(source).unwrap_err();
+        assert!(error.contains("سرریز در عملیات تفریق"), "{error}");
+    }
+
+    #[test]
+    fn reports_signed_integer_multiplication_overflow() {
+        let source = "تهی آغاز() { عدد بیشینه = ۹۲۲۳۳۷۲۰۳۶۸۵۴۷۷۵۸۰۷؛ چاپ(بیشینه * ۲)؛ }";
+        let error = execute(source).unwrap_err();
+        assert!(error.contains("سرریز در عملیات ضرب"), "{error}");
+    }
+
+    #[test]
+    fn reports_signed_integer_negation_overflow() {
+        let source = "تهی آغاز() { عدد کمینه = -۹۲۲۳۳۷۲۰۳۶۸۵۴۷۷۵۸۰۷ - ۱؛ چاپ(-کمینه)؛ }";
+        let error = execute(source).unwrap_err();
+        assert!(error.contains("سرریز عدد صحیح"), "{error}");
+    }
+
+    #[test]
     fn reports_signed_integer_division_overflow() {
         let source = "تهی آغاز() { عدد کمینه = -۹۲۲۳۳۷۲۰۳۶۸۵۴۷۷۵۸۰۷ - ۱؛ چاپ(کمینه / -۱)؛ }";
         let error = execute(source).unwrap_err();

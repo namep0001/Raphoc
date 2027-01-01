@@ -166,7 +166,7 @@ fn validate_interface_implementations(classes: &HashMap<String, ClassInfo>) -> R
                         (Type::Named(expected), Type::Named(actual)) => is_subtype(actual, expected, classes),
                         _ => false,
                     };
-                    if implementation.is_static || !compatible_return {
+                    if required.is_static || implementation.is_static || !compatible_return {
                         return Err(type_error(format!(
                             "پیاده‌سازی روش «{method_name}» در ردهٔ «{class_name}» با قرارداد پیمان «{current_interface}» سازگار نیست"
                         )));
@@ -1341,6 +1341,10 @@ pub fn check(program: &Program) -> Result<(), TypeError> {
                             }
                         }
                         Member::Method(function) => {
+                            if classes.get(name).is_some_and(|info| info.is_interface) {
+                                // Interface methods are signatures, not executable bodies.
+                                continue;
+                            }
                             validate_declared_type(&function.return_type, &classes, true)?;
                             for parameter in &function.parameters {
                                 validate_declared_type(&parameter.ty, &classes, false)?;

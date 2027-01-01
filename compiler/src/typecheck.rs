@@ -2459,7 +2459,7 @@ mod tests {
     #[test]
     fn accepts_integer_remainder_assignment_and_rejects_non_numeric_targets() {
         assert!(compile_check("تهی آغاز() { عدد مقدار = ۱۷؛ مقدار %= ۵؛ چاپ(مقدار)؛ }").is_ok());
-        let error = compile_check("تهی آغاز() { رشته مقدار = \"رافوک\"؛ مقدار %= ۲؛ }").unwrap_err();
+        let error = compile_check("تهی آغاز() { رشته مقدار = \"رافوک\"؛ مقدار %= \"x\"؛ }").unwrap_err();
         assert!(error.message.contains("عملگر انتساب"));
     }
 

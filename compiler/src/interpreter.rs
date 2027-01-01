@@ -35,7 +35,7 @@ impl Value {
             Self::Object(v) => format!("<{}>", v.borrow().0),
         }
     }
-    fn equals(&self, other: &Self) -> bool {
+    fn equals(&self, other: &Self, struct_types: &HashSet<String>) -> bool {
         fn integer_equals_float(integer: i64, float: f64) -> bool {
             // A cast alone can round large integers or saturate at i64 bounds.
             // Require an exact, finite, integral round-trip instead.
@@ -61,7 +61,18 @@ impl Value {
             (Self::Character(a), Self::Character(b)) => a == b,
             (Self::Null, Self::Null) => true,
             (Self::Array(a), Self::Array(b)) => Rc::ptr_eq(a, b),
-            (Self::Object(a), Self::Object(b)) => Rc::ptr_eq(a, b),
+            (Self::Object(a), Self::Object(b)) => {
+                let left = a.borrow();
+                let right = b.borrow();
+                if left.0 == right.0 && struct_types.contains(&left.0) {
+                    left.1.len() == right.1.len()
+                        && left.1.iter().all(|(name, value)| {
+                            right.1.get(name).is_some_and(|other| value.equals(other, struct_types))
+                        })
+                } else {
+                    Rc::ptr_eq(a, b)
+                }
+            },
             _ => false,
         }
     }
@@ -235,7 +246,7 @@ impl<'a> Interpreter<'a> {
                     Instruction::Binary { result, operator, left, right } => {
                         let a = get(&values, *left)?.clone();
                         let b = get(&values, *right)?.clone();
-                        values.insert(*result, binary(operator, a, b)?);
+                        values.insert(*result, binary(operator, a, b, &self.struct_types)?);
                     }
                     Instruction::NewObject { result, ty, arguments } => {
                         let args = arguments.iter().map(|id| get(&values, *id).cloned()).collect::<Result<Vec<_>, _>>()?;
@@ -424,7 +435,7 @@ fn compare_numeric(a: &Value, b: &Value) -> Option<std::cmp::Ordering> {
     }
 }
 
-fn binary(op: &str, a: Value, b: Value) -> Result<Value, RuntimeError> {
+fn binary(op: &str, a: Value, b: Value, struct_types: &HashSet<String>) -> Result<Value, RuntimeError> {
     if matches!(op, "<" | ">" | "<=" | ">=") {
         if let Some(ordering) = compare_numeric(&a, &b) {
             use std::cmp::Ordering;
@@ -442,7 +453,7 @@ fn binary(op: &str, a: Value, b: Value) -> Result<Value, RuntimeError> {
         }
     }
     match op {
-        "==" => return Ok(Value::Bool(a.equals(&b))), "!=" => return Ok(Value::Bool(!a.equals(&b))),
+        "==" => return Ok(Value::Bool(a.equals(&b, struct_types))), "!=" => return Ok(Value::Bool(!a.equals(&b, struct_types))),
         "&&" => return Ok(Value::Bool(a.boolean()? && b.boolean()?)),
         "||" => return Ok(Value::Bool(a.boolean()? || b.boolean()?)),
         "+" if matches!((&a, &b), (Value::String(_), _) | (_, Value::String(_))) => return Ok(Value::String(format!("{}{}", a.display(), b.display()))),
@@ -541,6 +552,12 @@ mod tests {
     fn struct_assignment_copies_value_instead_of_aliasing() {
         let source = "ساختار نقطه { عدد x؛ } تهی آغاز() { نقطه الف = نو نقطه()؛ الف.x = ۱؛ نقطه ب = الف؛ ب.x = ۲؛ چاپ(الف.x)؛ چاپ(ب.x)؛ }";
         assert_eq!(execute(source).unwrap(), "1\n2\n");
+    }
+
+    #[test]
+    fn struct_equality_compares_values_while_class_equality_compares_identity() {
+        let source = "ساختار نقطه { عدد x؛ } رده شیء { عدد x؛ } تهی آغاز() { نقطه الف = نو نقطه()؛ الف.x = ۴؛ نقطه ب = الف؛ شیء اول = نو شیء()؛ شیء دوم = نو شیء()؛ چاپ(الف == ب)؛ چاپ(اول == دوم)؛ }";
+        assert_eq!(execute(source).unwrap(), "درست\nنادرست\n");
     }
 
     #[test]

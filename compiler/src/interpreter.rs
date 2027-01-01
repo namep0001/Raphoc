@@ -885,6 +885,18 @@ mod tests {
     }
 
     #[test]
+    fn executes_do_while_body_at_least_once() {
+        let source = "تهی آغاز() { عدد شمار = ۰؛ انجام { شمار++؛ } تاوقتی (نادرست)؛ چاپ(شمار)؛ }";
+        assert_eq!(execute(source).unwrap(), "1\\n");
+    }
+
+    #[test]
+    fn executes_do_while_continue_and_break() {
+        let source = "تهی آغاز() { عدد شمار = ۰؛ عدد مجموع = ۰؛ انجام { شمار++؛ اگر (شمار == ۲) ادامه؛ مجموع += شمار؛ اگر (شمار == ۴) بشکن؛ } تاوقتی (شمار < ۱۰)؛ چاپ(مجموع)؛ چاپ(شمار)؛ }";
+        assert_eq!(execute(source).unwrap(), "8\\n4\\n");
+    }
+
+    #[test]
     fn executes_bitwise_operations_and_signed_shifts() {
         let source = "تهی آغاز() { چاپ(۵ & ۳)؛ چاپ(۵ | ۲)؛ چاپ(۵ ^ ۳)؛ چاپ(۱ << ۴)؛ چاپ(-۱۶ >> ۲)؛ چاپ(~۰)؛ چاپ(~۱ & ۳ | ۴ ^ ۲ << ۱)؛ }";
         assert_eq!(execute(source).unwrap(), "1\n7\n6\n16\n-4\n-1\n2\n");

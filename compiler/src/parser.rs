@@ -463,6 +463,11 @@ impl Parser {
                 left = Expr::Member { object: Box::new(left), name };
                 continue;
             }
+            if self.take_symbol("++") || self.take_symbol("--") {
+                let operator = format!("post{}", self.previous().lexeme);
+                left = Expr::Unary { operator, operand: Box::new(left) };
+                continue;
+            }
             if self.take_symbol("(") {
                 let mut arguments = Vec::new();
                 if !self.take_symbol(")") {
@@ -600,6 +605,11 @@ impl Parser {
                 }
             }
             return Ok(Expr::New { ty, arguments });
+        }
+        if self.take_symbol("++") || self.take_symbol("--") {
+            let operator = self.previous().lexeme.clone();
+            let operand = self.parse_expression(8)?;
+            return Ok(Expr::Unary { operator, operand: Box::new(operand) });
         }
         if self.take_symbol("!") || self.take_symbol("-") || self.take_symbol("+") {
             let operator = self.previous().lexeme.clone();

@@ -1169,6 +1169,20 @@ mod tests {
     }
 
     #[test]
+    fn checks_indexed_assignment_through_local_array_load() {
+        let module = function(vec![block(0, vec![
+            Instruction::Constant { result: 0, value: Constant::Number("7".into()) },
+            Instruction::MakeArray { result: 1, elements: vec![0] },
+            Instruction::Store { name: "items".into(), value: 1 },
+            Instruction::Load { result: 2, name: "items".into() },
+            Instruction::Constant { result: 3, value: Constant::Number("0".into()) },
+            Instruction::Constant { result: 4, value: Constant::String("wrong".into()) },
+            Instruction::SetIndex { target: 2, index: 3, value: 4 },
+        ], Terminator::Return(None))]);
+        assert!(verify(&module).unwrap_err().message.contains("incompatible with element type"));
+    }
+
+    #[test]
     fn rejects_incompatible_value_assigned_to_known_array_element_type() {
         let module = function(vec![block(0, vec![
             Instruction::Constant { result: 0, value: Constant::Number("7".into()) },

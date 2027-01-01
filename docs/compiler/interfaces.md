@@ -1,6 +1,6 @@
 # Interfaces and interface dispatch
 
-Raphoc interfaces define instance-method contracts. An interface declaration contains method signatures terminated by semicolons; it has no executable method bodies, fields, properties, or constructors.
+Raphoc interfaces define instance-method and property contracts. Method signatures end with semicolons. Properties declare required get/set accessors without executable accessor bodies. Interfaces cannot declare fields, default method bodies, or constructors.
 
 ## Declaring and implementing an interface
 
@@ -76,6 +76,31 @@ class MemoryCell implements IReadWrite
 }
 ```
 
+## Property contracts
+
+Interfaces can require read-only, write-only, or read/write properties. The implementing class must provide the same property type and at least the required accessors. A compatible property inherited from the base class also satisfies the contract.
+
+```raphoc
+interface IValue
+{
+    int Value { get; set; }
+}
+
+class ValueBox implements IValue
+{
+    int Value { get; set; }
+}
+
+void main()
+{
+    IValue value = new ValueBox();
+    value.Value = 42;
+    print(value.Value);
+}
+```
+
+The interpreter stores supported auto-properties on the concrete object. Reads and writes through an interface-typed reference use the same verified field access operations as class-typed property access.
+
 ## Multiple interfaces and class inheritance
 
 The class base and interface contracts are separate parts of the declaration:
@@ -109,7 +134,7 @@ The checker validates that every name in the implements list resolves to an inte
 
 - A class has one declared base slot. It can extend one class or implement one interface; multiple interface lists and simultaneous class-plus-interface inheritance are not implemented.
 - An interface can extend one interface.
-- Interface properties, fields, default method bodies, static interface methods, generic contracts, and explicit interface implementations are not supported.
+- Interface fields, default method bodies, static interface methods, generic contracts, and explicit interface implementations are not supported.
 - Interface dispatch is currently implemented in the verified-IR interpreter. A native backend does not exist yet.
 
 The compiler rejects incomplete or incompatible interface implementations instead of deferring those errors to runtime.

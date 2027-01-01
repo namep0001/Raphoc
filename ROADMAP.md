@@ -71,7 +71,7 @@ The current compiler remains a Rust/Cargo implementation with a partial type che
 - [ ] Add a full benchmark suite covering compiler phases, memory use, representative workloads and cross-platform baselines.
 - [ ] Complete interpreter semantics, overload target binding, object initialization, runtime diagnostics and test harness.
 - [ ] Fully typed IR with type information for every value and instruction.
-- [ ] Complete instruction, call-signature, return-type and control-flow type verification (current checks cover known constants, conservatively inferred locals, direct-call arity and known argument compatibility when a unique overload can be selected by arity, primitive call results, array indices, and known array element categories).
+- [ ] Complete instruction, call-signature, return-type and control-flow type verification (current checks cover known constants, conservatively inferred locals, unary/binary expression results, direct-call arity and known argument compatibility when a unique overload can be selected by arity, primitive call results, and primitive array element types for indexed reads; full value typing and complete call-target binding remain unfinished).
 - [ ] LLVM backend and optimization pipeline.
 - [ ] Native executable and library output.
 - [ ] Cross-platform targets, debug information and reproducible benchmarks.

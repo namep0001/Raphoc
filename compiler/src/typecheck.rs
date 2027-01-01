@@ -694,24 +694,13 @@ fn infer(expression: &Expr, context: &mut Context<'_>) -> Result<Type, TypeError
             Ok(Type::Unknown)
         }
         Expr::Call { callee, arguments } => {
-            if let Expr::Member { object, name } = unlocated(callee) {
-                if let Expr::Name(receiver_name) = unlocated(object) {
-                    if context.classes.contains_key(receiver_name) && !context.is_local(receiver_name) {
-                        return Err(type_error(format!(
-                            "فراخوانی ایستای «{receiver_name}.{name}» هنوز در زمان اجرا پشتیبانی نمی‌شود"
-                        )));
-                    }
-                }
-            }
-            if context.is_static {
-                if let Expr::Name(name) = unlocated(callee) {
-                    if lookup_method(context.classes, context.class_name, name, &mut HashSet::new()).is_some() {
-                        return Err(type_error(format!(
-                            "روش ایستا نمی‌تواند روش ردهٔ «{name}» را بدون گیرنده فراخوانی کند؛ فراخوانی ایستای درون‌رده‌ای هنوز پشتیبانی نمی‌شود"
-                        )));
-                    }
-                }
-            }
+            let class_qualified_call = match unlocated(callee) {
+                Expr::Member { object, .. } => match unlocated(object) {
+                    Expr::Name(class_name) => context.classes.contains_key(class_name) && !context.is_local(class_name),
+                    _ => false,
+                },
+                _ => false,
+            };
             let known_receiver = match unlocated(callee) {
                 Expr::Member { object, .. } => match infer_member_receiver(object, context)? {
                     Type::Named(class_name) => context.classes.contains_key(&class_name),
@@ -733,10 +722,31 @@ fn infer(expression: &Expr, context: &mut Context<'_>) -> Result<Type, TypeError
                 _ => None,
             };
             if let Some(methods) = method {
-                if methods.iter().any(|candidate| candidate.is_static) {
-                    return Err(type_error("فراخوانی روش ایستا هنوز در زمان اجرا پیاده‌سازی نشده است"));
+                let has_static = methods.iter().any(|candidate| candidate.is_static);
+                let has_instance = methods.iter().any(|candidate| !candidate.is_static);
+                if class_qualified_call && (!has_static || has_instance) {
+                    return Err(type_error("فراخوانی با نام رده تنها برای روش‌های ایستا و بدون سربار نمونه‌ای مجاز است"));
                 }
-                Ok(resolve_overload(&methods, arguments, context)?.return_type)
+                if !class_qualified_call && has_static && !has_instance {
+                    if matches!(unlocated(callee), Expr::Member { .. }) {
+                        return Err(type_error("روش ایستا باید با نام رده فراخوانی شود"));
+                    }
+                }
+                if context.is_static && !class_qualified_call {
+                    if let Expr::Name(name) = unlocated(callee) {
+                        if has_instance {
+                            return Err(type_error(format!("روش ایستای درون‌رده‌ای نمی‌تواند روش نمونه‌ای «{name}» را بدون گیرنده فراخوانی کند")));
+                        }
+                    }
+                }
+                let selected = resolve_overload(&methods, arguments, context)?;
+                if class_qualified_call && !selected.is_static {
+                    return Err(type_error("روش نمونه‌ای را نمی‌توان از راه نام رده فراخوانی کرد"));
+                }
+                if !class_qualified_call && selected.is_static {
+                    return Err(type_error("روش ایستا باید با نام رده فراخوانی شود"));
+                }
+                Ok(selected.return_type)
             } else if matches!(unlocated(callee), Expr::Name(name) if matches!(name.as_str(), "Print" | "print" | "println" | "چاپ")) {
                 for argument in arguments { let _ = infer(argument, context)?; }
                 Ok(Type::Void)

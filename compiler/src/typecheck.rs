@@ -1042,13 +1042,16 @@ fn check_assignment_statements(statements: &[Statement], state: &mut AssignmentS
                 if let Some(branch) = else_branch {
                     check_assignment_scoped_statement(branch, &mut else_state)?;
                 }
-                match else_branch {
-                    Some(branch) if !statement_can_fall_through(then_branch) && statement_can_fall_through(branch) => {
+                match (literal_boolean(condition), else_branch) {
+                    (Some(true), _) => *state = then_state,
+                    (Some(false), Some(_)) => *state = else_state,
+                    (Some(false), None) => {}
+                    (None, Some(branch)) if !statement_can_fall_through(then_branch) && statement_can_fall_through(branch) => {
                         // The then path cannot reach the following statement. Only
                         // the else path contributes to definite assignment.
                         *state = else_state;
                     }
-                    Some(branch) if statement_can_fall_through(then_branch) && !statement_can_fall_through(branch) => {
+                    (None, Some(branch)) if statement_can_fall_through(then_branch) && !statement_can_fall_through(branch) => {
                         // The else path cannot reach the following statement, so only the then path continues.
                         *state = then_state;
                     }
@@ -1997,6 +2000,18 @@ mod tests {
     fn ignores_unreachable_breaks_in_constant_false_branches() {
         let source = "همگانی عدد پاسخ() { تاوقتی (درست) { اگر (نادرست) بشکن؛ ادامه؛ } }";
         assert!(compile_check(source).is_ok());
+    }
+
+    #[test]
+    fn definite_assignment_uses_constant_true_if_branch() {
+        let source = "تهی بررسی() { عدد مقدار؛ اگر (درست) مقدار = ۱؛ چاپ(مقدار)؛ }";
+        assert!(compile_check(source).is_ok());
+    }
+
+    #[test]
+    fn definite_assignment_ignores_constant_false_if_branch() {
+        let source = "تهی بررسی() { عدد مقدار؛ اگر (نادرست) مقدار = ۱؛ چاپ(مقدار)؛ }";
+        assert!(compile_check(source).is_err());
     }
 
     #[test]

@@ -522,21 +522,21 @@ mod tests {
     }
     #[test]
     fn reports_signed_integer_addition_overflow() {
-        let source = "تهی آغاز() { عدد مقدار = ۹۲۲۳۳۷۲۰۳۶۸۵۴۷۷۵۸۰۷؛ چاپ(مقدار + ۱)؛ }";
+        let source = "تهی آغاز() { عدد مقدار = ۹۲۲۳۳۷۲۰۳۶۸۵۴۷۷۵۸۰ + ۷؛ چاپ(مقدار + ۱)؛ }";
         let error = execute(source).unwrap_err();
         assert!(error.contains("سرریز در عملیات جمع"), "{error}");
     }
 
     #[test]
     fn reports_signed_integer_division_overflow() {
-        let source = "تهی آغاز() { عدد کمینه = -۹۲۲۳۳۷۲۰۳۶۸۵۴۷۷۵۸۰۷ - ۱؛ چاپ(کمینه / -۱)؛ }";
+        let source = "تهی آغاز() { عدد کمینه = -۹۲۲۳۳۷۲۰۳۶۸۵۴۷۷۵۸۰ - ۷؛ چاپ(کمینه / -۱)؛ }";
         let error = execute(source).unwrap_err();
         assert!(error.contains("سرریز در عملیات تقسیم"), "{error}");
     }
 
     #[test]
     fn reports_signed_integer_remainder_overflow() {
-        let source = "تهی آغاز() { عدد کمینه = -۹۲۲۳۳۷۲۰۳۶۸۵۴۷۷۷۵۸۰ - ۱؛ چاپ(کمینه % -۱)؛ }";
+        let source = "تهی آغاز() { عدد کمینه = -۹۲۲۳۳۷۲۰۳۶۸۵۴۷۷۵۸۰ - ۷؛ چاپ(کمینه % -۱)؛ }";
         let error = execute(source).unwrap_err();
         assert!(error.contains("سرریز در عملیات باقی‌مانده‌گیری"), "{error}");
     }

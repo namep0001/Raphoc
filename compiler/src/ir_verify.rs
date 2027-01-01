@@ -269,6 +269,29 @@ fn known_value_types(
         if !changed { break; }
     }
 
+    // Revisit array literals after local scalar inference. Elements may be
+    // local loads whose primitive types were unavailable during the first scan.
+    for block in &function.blocks {
+        for instruction in &block.instructions {
+            if let Instruction::MakeArray { result, elements } = instruction {
+                let known: Vec<KnownType> = elements.iter()
+                    .filter_map(|value| types.get(value).copied())
+                    .collect();
+                if let Some(first) = known.first().copied() {
+                    let mut merged = Some(first);
+                    for next in known.iter().copied().skip(1) {
+                        merged = merged.and_then(|current| merge_known_types(current, next));
+                    }
+                    if let Some(element_type) = merged {
+                        array_elements.insert(*result, element_type);
+                    } else {
+                        array_elements.remove(result);
+                    }
+                }
+            }
+        }
+    }
+
     // Preserve array element metadata across local stores and loads. Infer a
     // local array's element type only when every store is a known array and all
     // element types can be merged without guessing.
@@ -1124,6 +1147,20 @@ mod tests {
             Instruction::MakeArray { result: 1, elements: vec![0] },
             Instruction::Store { name: "items".into(), value: 1 },
             Instruction::Load { result: 2, name: "items".into() },
+            Instruction::Constant { result: 3, value: Constant::Number("0".into()) },
+            Instruction::GetIndex { result: 4, target: 2, index: 3 },
+        ], Terminator::Return(Some(4)))]);
+        module.functions[0].return_type = "string".into();
+        assert!(verify(&module).unwrap_err().message.contains("known type Int"));
+    }
+
+    #[test]
+    fn infers_array_element_type_from_local_scalar_loads() {
+        let mut module = function(vec![block(0, vec![
+            Instruction::Constant { result: 0, value: Constant::Number("7".into()) },
+            Instruction::Store { name: "item".into(), value: 0 },
+            Instruction::Load { result: 1, name: "item".into() },
+            Instruction::MakeArray { result: 2, elements: vec![1] },
             Instruction::Constant { result: 3, value: Constant::Number("0".into()) },
             Instruction::GetIndex { result: 4, target: 2, index: 3 },
         ], Terminator::Return(Some(4)))]);

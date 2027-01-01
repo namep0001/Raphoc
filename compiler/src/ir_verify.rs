@@ -179,6 +179,7 @@ fn known_value_types(
     let mut types = HashMap::new();
     let mut stores = HashMap::<String, Vec<ValueId>>::new();
     let mut loads = Vec::<(ValueId, String)>::new();
+    let mut array_elements = HashMap::<ValueId, KnownType>::new();
 
     for block in &function.blocks {
         for instruction in &block.instructions {
@@ -195,6 +196,16 @@ fn known_value_types(
                 }
                 Instruction::Store { name, value } => stores.entry(name.clone()).or_default().push(*value),
                 Instruction::Load { result, name } => loads.push((*result, name.clone())),
+                Instruction::MakeArray { result, elements } => {
+                    let known: Vec<KnownType> = elements.iter().filter_map(|value| types.get(value).copied()).collect();
+                    if let Some(first) = known.first().copied() {
+                        let mut merged = Some(first);
+                        for next in known.iter().copied().skip(1) {
+                            merged = merged.and_then(|current| merge_known_types(current, next));
+                        }
+                        if let Some(element_type) = merged { array_elements.insert(*result, element_type); }
+                    }
+                }
                 Instruction::Call { result, callee, receiver: None, arguments, .. } => {
                     let return_type = if let Some(candidates) = signatures.get(callee) {
                         let matching: Vec<_> = candidates.iter()
@@ -248,6 +259,19 @@ fn known_value_types(
             }
         }
         if !changed { break; }
+    }
+
+    // Propagate array element types through indexed reads. The current IR
+    // verifier tracks primitive element categories conservatively; unknown or
+    // heterogeneous arrays remain untyped rather than receiving a guessed type.
+    for block in &function.blocks {
+        for instruction in &block.instructions {
+            if let Instruction::GetIndex { result, target, .. } = instruction {
+                if let Some(element_type) = array_elements.get(target).copied() {
+                    types.insert(*result, element_type);
+                }
+            }
+        }
     }
 
     // Propagate types through value-producing operations after local loads
@@ -1030,6 +1054,18 @@ mod tests {
         ], Terminator::Return(Some(2)))]);
         module.functions[0].return_type = "int".into();
         assert!(verify(&module).unwrap_err().message.contains("incompatible with return type"));
+    }
+
+    #[test]
+    fn infers_indexed_array_element_type_for_return_verification() {
+        let mut module = function(vec![block(0, vec![
+            Instruction::Constant { result: 0, value: Constant::Number("7".into()) },
+            Instruction::MakeArray { result: 1, elements: vec![0] },
+            Instruction::Constant { result: 2, value: Constant::Number("0".into()) },
+            Instruction::GetIndex { result: 3, target: 1, index: 2 },
+        ], Terminator::Return(Some(3))) ]);
+        module.functions[0].return_type = "string".into();
+        assert!(verify(&module).unwrap_err().message.contains("known type Int"));
     }
 
     #[test]

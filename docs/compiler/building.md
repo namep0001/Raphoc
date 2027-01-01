@@ -217,7 +217,7 @@ Persian source:
 رشته وضعیت = متصل؟ "برخط" : "برون‌خط"؛
 ```
 
-Conditional expressions associate from right to left, so nested alternatives can be written without extra parentheses.
+Conditional expressions associate from right to left, so nested alternatives can be written without extra parentheses. Persian source uses «؟» for the question mark; the colon remains «:».
 
 ## Do-while loops
 

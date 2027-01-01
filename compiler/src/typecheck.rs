@@ -26,6 +26,7 @@ struct MethodInfo {
 #[derive(Debug, Clone, Default)]
 struct ClassInfo {
     base: Option<String>,
+    interfaces: Vec<String>,
     is_interface: bool,
     fields: HashMap<String, Type>,
     properties: HashMap<String, (bool, bool)>,
@@ -86,7 +87,13 @@ fn validate_inheritance(classes: &HashMap<String, ClassInfo>, allow_external: bo
                 return Err(type_error(format!("ردهٔ پایهٔ «{base}» برای «{name}» تعریف نشده است")));
             }
         }
+        for interface in &info.interfaces {
+            if !classes.contains_key(interface) && !allow_external {
+                return Err(type_error(format!("پیمان «{interface}» برای «{name}» تعریف نشده است")));
+            }
+        }
     }
+
     fn visit(
         name: &str,
         classes: &HashMap<String, ClassInfo>,
@@ -97,29 +104,43 @@ fn validate_inheritance(classes: &HashMap<String, ClassInfo>, allow_external: bo
         if !visiting.insert(name.to_string()) {
             return Err(type_error(format!("چرخهٔ ارث‌بری در ردهٔ «{name}» پیدا شد")));
         }
-        if let Some(base) = classes.get(name).and_then(|info| info.base.as_deref()) {
-            visit(base, classes, visiting, visited)?;
+        if let Some(info) = classes.get(name) {
+            if let Some(base) = info.base.as_deref() {
+                if classes.contains_key(base) { visit(base, classes, visiting, visited)?; }
+            }
+            for interface in &info.interfaces {
+                if classes.contains_key(interface) { visit(interface, classes, visiting, visited)?; }
+            }
         }
         visiting.remove(name);
         visited.insert(name.to_string());
         Ok(())
     }
+
     let mut visiting = HashSet::new();
     let mut visited = HashSet::new();
     for name in classes.keys() {
         visit(name, classes, &mut visiting, &mut visited)?;
     }
+
     for (derived_name, info) in classes {
-        if let Some(base_name) = info.base.as_deref() {
-            if let Some(base) = classes.get(base_name) {
-                if info.is_interface && !base.is_interface {
+        if info.is_interface {
+            if let Some(base_name) = info.base.as_deref() {
+                if classes.get(base_name).is_some_and(|base| !base.is_interface) {
                     return Err(type_error(format!(
                         "پیمان «{derived_name}» تنها می‌تواند از پیمان دیگری گسترش یابد"
                     )));
                 }
-                // A class may use its single declared base slot for either
-                // class inheritance or one interface implementation.
-                if !info.is_interface && !base.is_interface {
+            }
+            if !info.interfaces.is_empty() {
+                return Err(type_error(format!("پیمان «{derived_name}» باید از نحو ارث‌بری پیمان استفاده کند")));
+            }
+            continue;
+        }
+
+        if let Some(base_name) = info.base.as_deref() {
+            if let Some(base) = classes.get(base_name) {
+                if !base.is_interface {
                     if let Some(constructors) = base.methods.get(base_name) {
                         if !constructors.iter().any(|constructor| constructor.parameters.is_empty()) {
                             return Err(type_error(format!(
@@ -130,6 +151,15 @@ fn validate_inheritance(classes: &HashMap<String, ClassInfo>, allow_external: bo
                 }
             }
         }
+        for interface_name in &info.interfaces {
+            if let Some(interface) = classes.get(interface_name) {
+                if !interface.is_interface {
+                    return Err(type_error(format!(
+                        "ردهٔ «{derived_name}» تنها می‌تواند پیمان پیاده‌سازی کند، اما «{interface_name}» یک رده است"
+                    )));
+                }
+            }
+        }
     }
     Ok(())
 }
@@ -137,12 +167,27 @@ fn validate_inheritance(classes: &HashMap<String, ClassInfo>, allow_external: bo
 fn validate_interface_implementations(classes: &HashMap<String, ClassInfo>) -> Result<(), TypeError> {
     for (class_name, class_info) in classes {
         if class_info.is_interface { continue; }
-        let Some(interface_name) = class_info.base.as_deref() else { continue; };
-        let Some(interface_info) = classes.get(interface_name) else { continue; };
-        if !interface_info.is_interface { continue; }
 
         let mut interface_names = HashSet::new();
-        let mut pending = vec![interface_name.to_string()];
+        let mut pending = Vec::new();
+        let mut class_chain = Some(class_name.as_str());
+        let mut visited_classes = HashSet::new();
+        while let Some(current_class) = class_chain {
+            if !visited_classes.insert(current_class.to_string()) { break; }
+            let Some(current_info) = classes.get(current_class) else { break; };
+            pending.extend(current_info.interfaces.iter().cloned());
+            if let Some(base) = current_info.base.as_deref() {
+                if classes.get(base).is_some_and(|info| info.is_interface) {
+                    pending.push(base.to_string());
+                    class_chain = None;
+                } else {
+                    class_chain = Some(base);
+                }
+            } else {
+                class_chain = None;
+            }
+        }
+
         while let Some(current) = pending.pop() {
             if !interface_names.insert(current.clone()) { continue; }
             if let Some(parent) = classes.get(&current).and_then(|info| info.base.as_ref()) {
@@ -154,8 +199,19 @@ fn validate_interface_implementations(classes: &HashMap<String, ClassInfo>) -> R
             let Some(contract) = classes.get(&current_interface) else { continue; };
             for (method_name, required_overloads) in &contract.methods {
                 for required in required_overloads {
-                    let implementation = class_info.methods.get(method_name)
-                        .and_then(|overloads| overloads.iter().find(|candidate| candidate.parameters == required.parameters));
+                    let mut implementation = None;
+                    let mut implementation_class = Some(class_name.as_str());
+                    let mut seen = HashSet::new();
+                    while let Some(current_class) = implementation_class {
+                        if !seen.insert(current_class.to_string()) { break; }
+                        let Some(current_info) = classes.get(current_class) else { break; };
+                        implementation = current_info.methods.get(method_name)
+                            .and_then(|overloads| overloads.iter().find(|candidate| candidate.parameters == required.parameters));
+                        if implementation.is_some() { break; }
+                        implementation_class = current_info.base.as_deref().filter(|base| {
+                            classes.get(*base).is_some_and(|base_info| !base_info.is_interface)
+                        });
+                    }
                     let Some(implementation) = implementation else {
                         return Err(type_error(format!(
                             "ردهٔ «{class_name}» روش «{method_name}» با امضای پیمان «{current_interface}» را پیاده‌سازی نکرده است"
@@ -304,12 +360,15 @@ fn compatible(target: &Type, value: &Type) -> bool {
 
 
 fn is_subtype(derived: &str, base: &str, classes: &HashMap<String, ClassInfo>) -> bool {
-    let mut current = Some(derived);
+    let mut pending = vec![derived.to_string()];
     let mut visited = HashSet::new();
-    while let Some(name) = current {
+    while let Some(name) = pending.pop() {
         if name == base { return true; }
-        if !visited.insert(name.to_string()) { return false; }
-        current = classes.get(name).and_then(|info| info.base.as_deref());
+        if !visited.insert(name.clone()) { continue; }
+        if let Some(info) = classes.get(&name) {
+            if let Some(parent) = &info.base { pending.push(parent.clone()); }
+            pending.extend(info.interfaces.iter().cloned());
+        }
     }
     false
 }
@@ -715,15 +774,17 @@ fn conversion_cost(expected: &Type, actual: &Type, classes: &HashMap<String, Cla
         (Type::Float, Type::Int) | (Type::Double, Type::Float) => Some(1),
         (Type::Double, Type::Int) => Some(2),
         (Type::Named(base), Type::Named(derived)) if is_subtype(derived, base, classes) => {
-            let mut distance = 1;
-            let mut current = derived.as_str();
+            let mut pending = vec![(derived.as_str(), 0u32)];
             let mut visited = HashSet::new();
-            while current != base {
-                if !visited.insert(current.to_string()) { return None; }
-                current = classes.get(current)?.base.as_deref()?;
-                distance += 1;
+            while let Some((current, distance)) = pending.pop() {
+                if current == base { return Some(2 + distance.max(1)); }
+                if !visited.insert(current.to_string()) { continue; }
+                if let Some(info) = classes.get(current) {
+                    if let Some(parent) = info.base.as_deref() { pending.push((parent, distance + 1)); }
+                    for interface in &info.interfaces { pending.push((interface.as_str(), distance + 1)); }
+                }
             }
-            Some(2 + distance)
+            None
         }
         (Type::Named(_) | Type::Array(_) | Type::String, Type::Null) => Some(3),
         (Type::Array(target), Type::Array(value)) if target == value => Some(0),
@@ -1273,11 +1334,16 @@ pub fn check(program: &Program) -> Result<(), TypeError> {
     let allow_unresolved_external = program.items.iter().any(|item| matches!(item, Item::Import(_)));
     let mut classes = HashMap::new();
     for item in &program.items {
-        let base = match item { Item::Class { base, .. } | Item::Interface { base, .. } => base.clone(), _ => None };
+        let (base, interfaces) = match item {
+            Item::Class { base, interfaces, .. } => (base.clone(), interfaces.clone()),
+            Item::Interface { base, .. } => (base.clone(), Vec::new()),
+            _ => (None, Vec::new()),
+        };
         match item {
             Item::Class { name, members, .. } | Item::Struct { name, members } | Item::Interface { name, members, .. } => {
                 let mut info = ClassInfo::default();
                 info.base = base;
+                info.interfaces = interfaces;
                 info.is_interface = matches!(item, Item::Interface { .. });
                 for member in members {
                     match member {
@@ -1895,6 +1961,38 @@ mod tests {
     #[test]
     fn accepts_inherited_interface_contracts() {
         let source = "پیمان پایه { عدد اول()؛ } پیمان پیشرفته : پایه { عدد دوم()؛ } رده بازیکن : پیشرفته { عدد اول() { بازگردان ۱؛ } عدد دوم() { بازگردان ۲؛ } }";
+        assert!(compile_check(source).is_ok());
+    }
+
+    #[test]
+    fn accepts_multiple_interfaces_alongside_class_inheritance() {
+        let source = "پیمان حرکت { عدد سرعت()؛ } پیمان حمله { تهی ضربه()؛ } رده موجودیت { تهی زنده() {} } رده بازیکن : موجودیت پیاده‌سازی حرکت، حمله { عدد سرعت() { بازگردان ۸؛ } تهی ضربه() {} } تهی آغاز() { حرکت الف = نو بازیکن()؛ حمله ب = نو بازیکن()؛ چاپ(الف.سرعت())؛ ب.ضربه()؛ }";
+        assert!(compile_check(source).is_ok());
+    }
+
+    #[test]
+    fn rejects_non_interface_in_implements_clause() {
+        let source = "رده پایه {} رده بازیکن پیاده‌سازی پایه {}";
+        let error = compile_check(source).unwrap_err();
+        assert!(error.message.contains("پیمان پیاده‌سازی کند"));
+    }
+
+    #[test]
+    fn rejects_missing_method_from_second_interface() {
+        let source = "پیمان اول { تهی الف()؛ } پیمان دوم { تهی ب()؛ } رده بازیکن پیاده‌سازی اول، دوم { تهی الف() {} }";
+        let error = compile_check(source).unwrap_err();
+        assert!(error.message.contains("پیاده‌سازی نکرده"));
+    }
+
+    #[test]
+    fn accepts_interface_implementation_inherited_from_base_class() {
+        let source = "پیمان شناسه { عدد دریافت()؛ } رده پایه { عدد دریافت() { بازگردان ۹؛ } } رده بازیکن : پایه پیاده‌سازی شناسه {}";
+        assert!(compile_check(source).is_ok());
+    }
+
+    #[test]
+    fn accepts_transitive_interface_subtyping_for_assignment() {
+        let source = "پیمان پایه { تهی اجرا()؛ } پیمان میانی : پایه {} پیمان نهایی : میانی {} رده بازیکن پیاده‌سازی نهایی { تهی اجرا() {} } تهی آغاز() { پایه مورد = نو بازیکن()؛ مورد.اجرا()؛ }";
         assert!(compile_check(source).is_ok());
     }
 

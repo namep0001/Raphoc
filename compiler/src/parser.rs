@@ -9,7 +9,7 @@ pub struct Program {
 pub enum Item {
     Import(String),
     Class { name: String, base: Option<String>, interfaces: Vec<String>, members: Vec<Member> },
-    Struct { name: String, members: Vec<Member> },
+    Struct { name: String, interfaces: Vec<String>, members: Vec<Member> },
     Interface { name: String, base: Option<String>, members: Vec<Member> },
     Function(Function),
 }
@@ -222,7 +222,7 @@ impl Parser {
             Some(self.expect_identifier()?)
         } else { None };
         let mut interfaces = Vec::new();
-        if kind == "class" && self.take_keyword("implements") {
+        if (kind == "class" || kind == "struct") && self.take_keyword("implements") {
             loop {
                 interfaces.push(self.expect_identifier()?);
                 if !self.take_symbol(",") { break; }
@@ -307,7 +307,7 @@ impl Parser {
         self.expect_symbol("}")?;
         match kind {
             "class" => Ok(Item::Class { name, base, interfaces, members }),
-            "struct" => Ok(Item::Struct { name, members }),
+            "struct" => Ok(Item::Struct { name, interfaces, members }),
             "interface" => Ok(Item::Interface { name, base, members }),
             _ => Err(self.error("گونهٔ تعریف ناشناخته است")),
         }
@@ -700,6 +700,14 @@ mod tests {
         assert!(matches!(program.items[0], Item::Struct { .. }));
         assert!(matches!(program.items[1], Item::Interface { .. }));
     }
+    #[test]
+    fn parses_multiple_interfaces_on_structs() {
+        let source = "struct Point implements IReadable, IWritable {}";
+        let program = Parser::new(lex(source).unwrap()).parse_program().unwrap();
+        assert!(matches!(&program.items[0], Item::Struct { interfaces, .. }
+            if interfaces == &vec!["IReadable".to_string(), "IWritable".to_string()]));
+    }
+
     #[test]
     fn parses_multiple_interfaces_with_optional_class_base() {
         let source = "class Player : Entity implements IMovable, IAttackable {}";

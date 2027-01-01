@@ -529,14 +529,14 @@ mod tests {
 
     #[test]
     fn reports_signed_integer_division_overflow() {
-        let source = "تهی آغاز() { عدد کمینه = -۹۲۲۳۳۷۲۰۳۶۸۵۴۷۷۵۸۰۰ - ۷؛ چاپ(کمینه / -۱)؛ }";
+        let source = "تهی آغاز() { عدد کمینه = -۹۲۲۳۳۷۲۰۳۶۸۵۴۷۷۵ - ۱؛ چاپ(کمینه / -۱)؛ }";
         let error = execute(source).unwrap_err();
         assert!(error.contains("سرریز در عملیات تقسیم"), "{error}");
     }
 
     #[test]
     fn reports_signed_integer_remainder_overflow() {
-        let source = "تهی آغاز() { عدد کمینه = -۹۲۲۳۳۷۲۰۳۶۸۵۴۷۷۵۸۰۰ - ۷؛ چاپ(کمینه % -۱)؛ }";
+        let source = "تهی آغاز() { عدد کمینه = -۹۲۲۳۳۷۲۰۳۶۸۵۴۷۷۵ - ۱؛ چاپ(کمینه % -۱)؛ }";
         let error = execute(source).unwrap_err();
         assert!(error.contains("سرریز در عملیات باقی‌مانده‌گیری"), "{error}");
     }
@@ -780,7 +780,7 @@ mod tests {
         assert_eq!(execute(s).unwrap(), "درست\nنادرست\nدرست\nدرست\n");
     }
     #[test] fn compares_mixed_integer_and_float_values_exactly() {
-        let s = "تهی آغاز() { چاپ(۱ == ۱٫۰)؛ چاپ(۹۰۰۷۱۹۹۲۵۴۷۴۰۹۹۳ == ۹۰۰۷۱۹۹۲۵۴۷۴۰۹۹۲٫۰)؛ چاپ(۹۲۲۳۳۷۲۰۳۶۸۵۴۷۷۵۸۰۷۷ == ۹۲۲۳۳۷۲۰۳۶۸۵۴۷۷۵۸۰۸٫۰)؛ }";
+        let s = "تهی آغاز() { چاپ(۱ == ۱٫۰)؛ چاپ(۹۰۰۷۱۹۹۲۵۴۷۴۰۹۹۳ == ۹۰۰۷۱۹۹۲۵۴۷۴۰۹۹۲٫۰)؛ چاپ(۹۲۲۳۳۷۲۰۳۶۸۵۴۷۷۵۸۰۷ == ۹۲۲۳۳۷۲۰۳۶۸۵۴۷۷۵۸۰۸٫۰)؛ }";
         assert_eq!(execute(s).unwrap(), "درست\nنادرست\nنادرست\n");
     }
     #[test]

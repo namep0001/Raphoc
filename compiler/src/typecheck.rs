@@ -1347,11 +1347,6 @@ fn validate_unique_declarations(program: &Program) -> Result<(), TypeError> {
 
 pub fn check(program: &Program) -> Result<(), TypeError> {
     validate_unique_declarations(program)?;
-    if let Some(Item::Struct { name, .. }) = program.items.iter().find(|item| matches!(item, Item::Struct { .. })) {
-        return Err(type_error(format!(
-            "ساختار «{name}» تا زمان پیاده‌سازی معنای مقداری در زمان اجرا قابل کامپایل نیست"
-        )));
-    }
     let mut functions: HashMap<String, Vec<MethodInfo>> = HashMap::new();
     for item in &program.items {
         if let Item::Function(function) = item {

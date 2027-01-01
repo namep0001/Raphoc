@@ -237,7 +237,7 @@ impl FunctionLowerer {
                 self.emit(Instruction::Unary { result, operator: operator.clone(), operand });
                 result
             }
-            Expr::Binary { left, operator, right } if matches!(operator.as_str(), "=" | "+=" | "-=" | "*=" | "/=") => {
+            Expr::Binary { left, operator, right } if matches!(operator.as_str(), "=" | "+=" | "-=" | "*=" | "/=" | "%=") => {
                 self.lower_assignment(left, operator, right)
             }
             Expr::Binary { left, operator, right } if operator == "&&" || operator == "||" => {

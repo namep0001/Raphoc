@@ -529,14 +529,14 @@ mod tests {
 
     #[test]
     fn reports_signed_integer_division_overflow() {
-        let source = "تهی آغاز() { عدد کمینه = -۹۲۲۳۳۷۲۰۳۶۸۵۴۷۷۵ - ۱؛ چاپ(کمینه / -۱)؛ }";
+        let source = "تهی آغاز() { عدد کمینه = -۹۲۲۳۳۷۲۰۳۶۸۵۴۷۷۵۸۰۷ - ۱؛ چاپ(کمینه / -۱)؛ }";
         let error = execute(source).unwrap_err();
         assert!(error.contains("سرریز در عملیات تقسیم"), "{error}");
     }
 
     #[test]
     fn reports_signed_integer_remainder_overflow() {
-        let source = "تهی آغاز() { عدد کمینه = -۹۲۲۳۳۷۲۰۳۶۸۵۴۷۷۵ - ۱؛ چاپ(کمینه % -۱)؛ }";
+        let source = "تهی آغاز() { عدد کمینه = -۹۲۲۳۳۷۲۰۳۶۸۵۴۷۷۵۸۰۷ - ۱؛ چاپ(کمینه % -۱)؛ }";
         let error = execute(source).unwrap_err();
         assert!(error.contains("سرریز در عملیات باقی‌مانده‌گیری"), "{error}");
     }

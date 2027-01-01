@@ -660,7 +660,7 @@ pub fn lower(program: &Program) -> IrModule {
     let mut module = IrModule::default();
     let definitions: HashMap<String, (Option<String>, Vec<Member>)> = program.items.iter()
         .filter_map(|item| match item {
-            Item::Class { name, base, members } =>
+            Item::Class { name, base, members, .. } =>
                 Some((name.clone(), (base.clone(), members.clone()))),
             Item::Struct { name, members } =>
                 Some((name.clone(), (None, members.clone()))),

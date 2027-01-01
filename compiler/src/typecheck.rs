@@ -1991,6 +1991,12 @@ mod tests {
     }
 
     #[test]
+    fn derived_class_inherits_interface_implementation_from_base_class() {
+        let source = "پیمان شناسه { عدد دریافت()؛ } رده پایه پیاده‌سازی شناسه { عدد دریافت() { بازگردان ۴۲؛ } } رده فرزند : پایه {} تهی آغاز() { شناسه مورد = نو فرزند()؛ چاپ(مورد.دریافت())؛ }";
+        assert!(compile_check(source).is_ok());
+    }
+
+    #[test]
     fn accepts_transitive_interface_subtyping_for_assignment() {
         let source = "پیمان پایه { تهی اجرا()؛ } پیمان میانی : پایه {} پیمان نهایی : میانی {} رده بازیکن پیاده‌سازی نهایی { تهی اجرا() {} } تهی آغاز() { پایه مورد = نو بازیکن()؛ مورد.اجرا()؛ }";
         assert!(compile_check(source).is_ok());

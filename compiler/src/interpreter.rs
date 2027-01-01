@@ -891,6 +891,18 @@ mod tests {
     }
 
     #[test]
+    fn executes_binary_octal_and_hexadecimal_integer_literals() {
+        let source = "تهی آغاز() { چاپ(۰b۱۰۱۰)؛ چاپ(۰o۱۷)؛ چاپ(۰xFF)؛ چاپ(۰x7fff_ffff_ffff_ffff)؛ چاپ(-۰x8000_0000_0000_0000)؛ چاپ(۰xFF & ۰b1010)؛ }";
+        assert_eq!(execute(source).unwrap(), "10\\n15\\n255\\n9223372036854775807\\n-9223372036854775808\\n10\\n");
+    }
+
+    #[test]
+    fn rejects_based_integer_literals_outside_signed_range() {
+        let source = "تهی آغاز() { چاپ(۰x8000_0000_0000_0000)؛ }";
+        assert!(execute(source).unwrap_err().contains("مبنایی"));
+    }
+
+    #[test]
     fn executes_bitwise_compound_assignments() {
         let source = "تهی آغاز() { عدد مقدار = ۷؛ مقدار &= ۳؛ مقدار |= ۸؛ مقدار ^= ۱؛ مقدار <<= ۱؛ مقدار >>= ۲؛ چاپ(مقدار)؛ }";
         assert_eq!(execute(source).unwrap(), "5\n");

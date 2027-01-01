@@ -650,6 +650,8 @@ fn infer(expression: &Expr, context: &mut Context<'_>) -> Result<Type, TypeError
                     Ok(operand_type)
                 }
                 "!" if operand_type == Type::Boolean || operand_type == Type::Unknown => Ok(Type::Boolean),
+                "~" if operand_type == Type::Int => Ok(Type::Int),
+                "~" if operand_type == Type::Unknown => Ok(Type::Unknown),
                 "+" | "-" if numeric(&operand_type) => Ok(operand_type),
                 "!" => Err(type_error("عملگر نقیض به مقدار درست‌نما نیاز دارد")),
                 _ => Err(type_error("عملگر یکانی با این گونه سازگار نیست")),
@@ -663,7 +665,7 @@ fn infer(expression: &Expr, context: &mut Context<'_>) -> Result<Type, TypeError
             };
             let right_type = infer(right, context)?;
             match operator.as_str() {
-                "=" | "+=" | "-=" | "*=" | "/=" | "%=" => {
+                "=" | "+=" | "-=" | "*=" | "/=" | "%=" | "&=" | "|=" | "^=" | "<<=" | ">>=" => {
                     if !is_assignable(left) {
                         return Err(type_error("سمت چپ انتساب باید یک متغیر، ویژگی یا خانهٔ آرایه باشد"));
                     }
@@ -682,7 +684,12 @@ fn infer(expression: &Expr, context: &mut Context<'_>) -> Result<Type, TypeError
                     if !expression_compatible(&left_type, right, &right_type, context)? {
                         return Err(type_error(format!("نمی‌توان مقدار {:?} را به {:?} نسبت داد", right_type, left_type)));
                     }
-                    if operator != "=" && !numeric(&left_type) && !(operator == "+=" && left_type == Type::String) {
+                    let bitwise_assignment = matches!(operator.as_str(), "&=" | "|=" | "^=" | "<<=" | ">>=");
+                    if bitwise_assignment {
+                        if left_type != Type::Int || right_type != Type::Int {
+                            return Err(type_error("عملگرهای بیتی و جابه‌جایی تنها به دو مقدار عدد صحیح نیاز دارند"));
+                        }
+                    } else if operator != "=" && !numeric(&left_type) && !(operator == "+=" && left_type == Type::String) {
                         return Err(type_error("این عملگر انتساب برای این گونه‌ها معتبر نیست"));
                     }
                     Ok(left_type)
@@ -692,6 +699,9 @@ fn infer(expression: &Expr, context: &mut Context<'_>) -> Result<Type, TypeError
                 "<" | ">" | "<=" | ">=" if numeric(&left_type) && numeric(&right_type) => Ok(Type::Boolean),
                 "==" | "!=" if compatible_with_classes(&left_type, &right_type, context.classes) || compatible_with_classes(&right_type, &left_type, context.classes) => Ok(Type::Boolean),
                 "&&" | "||" if left_type == Type::Boolean && right_type == Type::Boolean => Ok(Type::Boolean),
+                "&" | "|" | "^" | "<<" | ">>" if left_type == Type::Int && right_type == Type::Int => Ok(Type::Int),
+                "&" | "|" | "^" | "<<" | ">>" if left_type == Type::Unknown || right_type == Type::Unknown => Ok(Type::Unknown),
+                "&" | "|" | "^" | "<<" | ">>" => Err(type_error("عملگرهای بیتی و جابه‌جایی تنها به دو مقدار عدد صحیح نیاز دارند")),
                 "+" | "-" | "*" | "/" | "%" => Err(type_error("عمل ریاضی به مقدارهای عددی سازگار نیاز دارد")),
                 "&&" | "||" => Err(type_error("عملگر منطقی به دو مقدار درست‌نما نیاز دارد")),
                 _ => Ok(Type::Unknown),

@@ -1950,10 +1950,9 @@ mod tests {
         assert!(compile_check(source).is_err());
     }
     #[test]
-    fn rejects_structs_until_value_semantics_are_implemented() {
-        let source = "ساختار جایگاه { عدد ایکس؛ }";
-        let error = compile_check(source).unwrap_err();
-        assert!(error.message.contains("معنای مقداری"));
+    fn accepts_struct_declarations_with_value_semantics() {
+        let source = "ساختار جایگاه { عدد ایکس؛ } تهی آغاز() { جایگاه نقطه = نو جایگاه()؛ نقطه.ایکس = ۴۲؛ چاپ(نقطه.ایکس)؛ }";
+        assert!(compile_check(source).is_ok());
     }
     #[test]
     fn accepts_interface_implementation_and_dispatch_through_interface_reference() {

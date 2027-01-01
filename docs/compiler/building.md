@@ -41,3 +41,8 @@ The Persian aliases for IR and optimization are `میانی` and `بهینه`.
 ## Build limitations
 
 Successful validation means that the source fits the implemented subset. It does not imply full language conformance, memory safety, native performance or executable output. See the [IR specification](../../spec/intermediate-representation.md) for the current lowering model and limitations.
+
+
+## Control-flow analysis
+
+See [control-flow and return analysis](control-flow.md) for the non-fallthrough rules used when checking non-void function returns.

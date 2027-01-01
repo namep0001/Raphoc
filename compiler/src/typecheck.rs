@@ -1030,8 +1030,8 @@ fn check_assignment_statements(statements: &[Statement], state: &mut AssignmentS
                         // the else path contributes to definite assignment.
                         *state = else_state;
                     }
-                    Some(branch) if !!statement_can_fall_through(then_branch) && !statement_can_fall_through(branch) => {
-                        // The else path returns, so only the then path continues.
+                    Some(branch) if statement_can_fall_through(then_branch) && !statement_can_fall_through(branch) => {
+                        // The else path cannot reach the following statement, so only the then path continues.
                         *state = then_state;
                     }
                     _ => state.merge_branches(&then_state, &else_state),

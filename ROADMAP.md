@@ -57,6 +57,7 @@ The current compiler remains a Rust/Cargo implementation with a partial type che
 - [ ] Complete static type system and inference (initial primitive-expression and local inference checks, inheritance, overload resolution, nested array type declarations, contextual empty-array literals, array overload selection, lexical control-body scopes, integer indexing checks and mutable-array invariance exist).
 - [x] Reject unresolved local value identifiers and unknown members on locally known types even when imports are present; preserve provisional external static API and imported-call compatibility until a real module resolver exists.
 - [x] Reject duplicate type declarations, duplicate member names, duplicate overload signatures (including bilingual built-in aliases), and duplicate parameter names.
+- [x] Check non-void return coverage across sequential blocks, both conditional branches, and literal-infinite loops; nested-loop breaks do not escape their owning loop.
 - [ ] Classes, structs, interfaces and generics.
 - [ ] Pattern matching and exhaustive checks.
 - [ ] Ownership, borrowing and lifetime analysis.

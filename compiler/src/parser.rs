@@ -248,6 +248,9 @@ impl Parser {
             let member_name = self.expect_identifier()?;
             if self.take_symbol("(") {
                 let parameters = self.parse_parameters_after_open()?;
+                if kind == "interface" && is_static {
+                    return Err(self.error("روش ایستا در پیمان پشتیبانی نمی‌شود"));
+                }
                 let has_body = !self.take_symbol(";");
                 if kind == "interface" && has_body {
                     return Err(self.error("پیمان تنها امضای روش را می‌پذیرد؛ بدنهٔ روش در رابط پشتیبانی نمی‌شود"));
@@ -636,6 +639,12 @@ mod tests {
         let source = "پیمان حرکت { حرکت()؛ }";
         let tokens = lex(source).unwrap();
         assert!(Parser::new(tokens).parse_program().is_err());
+    }
+
+    #[test]
+    fn rejects_static_interface_methods() {
+        let source = "پیمان حرکت { ایستا تهی جابه‌جا()؛ }";
+        assert!(Parser::new(lex(source).unwrap()).parse_program().is_err());
     }
 
     #[test]

@@ -334,7 +334,8 @@ pub fn lex(source: &str) -> Result<Vec<Token>, LexError> {
             kind = TokenKind::Symbol;
         }
 
-        let lexeme: String = chars[start..i].iter().collect();
+        let raw_lexeme: String = chars[start..i].iter().collect();
+        let lexeme = if raw_lexeme == "؟" { "?".to_string() } else { raw_lexeme };
         tokens.push(Token { kind, lexeme, line: start_line, column: start_column });
     }
     Ok(tokens)

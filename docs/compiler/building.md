@@ -8,6 +8,33 @@ The compiler performs structural semantic checks, primitive and class-aware type
 
 An initial control-flow IR lowers functions, methods and constructors into numbered basic blocks. Its verifier checks block structure, value definitions and uses, dominance, return-value presence, unique parameter names, and a limited set of operand types when operands are direct constants. It validates Boolean branch conditions, numeric arithmetic/comparison operands, Boolean logical operands, and supported unary operators. It cannot infer types for values from loads, calls, fields, arrays, or object construction; this is not yet a complete typed IR. The optimizer performs constant folding, cross-block propagation for immutable temporaries, constant-branch simplification and unreachable-block pruning. A bounded verified-IR interpreter executes a supported subset. Signed 64-bit integer addition, subtraction, multiplication, division, remainder, and unary negation use checked operations; overflow produces a runtime error instead of wrapping or panicking. Division by zero is rejected explicitly. Floating-point operations retain floating-point behavior. There is not yet a native code-generation backend or native executable output.
 
+## Integer arithmetic and numeric boundaries
+
+The current interpreter represents the `int` type as a signed 64-bit integer. Its representable range is \u001b[0m`-9,223,372,036,854,775,808` through `9,223,372,036,854,775,807`. Integer literals outside that range are rejected. Arithmetic operations on two integer operands use checked 64-bit operations; addition, subtraction, multiplication, division, and remainder report a runtime overflow instead of wrapping or saturating. Division and remainder by zero are runtime errors.
+
+The minimum signed value can be expressed without writing its out-of-range positive magnitude as a literal:
+
+```raphoc
+void main()
+{
+    int minimum = -9_223_372_036_854_775_807 - 1;
+    print(minimum);
+}
+```
+
+The Persian spelling follows the same numeric rules:
+
+```raphoc
+تهی آغاز()
+{
+    عدد کمینه = -۹_۲۲۳_۳۷۲_۰۳۶_۸۵۴_۷۷۵_۸۰۷ - ۱؛
+    چاپ(کمینه)؛
+}
+```
+
+Mixed integer/floating-point comparisons and equality checks preserve the integer's exact value where representable, rather than first rounding the integer through a floating-point conversion. Floating-point NaN comparisons follow unordered comparison semantics. These guarantees currently describe the interpreter; native backend parity remains a future acceptance requirement.
+
+
 ## Current bootstrap requirements
 
 - Rust stable toolchain (edition 2021).

@@ -919,11 +919,12 @@ mod tests {
     fn lowers_do_while_with_body_first_and_continue_to_condition() {
         let module = lower_source("تهی اجرا() { عدد شمار = ۰؛ انجام { شمار++؛ اگر (شمار < ۲) ادامه؛ } تاوقتی (شمار < ۴)؛ }");
         let function = &module.functions[0];
-        let body_entry = function.blocks.iter().find(|block| {
-            matches!(block.terminator, Some(Terminator::Jump(target)) if target == 2)
-        });
-        assert!(body_entry.is_some());
-        assert!(function.blocks.iter().any(|block| matches!(block.terminator, Some(Terminator::Branch { .. }))));
+        let entry = function.blocks.iter().find(|block| block.id == function.entry).unwrap();
+        let body_id = match entry.terminator { Some(Terminator::Jump(target)) => target, _ => panic!("do-while must enter its body first") };
+        let body = function.blocks.iter().find(|block| block.id == body_id).unwrap();
+        assert!(body.instructions.iter().any(|instruction| matches!(instruction, Instruction::Binary { operator, .. } if operator == "+")));
+        let condition_block = function.blocks.iter().find(|block| matches!(block.terminator, Some(Terminator::Branch { .. }))).unwrap();
+        assert!(function.blocks.iter().any(|block| matches!(block.terminator, Some(Terminator::Jump(target)) if target == condition_block.id)));
     }
 
     #[test]

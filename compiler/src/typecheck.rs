@@ -743,7 +743,9 @@ fn infer(expression: &Expr, context: &mut Context<'_>) -> Result<Type, TypeError
                 if class_qualified_call && !selected.is_static {
                     return Err(type_error("روش نمونه‌ای را نمی‌توان از راه نام رده فراخوانی کرد"));
                 }
-                if !class_qualified_call && selected.is_static {
+                if !class_qualified_call && selected.is_static
+                    && matches!(unlocated(callee), Expr::Member { .. })
+                {
                     return Err(type_error("روش ایستا باید با نام رده فراخوانی شود"));
                 }
                 Ok(selected.return_type)

@@ -592,7 +592,10 @@ fn class_field_names(members: &[Member]) -> HashSet<String> {
     }).collect()
 }
 
-fn default_field_value(ty: &str, struct_types: &HashSet<String>) -> Expr {\n    if struct_types.contains(ty) {\n        return Expr::New { ty: ty.to_string(), arguments: Vec::new() };\n    }
+fn default_field_value(ty: &str, struct_types: &HashSet<String>) -> Expr {
+    if struct_types.contains(ty) {
+        return Expr::New { ty: ty.to_string(), arguments: Vec::new() };
+    }
     match ty {
         "int" | "عدد" => Expr::Number("0".into()),
         "float" | "اعشاری" | "double" | "دوریز" => Expr::Number("0.0".into()),
@@ -627,6 +630,7 @@ fn collect_initialization_statements(
     definitions: &HashMap<String, (Option<String>, Vec<Member>)>,
     visiting: &mut HashSet<String>,
     include_constructor: bool,
+    struct_types: &HashSet<String>,
 ) -> Vec<Statement> {
     if !visiting.insert(name.to_string()) {
         return Vec::new();
@@ -679,6 +683,7 @@ pub fn lower(program: &Program) -> IrModule {
         Item::Struct { name, .. } => Some(name.clone()),
         _ => None,
     }).collect();
+    let struct_types: HashSet<String> = module.struct_types.iter().cloned().collect();
     let definitions: HashMap<String, (Option<String>, Vec<Member>)> = program.items.iter()
         .filter_map(|item| match item {
             Item::Class { name, base, members, .. } =>
@@ -705,7 +710,7 @@ pub fn lower(program: &Program) -> IrModule {
                     Member::Method(function) => Some(function.name.clone()),
                     _ => None,
                 }).collect();
-                let initializers = collect_initialization_statements(name, &definitions, &mut HashSet::new(), false, &module.struct_types.iter().cloned().collect());
+                let initializers = collect_initialization_statements(name, &definitions, &mut HashSet::new(), false, &struct_types);
                 let constructors: Vec<_> = members.iter().filter_map(|member| {
                     if let Member::Constructor { parameters, body } = member {
                         let mut combined = initializers.clone();

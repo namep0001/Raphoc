@@ -8,6 +8,32 @@ The compiler performs structural semantic checks, primitive and class-aware type
 
 An initial control-flow IR lowers functions, methods and constructors into numbered basic blocks. Its verifier checks block structure, value definitions and uses, dominance, return-value presence, unique parameter names, and a limited set of operand types when operands are direct constants. It validates Boolean branch conditions, numeric arithmetic/comparison operands, Boolean logical operands, and supported unary operators. It cannot infer types for values from loads, calls, fields, arrays, or object construction; this is not yet a complete typed IR. The optimizer performs constant folding, cross-block propagation for immutable temporaries, constant-branch simplification and unreachable-block pruning. A bounded verified-IR interpreter executes a supported subset. Signed 64-bit integer addition, subtraction, multiplication, division, remainder, and unary negation use checked operations; overflow produces a runtime error instead of wrapping or panicking. Division by zero is rejected explicitly. Floating-point operations retain floating-point behavior. There is not yet a native code-generation backend or native executable output.
 
+## Integer literal bases
+
+Integer literals support decimal, binary (`0b`), octal (`0o`), and hexadecimal (`0x`) notation. Prefixes are case-insensitive; hexadecimal digits may use either letter case. Underscores may separate digits but cannot appear at the beginning, end, or in consecutive positions. The optional `L` suffix is accepted for based integers. All forms use the same signed 64-bit range, including the minimum value.
+
+```raphoc
+void main()
+{
+    int permissions = 0b1010_0101;
+    int mask = 0xFF;
+    print(permissions & mask);
+    print(0o17);
+    print(0x7FFF_FFFF_FFFF_FFFF);
+    print(-0x8000_0000_0000_0000);
+}
+```
+
+Persian source may use Persian decimal digits with the same prefixes:
+
+```raphoc
+تهی آغاز()
+{
+    عدد پرچم = ۰b۱۰۱۰؛
+    چاپ(پرچم & ۰xFF)؛
+}
+```
+
 ## Integer bitwise operations
 
 Integer values support bitwise AND (`&`), OR (`|`), XOR (`^`), complement (`~`), left shift (`<<`), and arithmetic right shift (`>>`). These operators require signed 64-bit integer operands. Shift counts are reduced modulo 64, and right shift preserves the sign bit. Compound assignments `&=`, `|=`, `^=`, `<<=`, and `>>=` evaluate the destination once.

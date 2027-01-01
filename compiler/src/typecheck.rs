@@ -1339,7 +1339,7 @@ fn validate_unique_declarations(program: &Program) -> Result<(), TypeError> {
     for item in &program.items {
         let (class_name, members) = match item {
             Item::Class { name, members, .. }
-            | Item::Struct { name, members }
+            | Item::Struct { name, members, .. }
             | Item::Interface { name, members, .. } => (name, members),
             _ => continue,
         };
@@ -1398,7 +1398,7 @@ pub fn check(program: &Program) -> Result<(), TypeError> {
             _ => (None, Vec::new()),
         };
         match item {
-            Item::Class { name, members, .. } | Item::Struct { name, members } | Item::Interface { name, members, .. } => {
+            Item::Class { name, members, .. } | Item::Struct { name, members, .. } | Item::Interface { name, members, .. } => {
                 let mut info = ClassInfo::default();
                 info.base = base;
                 info.interfaces = interfaces;
@@ -1987,6 +1987,12 @@ mod tests {
         let source = "رده بازیکن: ناشناخته {}";
         assert!(compile_check(source).is_err());
     }
+    #[test]
+    fn accepts_struct_implementation_of_multiple_interfaces() {
+        let source = "پیمان خواندنی { عدد بخوان()؛ } پیمان نوشتنی { تهی بنویس(عدد مقدار)؛ } ساختار بافر پیاده‌سازی خواندنی، نوشتنی { عدد بخوان() { بازگردان ۴۲؛ } تهی بنویس(عدد مقدار) {} } تهی آغاز() { خواندنی مورد = نو بافر()؛ چاپ(مورد.بخوان())؛ }";
+        assert!(compile_check(source).is_ok());
+    }
+
     #[test]
     fn rejects_recursive_struct_value_layouts() {
         let direct = "ساختار گره { گره بعدی؛ }";

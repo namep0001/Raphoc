@@ -44,6 +44,7 @@ fn keyword(word: &str) -> Option<&'static str> {
         "if" | "اگر" => "if",
         "else" | "وگرنه" => "else",
         "while" | "تاوقتی" => "while",
+        "do" | "انجام" => "do",
         "for" | "برای" => "for",
         "return" | "بازگردان" => "return",
         "new" | "نو" => "new",

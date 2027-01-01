@@ -526,6 +526,12 @@ mod tests {
     }
 
     #[test]
+    fn default_nested_struct_values_are_independent() {
+        let source = "ساختار نقطه { عدد x؛ } ساختار قاب { نقطه درون؛ } تهی آغاز() { قاب الف = نو قاب()؛ قاب ب = الف؛ ب.درون.x = ۷؛ چاپ(الف.درون.x)؛ چاپ(ب.درون.x)؛ }";
+        assert_eq!(execute(source).unwrap(), "0\n7\n");
+    }
+
+    #[test]
     fn struct_assignment_copies_value_instead_of_aliasing() {
         let source = "ساختار نقطه { عدد x؛ } تهی آغاز() { نقطه الف = نو نقطه()؛ الف.x = ۱؛ نقطه ب = الف؛ ب.x = ۲؛ چاپ(الف.x)؛ چاپ(ب.x)؛ }";
         assert_eq!(execute(source).unwrap(), "1\n2\n");

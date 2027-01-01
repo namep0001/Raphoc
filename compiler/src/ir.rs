@@ -801,7 +801,7 @@ pub fn lower(program: &Program) -> IrModule {
                             column: 1,
                             is_static: false,
                         };
-                        module.functions.push(lower_function(&function, format!("{name}::new"), fields.clone(), methods.clone(), static_methods.clone(), Some(name.clone())));
+                        module.functions.push(lower_function(&function, format!("{name}::new"), fields.clone(), methods.clone(), static_methods.clone(), definitions.keys().cloned().collect(), Some(name.clone())));
                     }
                 }
             }

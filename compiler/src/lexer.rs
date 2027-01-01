@@ -326,7 +326,8 @@ pub fn lex(source: &str) -> Result<Vec<Token>, LexError> {
                 advance(chars[i], &mut line, &mut column);
                 i += 1;
             }
-            let symbol: String = chars[start..i].iter().collect();
+            let raw_symbol: String = chars[start..i].iter().collect();
+            let symbol = if raw_symbol == "؟" { "?".to_string() } else { raw_symbol };
             if !symbol.chars().all(|x| "(){}[];,.?:+-*/%!=<>|&^~،؛".contains(x)) {
                 return Err(LexError { message: format!("نشان ناشناخته: {symbol}"), line: start_line, column: start_column });
             }
@@ -370,6 +371,13 @@ mod tests {
             let right = lex(persian).unwrap();
             assert_eq!(left[0].kind, right[0].kind, "keyword mismatch: {english}");
         }
+    }
+
+    #[test]
+    fn normalizes_persian_question_mark_to_conditional_operator() {
+        let tokens = lex("درست؟ ۱ : ۲").unwrap();
+        assert_eq!(tokens[1].lexeme, "?");
+        assert_eq!(tokens[1].kind, TokenKind::Symbol);
     }
 
     #[test]

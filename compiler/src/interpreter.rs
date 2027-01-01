@@ -831,7 +831,7 @@ mod tests {
     #[test]
     fn executes_prefix_and_postfix_increment_and_decrement() {
         let source = "تهی آغاز() { عدد مقدار = ۵؛ چاپ(مقدار++)؛ چاپ(مقدار)؛ چاپ(++مقدار)؛ چاپ(مقدار--)؛ چاپ(--مقدار)؛ چاپ(مقدار)؛ }";
-        assert_eq!(execute(source).unwrap(), "5\n7\n7\n7\n5\n5\n");
+        assert_eq!(execute(source).unwrap(), "5\n6\n7\n7\n5\n5\n");
     }
 
     #[test]

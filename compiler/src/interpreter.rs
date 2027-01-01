@@ -522,14 +522,14 @@ mod tests {
     }
     #[test]
     fn reports_signed_integer_addition_overflow() {
-        let source = "تهی آغاز() { عدد مقدار = ۹۲۲۳۳۷۲۰۳۶۸۵۴۷۷۵۸۰؛ چاپ(مقدار + ۱)؛ }";
+        let source = "تهی آغاز() { عدد مقدار = ۹۲۲۳۳۷۲۰۳۶۸۵۴۷۷۵۸۰۷؛ چاپ(مقدار + ۱)؛ }";
         let error = execute(source).unwrap_err();
         assert!(error.contains("سرریز در عملیات جمع"), "{error}");
     }
 
     #[test]
     fn reports_signed_integer_division_overflow() {
-        let source = "تهی آغاز() { عدد کمینه = -۹۲۲۳۳۷۲۰۳۶۸۵۴۷۷۵۸۰ - ۱؛ چاپ(کمینه / -۱)؛ }";
+        let source = "تهی آغاز() { عدد کمینه = -۹۲۲۳۳۷۲۰۳۶۸۵۴۷۷۵۸۰۷ - ۱؛ چاپ(کمینه / -۱)؛ }";
         let error = execute(source).unwrap_err();
         assert!(error.contains("سرریز در عملیات تقسیم"), "{error}");
     }
@@ -758,11 +758,11 @@ mod tests {
         assert!(execute(r#"تهی آغاز() { چاپ("\u{}")؛ }"#).unwrap_err().contains("یونیکد"));
     }
     #[test] fn supports_minimum_signed_64_bit_integer_literal() {
-        let source = "تهی آغاز() { چاپ(-۹۲۲۳۳۷۲۰۳۶۸۵۴۷۷۵۸۰۸)؛ }";
+        let source = "تهی آغاز() { چاپ(-۹۲۲۳۳۷۲۰۳۶۸۵۴۷۷۵۸۰۷۸)؛ }";
         assert_eq!(execute(source).unwrap(), "-9223372036854775808\n");
     }
     #[test] fn rejects_positive_integer_literal_above_i64_maximum() {
-        let source = "تهی آغاز() { چاپ(۹۲۲۳۳۷۲۰۳۶۸۵۴۷۷۵۸۰۸)؛ }";
+        let source = "تهی آغاز() { چاپ(۹۲۲۳۳۷۲۰۳۶۸۵۴۷۷۵۸۰۷۸)؛ }";
         assert!(execute(source).unwrap_err().contains("محدوده"));
     }
     #[test] fn rejects_division_by_zero() {
@@ -780,7 +780,7 @@ mod tests {
         assert_eq!(execute(s).unwrap(), "درست\nنادرست\nدرست\nدرست\n");
     }
     #[test] fn compares_mixed_integer_and_float_values_exactly() {
-        let s = "تهی آغاز() { چاپ(۱ == ۱٫۰)؛ چاپ(۹۰۰۷۱۹۹۲۵۴۷۴۰۹۹۳ == ۹۰۰۷۱۹۹۲۵۴۷۴۰۹۹۲٫۰)؛ چاپ(۹۲۲۳۳۷۲۰۳۶۸۵۴۷۷۵۸۰۷ == ۹۲۲۳۳۷۲۰۳۶۸۵۴۷۷۵۸۰۸٫۰)؛ }";
+        let s = "تهی آغاز() { چاپ(۱ == ۱٫۰)؛ چاپ(۹۰۰۷۱۹۹۲۵۴۷۴۰۹۹۳ == ۹۰۰۷۱۹۹۲۵۴۷۴۰۹۹۲٫۰)؛ چاپ(۹۲۲۳۳۷۲۰۳۶۸۵۴۷۷۵۸۰۷۷ == ۹۲۲۳۳۷۲۰۳۶۸۵۴۷۷۵۸۰۷۸٫۰)؛ }";
         assert_eq!(execute(s).unwrap(), "درست\nنادرست\nنادرست\n");
     }
     #[test]

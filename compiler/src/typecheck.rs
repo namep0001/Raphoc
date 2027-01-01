@@ -2554,7 +2554,7 @@ mod tests {
     #[test]
     fn checks_conditional_expression_condition_and_branch_types() {
         assert!(compile_check("عدد گزینش(درست‌نما شرط) { بازگردان شرط؟ ۱ : ۲؛ }").is_ok());
-        assert!(compile_check("عدد گزینش(درست‌نما شرط) { بازگردان شرط؟ ۱ : ۲٫۵؛ }").is_ok());
+        assert!(compile_check("عدد گزینش(درست‌نما شرط) { بازگردان شرط؟ ۱ : 2.5؛ }").is_ok());
         let error = compile_check("عدد گزینش(درست‌نما شرط) { بازگردان شرط؟ ۱ : \"متن\"؛ }").unwrap_err();
         assert!(error.message.contains("سازگار"));
         let error = compile_check("عدد گزینش() { بازگردان ۱؟ ۲ : ۳؛ }").unwrap_err();

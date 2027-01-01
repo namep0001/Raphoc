@@ -33,6 +33,7 @@ fn keyword(word: &str) -> Option<&'static str> {
         "class" | "رده" => "class",
         "struct" | "ساختار" => "struct",
         "interface" | "پیمان" => "interface",
+        "implements" | "پیاده‌سازی" => "implements",
         "void" | "تهی" => "void",
         "int" | "عدد" => "int",
         "float" | "اعشاری" => "float",
@@ -317,7 +318,7 @@ mod tests {
         let pairs = [
             ("using", "استفاده"), ("public", "همگانی"), ("private", "نهان"),
             ("protected", "وابسته"), ("class", "رده"), ("struct", "ساختار"),
-            ("interface", "پیمان"), ("void", "تهی"), ("int", "عدد"),
+            ("interface", "پیمان"), ("implements", "پیاده‌سازی"), ("void", "تهی"), ("int", "عدد"),
             ("float", "اعشاری"), ("double", "دوریز"), ("string", "رشته"),
             ("char", "نویسه"), ("bool", "درست‌نما"), ("var", "خودکار"), ("if", "اگر"),
             ("else", "وگرنه"), ("while", "تاوقتی"), ("for", "برای"),

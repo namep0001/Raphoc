@@ -816,4 +816,16 @@ mod tests {
         assert_eq!(execute(source).unwrap(), "42\n");
     }
 
+    #[test]
+    fn executes_remainder_assignment() {
+        let source = "تهی آغاز() { عدد مقدار = ۱۷؛ مقدار %= ۵؛ چاپ(مقدار)؛ مقدار %= ۲؛ چاپ(مقدار)؛ }";
+        assert_eq!(execute(source).unwrap(), "2\\n0\\n");
+    }
+
+    #[test]
+    fn rejects_remainder_assignment_by_zero() {
+        let source = "تهی آغاز() { عدد مقدار = ۱۷؛ مقدار %= ۰؛ }";
+        assert!(execute(source).unwrap_err().contains("صفر"));
+    }
+
 }

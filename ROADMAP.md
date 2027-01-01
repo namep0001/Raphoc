@@ -1,5 +1,7 @@
 # Raphoc roadmap
 
+> Development rule: milestones must represent integrated, user-facing capabilities across all applicable layers. Do not split a coherent feature into trivial standalone progress steps. See [DEVELOPMENT_RULES.md](DEVELOPMENT_RULES.md).
+
 This roadmap distinguishes implemented work from design goals. A feature is not complete merely because it appears in the specification.
 
 

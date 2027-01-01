@@ -659,6 +659,27 @@ fn infer(expression: &Expr, context: &mut Context<'_>) -> Result<Type, TypeError
                 _ => Err(type_error("عملگر یکانی با این گونه سازگار نیست")),
             }
         }
+        Expr::Conditional { condition, when_true, when_false } => {
+            let condition_type = infer(condition, context)?;
+            if condition_type != Type::Boolean && condition_type != Type::Unknown {
+                return Err(type_error("شرط عبارت گزینشی باید از گونهٔ درست‌نما باشد"));
+            }
+            let true_type = infer(when_true, context)?;
+            let false_type = infer(when_false, context)?;
+            if true_type == false_type || compatible_with_classes(&true_type, &false_type, context.classes) {
+                Ok(true_type)
+            } else if compatible_with_classes(&false_type, &true_type, context.classes) {
+                Ok(false_type)
+            } else if numeric(&true_type) && numeric(&false_type) {
+                Ok(if true_type == Type::Double || false_type == Type::Double {
+                    Type::Double
+                } else if true_type == Type::Float || false_type == Type::Float {
+                    Type::Float
+                } else { Type::Int })
+            } else {
+                Err(type_error("گونهٔ دو شاخهٔ عبارت گزینشی با یکدیگر سازگار نیست"))
+            }
+        }
         Expr::Binary { left, operator, right } => {
             let left_type = if operator == "=" {
                 infer_assignment_target(left, context)?
@@ -1232,6 +1253,13 @@ fn check_expression_assignment(expression: &Expr, state: &mut AssignmentState) -
             check_expression_assignment(left, state)?;
             let mut conditional_state = state.clone();
             check_expression_assignment(right, &mut conditional_state)?;
+        }
+        Expr::Conditional { condition, when_true, when_false } => {
+            check_expression_assignment(condition, state)?;
+            let mut true_state = state.clone();
+            let mut false_state = state.clone();
+            check_expression_assignment(when_true, &mut true_state)?;
+            check_expression_assignment(when_false, &mut false_state)?;
         }
         Expr::Binary { left, right, .. } => {
             check_expression_assignment(left, state)?;
@@ -2521,6 +2549,16 @@ mod tests {
         let source = "رده ابزار { ایستا عدد تبدیل(عدد مقدار) { بازگردان مقدار؛ } عدد تبدیل(رشته مقدار) { بازگردان ۱؛ } }";
         let error = compile_check(source).unwrap_err();
         assert!(error.message.contains("باید از نظر ایستا"));
+    }
+
+    #[test]
+    fn checks_conditional_expression_condition_and_branch_types() {
+        assert!(compile_check("عدد گزینش(درست‌نما شرط) { بازگردان شرط؟ ۱ : ۲؛ }").is_ok());
+        assert!(compile_check("عدد گزینش(درست‌نما شرط) { بازگردان شرط؟ ۱ : ۲٫۵؛ }").is_ok());
+        let error = compile_check("عدد گزینش(درست‌نما شرط) { بازگردان شرط؟ ۱ : \"متن\"؛ }").unwrap_err();
+        assert!(error.message.contains("سازگار"));
+        let error = compile_check("عدد گزینش() { بازگردان ۱؟ ۲ : ۳؛ }").unwrap_err();
+        assert!(error.message.contains("درست‌نما"));
     }
 
     #[test]

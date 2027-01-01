@@ -2388,9 +2388,9 @@ mod tests {
         assert!(compile_check(source).is_err());
     }
     #[test]
-    fn rejects_class_qualified_static_calls_until_runtime_dispatch_exists() {
+    fn accepts_class_qualified_static_calls() {
         let source = "رده ابزار { ایستا تهی بازنشانی() {} } رده برنامه { تهی آغاز() { ابزار.بازنشانی()؛ } }";
-        assert!(compile_check(source).is_err());
+        assert!(compile_check(source).is_ok());
     }
     #[test]
     fn rejects_static_methods_called_through_instances() {
@@ -2431,4 +2431,10 @@ mod tests {
         let source = "تهی بررسی(درست‌نما شرط) { عدد مقدار؛ اگر (شرط) مقدار = ۱؛ وگرنه بازگردان؛ چاپ(مقدار)؛ }";
         assert!(compile_check(source).is_ok());
     }
+    #[test]
+    fn accepts_unqualified_static_calls_inside_static_methods() {
+        let source = "رده ابزار { ایستا عدد پایه() { بازگردان ۴۰؛ } ایستا عدد پاسخ() { بازگردان پایه() + ۲؛ } }";
+        assert!(compile_check(source).is_ok());
+    }
+
 }

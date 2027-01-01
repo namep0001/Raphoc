@@ -352,7 +352,7 @@ mod tests {
     #[test]
     fn propagates_constants_across_basic_blocks() {
         let mut module = crate::ir::IrModule {
-            functions: vec![crate::ir::IrFunction {
+            struct_types: Vec::new(), functions: vec![crate::ir::IrFunction {
                 name: "cross_block".into(),
                 parameters: vec![],
 

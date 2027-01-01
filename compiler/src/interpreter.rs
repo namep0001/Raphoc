@@ -748,4 +748,16 @@ mod tests {
         let s = "تهی آغاز() { چاپ(۱ == ۱٫۰)؛ چاپ(۹۰۰۷۱۹۹۲۵۴۷۴۰۹۹۳ == ۹۰۰۷۱۹۹۲۵۴۷۴۰۹۹۲٫۰)؛ چاپ(۹۲۲۳۳۷۲۰۳۶۸۵۴۷۷۵۸۰۷ == ۹۲۲۳۳۷۲۰۳۶۸۵۴۷۷۵۸۰۸٫۰)؛ }";
         assert_eq!(execute(s).unwrap(), "درست\nنادرست\nنادرست\n");
     }
+    #[test]
+    fn executes_class_qualified_static_method_calls() {
+        let source = "رده ابزار { ایستا عدد جمع(عدد الف، عدد ب) { بازگردان الف + ب؛ } } تهی آغاز() { چاپ(ابزار.جمع(۱۹، ۲۳))؛ }";
+        assert_eq!(execute(source).unwrap(), "42\n");
+    }
+
+    #[test]
+    fn executes_unqualified_static_calls_from_static_methods() {
+        let source = "رده ابزار { ایستا عدد پایه() { بازگردان ۴۰؛ } ایستا عدد پاسخ() { بازگردان پایه() + ۲؛ } } تهی آغاز() { چاپ(ابزار.پاسخ())؛ }";
+        assert_eq!(execute(source).unwrap(), "42\n");
+    }
+
 }

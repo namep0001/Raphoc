@@ -132,7 +132,9 @@ fn known_number_type(value: &str) -> KnownType {
         other => other,
     }).collect();
     let lower = normalized.to_ascii_lowercase();
-    if lower.ends_with('d') { KnownType::Double }
+    if lower.starts_with("0x") || lower.starts_with("0b") || lower.starts_with("0o") {
+        KnownType::Int
+    } else if lower.ends_with('d') { KnownType::Double }
     else if lower.ends_with('f') || lower.contains('.') || lower.contains('e') { KnownType::Float }
     else { KnownType::Int }
 }

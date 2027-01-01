@@ -62,6 +62,7 @@ The current compiler remains a Rust/Cargo implementation with a partial type che
 - [x] Reject duplicate type declarations, duplicate member names, duplicate overload signatures (including bilingual built-in aliases), and duplicate parameter names.
 - [x] Check non-void return coverage and definite assignment across sequential blocks, constant and unknown conditional branches, and literal-infinite loops; nested-loop and unreachable-branch breaks do not escape their owning loop.
 - [x] Interface method and property contracts with implementation-signature/accessor validation, inherited interface contracts, multiple interface implementation alongside single class inheritance, transitive interface assignability, inherited base-class implementations, and concrete-type runtime dispatch through interface references.
+- [x] Static method declarations, class-qualified calls, unqualified calls within class methods, overload selection, and static/instance receiver restrictions in the interpreter.
 - [x] Struct value semantics in the interpreter: independent value copies on local assignment, field assignment, argument passing, returns, nested struct fields, and array element boundaries; class and array reference identity remains shared; structs can implement multiple interfaces.
 - [ ] Complete class, struct, and generic semantics, including access control, generic constraints, static fields/properties, and remaining class/struct edge cases.
 - [ ] Pattern matching and exhaustive checks.

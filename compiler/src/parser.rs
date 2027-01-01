@@ -8,7 +8,7 @@ pub struct Program {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Item {
     Import(String),
-    Class { name: String, base: Option<String>, members: Vec<Member> },
+    Class { name: String, base: Option<String>, interfaces: Vec<String>, members: Vec<Member> },
     Struct { name: String, members: Vec<Member> },
     Interface { name: String, base: Option<String>, members: Vec<Member> },
     Function(Function),
@@ -221,6 +221,13 @@ impl Parser {
         let base = if (kind == "class" || kind == "interface") && self.take_symbol(":") {
             Some(self.expect_identifier()?)
         } else { None };
+        let mut interfaces = Vec::new();
+        if kind == "class" && self.take_keyword("implements") {
+            loop {
+                interfaces.push(self.expect_identifier()?);
+                if !self.take_symbol(",") { break; }
+            }
+        }
         self.expect_symbol("{")?;
         let mut members = Vec::new();
         while !self.check_symbol("}") && !self.at_end() {
@@ -297,7 +304,7 @@ impl Parser {
         }
         self.expect_symbol("}")?;
         match kind {
-            "class" => Ok(Item::Class { name, base, members }),
+            "class" => Ok(Item::Class { name, base, interfaces, members }),
             "struct" => Ok(Item::Struct { name, members }),
             "interface" => Ok(Item::Interface { name, base, members }),
             _ => Err(self.error("گونهٔ تعریف ناشناخته است")),
@@ -691,6 +698,18 @@ mod tests {
         assert!(matches!(program.items[0], Item::Struct { .. }));
         assert!(matches!(program.items[1], Item::Interface { .. }));
     }
+    #[test]
+    fn parses_multiple_interfaces_with_optional_class_base() {
+        let source = "class Player : Entity implements IMovable, IAttackable {}";
+        let program = Parser::new(lex(source).unwrap()).parse_program().unwrap();
+        assert!(matches!(&program.items[0], Item::Class { base: Some(base), interfaces, .. }
+            if base == "Entity" && interfaces == &vec!["IMovable".to_string(), "IAttackable".to_string()]));
+        let persian = "رده بازیکن پیاده‌سازی حرکت، حمله {}";
+        let program = Parser::new(lex(persian).unwrap()).parse_program().unwrap();
+        assert!(matches!(&program.items[0], Item::Class { base: None, interfaces, .. }
+            if interfaces == &vec!["حرکت".to_string(), "حمله".to_string()]));
+    }
+
     #[test]
     fn preserves_interface_inheritance_in_the_syntax_tree() {
         let source = "پیمان پایه { تهی اجرا()؛ } پیمان پیشرفته : پایه { تهی توقف()؛ }";

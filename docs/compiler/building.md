@@ -8,6 +8,30 @@ The compiler performs structural semantic checks, primitive and class-aware type
 
 An initial control-flow IR lowers functions, methods and constructors into numbered basic blocks. Its verifier checks block structure, value definitions and uses, dominance, return-value presence, unique parameter names, and a limited set of operand types when operands are direct constants. It validates Boolean branch conditions, numeric arithmetic/comparison operands, Boolean logical operands, and supported unary operators. It cannot infer types for values from loads, calls, fields, arrays, or object construction; this is not yet a complete typed IR. The optimizer performs constant folding, cross-block propagation for immutable temporaries, constant-branch simplification and unreachable-block pruning. A bounded verified-IR interpreter executes a supported subset. Signed 64-bit integer addition, subtraction, multiplication, division, remainder, and unary negation use checked operations; overflow produces a runtime error instead of wrapping or panicking. Division by zero is rejected explicitly. Floating-point operations retain floating-point behavior. There is not yet a native code-generation backend or native executable output.
 
+## Compound remainder assignment
+
+The `%=` operator applies integer or floating-point remainder and stores the result back into the original assignable target. The target is evaluated once, before the right-hand operand. Both operands must be numeric; remainder by zero and signed 64-bit integer overflow are runtime errors.
+
+```raphoc
+void main()
+{
+    int remaining = 17;
+    remaining %= 5;
+    print(remaining); // 2
+}
+```
+
+Persian source uses the same operator:
+
+```raphoc
+تهی آغاز()
+{
+    عدد مانده = ۱۷؛
+    مانده %= ۵؛
+    چاپ(مانده)؛
+}
+```
+
 ## Integer arithmetic and numeric boundaries
 
 The current interpreter represents the `int` type as a signed 64-bit integer. Its representable range is \u001b[0m`-9,223,372,036,854,775,808` through `9,223,372,036,854,775,807`. Integer literals outside that range are rejected. Arithmetic operations on two integer operands use checked 64-bit operations; addition, subtraction, multiplication, division, and remainder report a runtime overflow instead of wrapping or saturating. Division and remainder by zero are runtime errors.

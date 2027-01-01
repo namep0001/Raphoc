@@ -715,11 +715,24 @@ pub fn lower(program: &Program) -> IrModule {
             _ => None,
         })
         .collect();
+    // Static calls are also emitted from top-level functions, so the lowering
+    // context must know every concrete type's static method targets.
+    let mut static_methods = HashSet::new();
+    for name in definitions.keys() {
+        let all_members = collect_class_members(name, &definitions, &mut HashSet::new());
+        for member in all_members {
+            if let Member::Method(function) = member {
+                if function.is_static {
+                    static_methods.insert(format!("{name}::{}", function.name));
+                }
+            }
+        }
+    }
 
     for item in &program.items {
         match item {
             Item::Function(function) => {
-                module.functions.push(lower_function(function, function.name.clone(), HashSet::new(), HashSet::new(), HashSet::new(), None));
+                module.functions.push(lower_function(function, function.name.clone(), HashSet::new(), HashSet::new(), static_methods.clone(), None));
             }
             Item::Class { name, members, .. } | Item::Struct { name, members, .. } => {
                 // Lower the complete inherited member set into each concrete type.
@@ -730,10 +743,6 @@ pub fn lower(program: &Program) -> IrModule {
                 let fields = class_field_names(&all_members);
                 let methods: HashSet<String> = all_members.iter().filter_map(|member| match member {
                     Member::Method(function) => Some(function.name.clone()),
-                    _ => None,
-                }).collect();
-                let static_methods: HashSet<String> = all_members.iter().filter_map(|member| match member {
-                    Member::Method(function) if function.is_static => Some(format!("{name}::{}", function.name)),
                     _ => None,
                 }).collect();
                 let initializers = collect_initialization_statements(name, &definitions, &mut HashSet::new(), false, &struct_types);

@@ -19,6 +19,7 @@
   <a href="#quick-start">Quick start</a> ·
   <a href="#project-status">Status</a> ·
   <a href="ROADMAP.md">Roadmap</a> ·
+  <a href="DEVELOPMENT_RULES.md">Development rules</a> ·
   <a href="docs/architecture/next-generation-plan.md">Architecture plan</a> ·
   <a href="docs/">Documentation</a>
 </p>

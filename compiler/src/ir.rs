@@ -23,7 +23,8 @@ pub enum Instruction {
     Binary { result: ValueId, operator: String, left: ValueId, right: ValueId },
     NewObject { result: ValueId, ty: String, arguments: Vec<ValueId> },
     GetField { result: ValueId, object: ValueId, name: String },
-    /// Internal lvalue traversal; unlike GetField it preserves a nested struct place.\n    GetFieldRef { result: ValueId, object: ValueId, name: String },
+    /// Internal lvalue traversal; unlike GetField it preserves a nested struct place.
+    GetFieldRef { result: ValueId, object: ValueId, name: String },
     SetField { object: ValueId, name: String, value: ValueId },
     Call { result: ValueId, callee: String, receiver: Option<ValueId>, arguments: Vec<ValueId> },
     CallIndirect { result: ValueId, callee: ValueId, arguments: Vec<ValueId> },

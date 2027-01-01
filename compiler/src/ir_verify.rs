@@ -1455,7 +1455,7 @@ mod tests {
     fn rejects_unknown_ir_unary_operator() {
         let module = function(vec![block(0, vec![
             Instruction::Constant { result: 0, value: Constant::Number("1".into()) },
-            Instruction::Unary { result: 1, operator: "~".into(), operand: 0 },
+            Instruction::Unary { result: 1, operator: "++".into(), operand: 0 },
         ], Terminator::Return(None))]);
         assert!(verify(&module).unwrap_err().message.contains("unsupported unary operator"));
     }

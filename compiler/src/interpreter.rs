@@ -885,6 +885,18 @@ mod tests {
     }
 
     #[test]
+    fn executes_only_the_selected_conditional_expression_branch() {
+        let source = "تهی آغاز() { چاپ(درست؟ ۷ : ۱ / ۰)؛ چاپ(نادرست؟ ۱ / ۰ : ۹)؛ چاپ(درست؟ ۱۱ : نادرست؟ ۱ / ۰ : ۱۳)؛ }";
+        assert_eq!(execute(source).unwrap(), "7\n9\n11\n");
+    }
+
+    #[test]
+    fn conditional_expression_preserves_selected_value_types() {
+        let source = "تهی آغاز() { چاپ(درست؟ ۲٫۵ : ۱)؛ چاپ(نادرست؟ \"بله\" : \"خیر\")؛ }";
+        assert_eq!(execute(source).unwrap(), "2.5\nخیر\n");
+    }
+
+    #[test]
     fn executes_do_while_body_at_least_once() {
         let source = "تهی آغاز() { عدد شمار = ۰؛ انجام { شمار++؛ } تاوقتی (نادرست)؛ چاپ(شمار)؛ }";
         assert_eq!(execute(source).unwrap(), "1\n");

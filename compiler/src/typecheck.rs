@@ -1361,6 +1361,7 @@ fn validate_unique_declarations(program: &Program) -> Result<(), TypeError> {
         };
         let mut member_kinds: HashMap<&str, &'static str> = HashMap::new();
         let mut method_signatures: HashMap<&str, HashSet<Vec<String>>> = HashMap::new();
+        let mut method_staticness: HashMap<&str, bool> = HashMap::new();
         let mut constructor_signatures: HashSet<Vec<String>> = HashSet::new();
 
         for member in members {
@@ -1378,6 +1379,13 @@ fn validate_unique_declarations(program: &Program) -> Result<(), TypeError> {
                             .at(function.line, function.column));
                     }
                     member_kinds.insert(&function.name, "method");
+                    if method_staticness.get(function.name.as_str()).is_some_and(|is_static| *is_static != function.is_static) {
+                        return Err(type_error(format!(
+                            "همهٔ سربارهای روش «{}» در ردهٔ «{class_name}» باید از نظر ایستا یا نمونه‌ای بودن یکسان باشند",
+                            function.name
+                        )).at(function.line, function.column));
+                    }
+                    method_staticness.insert(&function.name, function.is_static);
                     let signature: Vec<String> = function.parameters.iter().map(|parameter| canonical_type_name(&parameter.ty)).collect();
                     if !method_signatures.entry(&function.name).or_default().insert(signature) {
                         return Err(type_error(format!("روش «{}» در ردهٔ «{class_name}» با همین گونه‌های ورودی دوباره تعریف شده است", function.name))
@@ -2439,6 +2447,13 @@ mod tests {
     fn accepts_unqualified_static_calls_inside_static_methods() {
         let source = "رده ابزار { ایستا عدد پایه() { بازگردان ۴۰؛ } ایستا عدد پاسخ() { بازگردان پایه() + ۲؛ } }";
         assert!(compile_check(source).is_ok());
+    }
+
+    #[test]
+    fn rejects_mixing_static_and_instance_method_overloads() {
+        let source = "رده ابزار { ایستا عدد تبدیل(عدد مقدار) { بازگردان مقدار؛ } عدد تبدیل(رشته مقدار) { بازگردان ۱؛ } }";
+        let error = compile_check(source).unwrap_err();
+        assert!(error.message.contains("باید از نظر ایستا"));
     }
 
 }

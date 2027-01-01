@@ -16,7 +16,7 @@ fn instruction_result(instruction: &Instruction) -> Option<ValueId> {
         | Instruction::Unary { result, .. }
         | Instruction::Binary { result, .. }
         | Instruction::NewObject { result, .. }
-        | Instruction::GetField { result, .. }
+        | Instruction::GetField { result, .. }\n        | Instruction::GetFieldRef { result, .. }
         | Instruction::Call { result, .. }
         | Instruction::CallIndirect { result, .. }
         | Instruction::MakeArray { result, .. }
@@ -32,7 +32,7 @@ fn instruction_uses(instruction: &Instruction) -> Vec<ValueId> {
         Instruction::Unary { operand, .. } => vec![*operand],
         Instruction::Binary { left, right, .. } => vec![*left, *right],
         Instruction::NewObject { arguments, .. } | Instruction::MakeArray { elements: arguments, .. } => arguments.clone(),
-        Instruction::GetField { object, .. } => vec![*object],
+        Instruction::GetField { object, .. } | Instruction::GetFieldRef { object, .. } => vec![*object],
         Instruction::SetField { object, value, .. } => vec![*object, *value],
         Instruction::Call { receiver, arguments, .. } => receiver.iter().copied().chain(arguments.iter().copied()).collect(),
         Instruction::CallIndirect { callee, arguments, .. } => std::iter::once(*callee).chain(arguments.iter().copied()).collect(),

@@ -201,6 +201,24 @@ The Persian aliases for IR and optimization are `میانی` and `بهینه`.
 Successful validation means that the source fits the implemented subset. It does not imply full language conformance, memory safety, native performance or executable output. See the [IR specification](../../spec/intermediate-representation.md) for the current lowering model and limitations.
 
 
+## Conditional expressions
+
+Use the conditional operator to select one value from two alternatives. The condition is evaluated first, then exactly one branch is evaluated. The condition must be Boolean, and both branch types must be compatible.
+
+```raphoc
+int minimum = left < right ? left : right;
+string status = connected ? "Online" : "Offline";
+```
+
+Persian source:
+
+```raphoc
+عدد کمینه = الف < ب؟ الف : ب؛
+رشته وضعیت = متصل؟ "برخط" : "برون‌خط"؛
+```
+
+Conditional expressions associate from right to left, so nested alternatives can be written without extra parentheses.
+
 ## Do-while loops
 
 A post-tested loop runs its body before checking the condition. It is useful when an operation must occur at least once. Continue evaluates the condition next, while break exits immediately.

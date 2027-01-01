@@ -58,7 +58,7 @@ The current compiler remains a Rust/Cargo implementation with a partial type che
 - [x] Reject unresolved local value identifiers and unknown members on locally known types even when imports are present; preserve provisional external static API and imported-call compatibility until a real module resolver exists.
 - [x] Reject duplicate type declarations, duplicate member names, duplicate overload signatures (including bilingual built-in aliases), and duplicate parameter names.
 - [x] Check non-void return coverage and definite assignment across sequential blocks, constant and unknown conditional branches, and literal-infinite loops; nested-loop and unreachable-branch breaks do not escape their owning loop.
-- [ ] Classes, structs, interfaces and generics.
+- [x] Initial single-interface contracts with implementation-signature validation, inherited interface contracts, and concrete-type runtime dispatch through interface references (one base slot only; multiple interfaces are not supported).\n- [ ] Complete class, struct, interface, and generic semantics, including multiple interface implementation and generic constraints.
 - [ ] Pattern matching and exhaustive checks.
 - [ ] Ownership, borrowing and lifetime analysis.
 - [ ] Clear rules for unsafe operations.

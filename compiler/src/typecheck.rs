@@ -2495,4 +2495,13 @@ mod tests {
         assert!(compile_check("تهی آغاز() { عدد مقدار = ۱؛ (مقدار + ۱)++؛ }").unwrap_err().message.contains("متغیر"));
     }
 
+    #[test]
+    fn accepts_integer_bitwise_operations_and_rejects_floats() {
+        assert!(compile_check("تهی آغاز() { عدد مقدار = (۵ & ۳) | (۱ << ۲)؛ مقدار ^= ۱؛ }").is_ok());
+        let error = compile_check("تهی آغاز() { اعشاری مقدار = ۱٫۵؛ چاپ(مقدار & ۱)؛ }").unwrap_err();
+        assert!(error.message.contains("عدد صحیح"));
+        let error = compile_check("تهی آغاز() { عدد مقدار = ۱؛ مقدار <<= ۱٫۵؛ }").unwrap_err();
+        assert!(error.message.contains("عدد صحیح"));
+    }
+
 }

@@ -470,6 +470,12 @@ mod tests {
     }
 
     #[test]
+    fn dispatches_inherited_interface_implementation_on_derived_instance() {
+        let source = "پیمان شناسه { عدد دریافت()؛ } رده پایه پیاده‌سازی شناسه { عدد دریافت() { بازگردان ۴۲؛ } } رده فرزند : پایه {} تهی آغاز() { شناسه مورد = نو فرزند()؛ چاپ(مورد.دریافت())؛ }";
+        assert_eq!(execute(source).unwrap(), "42\n");
+    }
+
+    #[test]
     fn dispatches_methods_inherited_through_interface_contracts() {
         let source = "پیمان پایه { عدد مقدار()؛ } پیمان گسترش‌یافته : پایه { عدد دیگر()؛ } رده ابزار : گسترش‌یافته { عدد مقدار() { بازگردان ۲۰؛ } عدد دیگر() { بازگردان ۲۲؛ } } تهی آغاز() { پایه مورد = نو ابزار()؛ چاپ(مورد.مقدار())؛ }";
         assert_eq!(execute(source).unwrap(), "20\n");

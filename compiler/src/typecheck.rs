@@ -647,7 +647,7 @@ fn infer(expression: &Expr, context: &mut Context<'_>) -> Result<Type, TypeError
             };
             let right_type = infer(right, context)?;
             match operator.as_str() {
-                "=" | "+=" | "-=" | "*=" | "/=" => {
+                "=" | "+=" | "-=" | "*=" | "/=" | "%=" => {
                     if !is_assignable(left) {
                         return Err(type_error("سمت چپ انتساب باید یک متغیر، ویژگی یا خانهٔ آرایه باشد"));
                     }
@@ -2454,6 +2454,13 @@ mod tests {
         let source = "رده ابزار { ایستا عدد تبدیل(عدد مقدار) { بازگردان مقدار؛ } عدد تبدیل(رشته مقدار) { بازگردان ۱؛ } }";
         let error = compile_check(source).unwrap_err();
         assert!(error.message.contains("باید از نظر ایستا"));
+    }
+
+    #[test]
+    fn accepts_integer_remainder_assignment_and_rejects_non_numeric_targets() {
+        assert!(compile_check("تهی آغاز() { عدد مقدار = ۱۷؛ مقدار %= ۵؛ چاپ(مقدار)؛ }").is_ok());
+        let error = compile_check("تهی آغاز() { رشته مقدار = \"رافوک\"؛ مقدار %= ۲؛ }").unwrap_err();
+        assert!(error.message.contains("عملگر انتساب"));
     }
 
 }

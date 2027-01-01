@@ -490,7 +490,9 @@ fn number_type(value: &str) -> Type {
         other => other,
     }).collect();
     let lower = normalized.to_ascii_lowercase();
-    if lower.ends_with('d') { Type::Double }
+    if lower.starts_with("0x") || lower.starts_with("0b") || lower.starts_with("0o") {
+        Type::Int
+    } else if lower.ends_with('d') { Type::Double }
     else if lower.ends_with('f') { Type::Float }
     else if lower.contains('.') || lower.contains('e') { Type::Float }
     else { Type::Int }

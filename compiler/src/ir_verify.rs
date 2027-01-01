@@ -371,6 +371,66 @@ fn known_value_types(
         if !changed { break; }
     }
 
+    // Complete a second inference pass for arrays whose elements are
+    // expression results. The first array scan intentionally runs before
+    // expression propagation; this pass closes that dependency in the other
+    // direction without inventing types for unknown elements.
+    for block in &function.blocks {
+        for instruction in &block.instructions {
+            if let Instruction::MakeArray { result, elements } = instruction {
+                let Some(first) = elements.first().and_then(|value| types.get(value)).copied() else {
+                    continue;
+                };
+                let mut merged = Some(first);
+                for value in elements.iter().skip(1) {
+                    let Some(next) = types.get(value).copied() else {
+                        merged = None;
+                        break;
+                    };
+                    merged = merged.and_then(|current| merge_known_types(current, next));
+                }
+                if let Some(element_type) = merged {
+                    array_elements.insert(*result, element_type);
+                } else {
+                    array_elements.remove(result);
+                }
+            }
+        }
+    }
+
+    // Refresh local array aliases after expression and array-literal inference.
+    let mut local_array_elements = HashMap::<String, KnownType>::new();
+    for (name, values) in &array_stores {
+        let Some(first) = values.first().and_then(|value| array_elements.get(value)).copied() else {
+            continue;
+        };
+        let mut merged = Some(first);
+        for value in values.iter().skip(1) {
+            let Some(next) = array_elements.get(value).copied() else {
+                merged = None;
+                break;
+            };
+            merged = merged.and_then(|current| merge_known_types(current, next));
+        }
+        if let Some(element_type) = merged {
+            local_array_elements.insert(name.clone(), element_type);
+        }
+    }
+    for (result, name) in &array_loads {
+        if let Some(element_type) = local_array_elements.get(name) {
+            array_elements.insert(*result, *element_type);
+        }
+    }
+    for block in &function.blocks {
+        for instruction in &block.instructions {
+            if let Instruction::GetIndex { result, target, .. } = instruction {
+                if let Some(element_type) = array_elements.get(target).copied() {
+                    types.insert(*result, element_type);
+                }
+            }
+        }
+    }
+
     (types, array_elements)
 }
 
@@ -1136,6 +1196,20 @@ mod tests {
             Instruction::Constant { result: 2, value: Constant::Number("0".into()) },
             Instruction::GetIndex { result: 3, target: 1, index: 2 },
         ], Terminator::Return(Some(3))) ]);
+        module.functions[0].return_type = "string".into();
+        assert!(verify(&module).unwrap_err().message.contains("known type Int"));
+    }
+
+    #[test]
+    fn infers_array_element_type_from_binary_expression_values() {
+        let mut module = function(vec![block(0, vec![
+            Instruction::Constant { result: 0, value: Constant::Number("3".into()) },
+            Instruction::Constant { result: 1, value: Constant::Number("4".into()) },
+            Instruction::Binary { result: 2, operator: "+".into(), left: 0, right: 1 },
+            Instruction::MakeArray { result: 3, elements: vec![2] },
+            Instruction::Constant { result: 4, value: Constant::Number("0".into()) },
+            Instruction::GetIndex { result: 5, target: 3, index: 4 },
+        ], Terminator::Return(Some(5)))]);
         module.functions[0].return_type = "string".into();
         assert!(verify(&module).unwrap_err().message.contains("known type Int"));
     }

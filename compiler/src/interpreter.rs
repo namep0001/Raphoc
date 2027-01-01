@@ -257,6 +257,15 @@ impl<'a> Interpreter<'a> {
                         };
                         values.insert(*result, value);
                     }
+                    Instruction::GetFieldRef { result, object, name } => {
+                        let object = get(&values, *object)?;
+                        let value = match object {
+                            Value::Object(o) => o.borrow().1.get(name).cloned().ok_or_else(|| RuntimeError::new(format!("ویژگی «{name}» مقداردهی نشده است")))?,
+                            Value::Null => return Err(RuntimeError::new("دسترسی به ویژگی از راه ارجاع تهی")),
+                            _ => return Err(RuntimeError::new("این مقدار شیء نیست")),
+                        };
+                        values.insert(*result, value);
+                    }
                     Instruction::SetField { object, name, value } => {
                         let object = get(&values, *object)?.clone();
                         let value = self.copy_value(get(&values, *value)?);

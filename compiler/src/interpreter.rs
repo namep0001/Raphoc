@@ -526,6 +526,12 @@ mod tests {
     }
 
     #[test]
+    fn dispatches_interface_methods_on_struct_values() {
+        let source = "پیمان خواندنی { عدد بخوان()؛ } ساختار بافر پیاده‌سازی خواندنی { عدد بخوان() { بازگردان ۴۲؛ } } تهی آغاز() { خواندنی مورد = نو بافر()؛ چاپ(مورد.بخوان())؛ }";
+        assert_eq!(execute(source).unwrap(), "42\n");
+    }
+
+    #[test]
     fn default_nested_struct_values_are_independent() {
         let source = "ساختار نقطه { عدد x؛ } ساختار قاب { نقطه درون؛ } تهی آغاز() { قاب الف = نو قاب()؛ قاب ب = الف؛ ب.درون.x = ۷؛ چاپ(الف.درون.x)؛ چاپ(ب.درون.x)؛ }";
         assert_eq!(execute(source).unwrap(), "0\n7\n");

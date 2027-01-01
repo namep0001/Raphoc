@@ -111,23 +111,64 @@ fn validate_inheritance(classes: &HashMap<String, ClassInfo>, allow_external: bo
     }
     for (derived_name, info) in classes {
         if let Some(base_name) = info.base.as_deref() {
-            if classes.get(base_name).is_some_and(|base| base.is_interface) {
-                return Err(type_error(format!(
-                    "ارث‌بری یا پیاده‌سازی پیمان «{base_name}» توسط «{derived_name}» هنوز پشتیبانی نمی‌شود"
-                )));
+            if let Some(base) = classes.get(base_name) {
+                if info.is_interface && !base.is_interface {
+                    return Err(type_error(format!(
+                        "پیمان «{derived_name}» تنها می‌تواند از پیمان دیگری گسترش یابد"
+                    )));
+                }
+                // A class may use its single declared base slot for either
+                // class inheritance or one interface implementation.
+                if !info.is_interface && !base.is_interface {
+                    if let Some(constructors) = base.methods.get(base_name) {
+                        if !constructors.iter().any(|constructor| constructor.parameters.is_empty()) {
+                            return Err(type_error(format!(
+                                "ردهٔ «{derived_name}» نمی‌تواند از «{base_name}» ارث ببرد: سازندهٔ پایه ورودی می‌خواهد و فراخوانی سازندهٔ پایه با ورودی هنوز پشتیبانی نمی‌شود"
+                            )));
+                        }
+                    }
+                }
             }
         }
     }
-    // Base constructors are invoked automatically. A type with declared
-    // constructors must therefore expose a parameterless constructor to
-    // derived classes until explicit base-constructor arguments are supported.
-    for (derived_name, info) in classes {
-        if let Some(base_name) = info.base.as_deref() {
-            if let Some(base) = classes.get(base_name) {
-                if let Some(constructors) = base.methods.get(base_name) {
-                    if !constructors.iter().any(|constructor| constructor.parameters.is_empty()) {
+    Ok(())
+}
+
+fn validate_interface_implementations(classes: &HashMap<String, ClassInfo>) -> Result<(), TypeError> {
+    for (class_name, class_info) in classes {
+        if class_info.is_interface { continue; }
+        let Some(interface_name) = class_info.base.as_deref() else { continue; };
+        let Some(interface_info) = classes.get(interface_name) else { continue; };
+        if !interface_info.is_interface { continue; }
+
+        let mut interface_names = HashSet::new();
+        let mut pending = vec![interface_name.to_string()];
+        while let Some(current) = pending.pop() {
+            if !interface_names.insert(current.clone()) { continue; }
+            if let Some(parent) = classes.get(&current).and_then(|info| info.base.as_ref()) {
+                pending.push(parent.clone());
+            }
+        }
+
+        for current_interface in interface_names {
+            let Some(contract) = classes.get(&current_interface) else { continue; };
+            for (method_name, required_overloads) in &contract.methods {
+                for required in required_overloads {
+                    let implementation = class_info.methods.get(method_name)
+                        .and_then(|overloads| overloads.iter().find(|candidate| candidate.parameters == required.parameters));
+                    let Some(implementation) = implementation else {
                         return Err(type_error(format!(
-                            "ردهٔ «{derived_name}» نمی‌تواند از «{base_name}» ارث ببرد: سازندهٔ پایه ورودی می‌خواهد و فراخوانی سازندهٔ پایه با ورودی هنوز پشتیبانی نمی‌شود"
+                            "ردهٔ «{class_name}» روش «{method_name}» با امضای پیمان «{current_interface}» را پیاده‌سازی نکرده است"
+                        )));
+                    };
+                    let compatible_return = match (&required.return_type, &implementation.return_type) {
+                        (expected, actual) if expected == actual => true,
+                        (Type::Named(expected), Type::Named(actual)) => is_subtype(actual, expected, classes),
+                        _ => false,
+                    };
+                    if implementation.is_static || !compatible_return {
+                        return Err(type_error(format!(
+                            "پیاده‌سازی روش «{method_name}» در ردهٔ «{class_name}» با قرارداد پیمان «{current_interface}» سازگار نیست"
                         )));
                     }
                 }
@@ -562,9 +603,6 @@ fn infer(expression: &Expr, context: &mut Context<'_>) -> Result<Type, TypeError
                 Expr::Member { object, name } => {
                     match infer_member_receiver(object, context)? {
                         Type::Named(class_name) => {
-                            if context.classes.get(&class_name).is_some_and(|info| info.is_interface) {
-                                return Err(type_error(format!("فراخوانی روش از پیمان «{class_name}» تا زمان پیاده‌سازی رابط‌ها پشتیبانی نمی‌شود")));
-                            }
                             lookup_method(context.classes, &class_name, name, &mut HashSet::new())
                         }
                         _ => None,
@@ -1268,6 +1306,7 @@ pub fn check(program: &Program) -> Result<(), TypeError> {
 
     validate_inheritance(&classes, allow_unresolved_external)?;
     validate_method_overrides(&classes)?;
+    validate_interface_implementations(&classes)?;
 
     for item in &program.items {
         match item {
@@ -1825,21 +1864,41 @@ mod tests {
         assert!(error.message.contains("معنای مقداری"));
     }
     #[test]
-    fn rejects_interface_instantiation_until_implementation_dispatch_exists() {
-        let source = "پیمان حرکت { تهی جابه‌جا()؛ } تهی آغاز() { حرکت مورد = نو حرکت()؛ }";
-        assert!(compile_check(source).is_err());
+    fn accepts_interface_implementation_and_dispatch_through_interface_reference() {
+        let source = "پیمان حرکت { عدد سرعت()؛ } رده بازیکن : حرکت { عدد سرعت() { بازگردان ۷؛ } } تهی آغاز() { حرکت مورد = نو بازیکن()؛ چاپ(مورد.سرعت())؛ }";
+        assert!(compile_check(source).is_ok());
     }
+
     #[test]
-    fn rejects_using_an_interface_as_a_class_base() {
+    fn rejects_class_missing_an_interface_method() {
         let source = "پیمان حرکت { تهی جابه‌جا()؛ } رده بازیکن : حرکت {}";
-        assert!(compile_check(source).is_err());
+        let error = compile_check(source).unwrap_err();
+        assert!(error.message.contains("پیاده‌سازی نکرده"));
     }
+
     #[test]
-    fn rejects_interface_method_dispatch_without_implementation_support() {
-        let source = "پیمان حرکت { تهی جابه‌جا()؛ } تهی آغاز() { حرکت مورد = null؛ مورد.جابه‌جا()؛ }";
+    fn rejects_interface_method_with_incompatible_signature() {
+        let source = "پیمان حرکت { عدد سرعت(عدد مقدار)؛ } رده بازیکن : حرکت { عدد سرعت(رشته مقدار) { بازگردان ۱؛ } }";
         assert!(compile_check(source).is_err());
     }
 
+    #[test]
+    fn accepts_inherited_interface_contracts() {
+        let source = "پیمان پایه { عدد اول()؛ } پیمان پیشرفته : پایه { عدد دوم()؛ } رده بازیکن : پیشرفته { عدد اول() { بازگردان ۱؛ } عدد دوم() { بازگردان ۲؛ } }";
+        assert!(compile_check(source).is_ok());
+    }
+
+    #[test]
+    fn rejects_interface_extending_a_class() {
+        let source = "رده پایه {} پیمان حرکت : پایه { تهی جابه‌جا()؛ }";
+        assert!(compile_check(source).is_err());
+    }
+
+    #[test]
+    fn rejects_interface_instantiation() {
+        let source = "پیمان حرکت { تهی جابه‌جا()؛ } تهی آغاز() { حرکت مورد = نو حرکت()؛ }";
+        assert!(compile_check(source).is_err());
+    }
     #[test]
     fn rejects_inheritance_cycles() {
         let source = "رده الف: ب {} رده ب: الف {}";

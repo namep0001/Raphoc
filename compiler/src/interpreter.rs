@@ -887,13 +887,13 @@ mod tests {
     #[test]
     fn executes_do_while_body_at_least_once() {
         let source = "تهی آغاز() { عدد شمار = ۰؛ انجام { شمار++؛ } تاوقتی (نادرست)؛ چاپ(شمار)؛ }";
-        assert_eq!(execute(source).unwrap(), "1\\n");
+        assert_eq!(execute(source).unwrap(), "1\n");
     }
 
     #[test]
     fn executes_do_while_continue_and_break() {
         let source = "تهی آغاز() { عدد شمار = ۰؛ عدد مجموع = ۰؛ انجام { شمار++؛ اگر (شمار == ۲) ادامه؛ مجموع += شمار؛ اگر (شمار == ۴) بشکن؛ } تاوقتی (شمار < ۱۰)؛ چاپ(مجموع)؛ چاپ(شمار)؛ }";
-        assert_eq!(execute(source).unwrap(), "8\\n4\\n");
+        assert_eq!(execute(source).unwrap(), "8\n4\n");
     }
 
     #[test]

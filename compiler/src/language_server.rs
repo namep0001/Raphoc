@@ -56,6 +56,7 @@ fn keyword_items() -> Vec<(&'static str, &'static str)> {
         ("class", "Declare a class"), ("رده", "تعریف رده"),
         ("struct", "Declare a structure"), ("ساختار", "تعریف ساختار"),
         ("interface", "Declare an interface"), ("پیمان", "تعریف پیمان"),
+        ("implements", "Implement interface contracts"), ("پیاده‌سازی", "پیاده‌سازی قراردادهای پیمان"),
         ("void", "Function returns no value"), ("تهی", "تابع بدون مقدار بازگشتی"),
         ("int", "32-bit integer type"), ("عدد", "گونهٔ عدد صحیح"),
         ("float", "Single-precision floating-point type"), ("اعشاری", "گونهٔ اعشاری"),

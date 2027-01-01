@@ -892,13 +892,13 @@ mod tests {
 
     #[test]
     fn executes_binary_octal_and_hexadecimal_integer_literals() {
-        let source = "تهی آغاز() { چاپ(۰b۱۰۱۰)؛ چاپ(۰o۱۷)؛ چاپ(۰xFF)؛ چاپ(۰x7fff_ffff_ffff_ffff)؛ چاپ(-۰x8000_0000_0000_0000)؛ چاپ(۰xFF & ۰b1010)؛ }";
+        let source = "تهی آغاز() { چاپ(0b۱۰۱۰)؛ چاپ(0o۱۷)؛ چاپ(0xFF)؛ چاپ(0x7fff_ffff_ffff_ffff)؛ چاپ(-0x8000_0000_0000_0000)؛ چاپ(0xFF & 0b1010)؛ }";
         assert_eq!(execute(source).unwrap(), "10\\n15\\n255\\n9223372036854775807\\n-9223372036854775808\\n10\\n");
     }
 
     #[test]
     fn rejects_based_integer_literals_outside_signed_range() {
-        let source = "تهی آغاز() { چاپ(۰x8000_0000_0000_0000)؛ }";
+        let source = "تهی آغاز() { چاپ(0x8000_0000_0000_0000)؛ }";
         assert!(execute(source).unwrap_err().contains("مبنایی"));
     }
 

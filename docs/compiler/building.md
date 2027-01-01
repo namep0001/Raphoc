@@ -201,6 +201,35 @@ The Persian aliases for IR and optimization are `میانی` and `بهینه`.
 Successful validation means that the source fits the implemented subset. It does not imply full language conformance, memory safety, native performance or executable output. See the [IR specification](../../spec/intermediate-representation.md) for the current lowering model and limitations.
 
 
+## Do-while loops
+
+A post-tested loop runs its body before checking the condition. It is useful when an operation must occur at least once. Continue evaluates the condition next, while break exits immediately.
+
+```raphoc
+void main()
+{
+    int attempts = 0;
+    do
+    {
+        attempts++;
+        print(attempts);
+    } while (attempts < 3);
+}
+```
+
+Persian source:
+
+```raphoc
+تهی آغاز()
+{
+    عدد تلاش = ۰؛
+    انجام
+    {
+        تلاش++؛
+        چاپ(تلاش)؛
+    } تاوقتی (تلاش < ۳)؛
+}
+```
 ## Control-flow analysis
 
 See [control-flow and return analysis](control-flow.md) for the non-fallthrough rules used when checking non-void function returns.

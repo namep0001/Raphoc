@@ -633,6 +633,22 @@ fn infer(expression: &Expr, context: &mut Context<'_>) -> Result<Type, TypeError
         Expr::Unary { operator, operand } => {
             let operand_type = infer(operand, context)?;
             match operator.as_str() {
+                "++" | "--" | "post++" | "post--" => {
+                    if !is_assignable(operand) {
+                        return Err(type_error("عملگر افزایش یا کاهش به یک متغیر، ویژگی یا خانهٔ آرایه نیاز دارد"));
+                    }
+                    if !numeric(&operand_type) {
+                        return Err(type_error("عملگر افزایش یا کاهش فقط برای گونه‌های عددی معتبر است"));
+                    }
+                    if let Some((class_name, property_name)) = property_assignment_target(operand, context)? {
+                        if lookup_property_access(context.classes, &class_name, &property_name, &mut HashSet::new())
+                            .is_some_and(|(_, has_set)| !has_set)
+                        {
+                            return Err(type_error(format!("ویژگی «{property_name}» فقط خواندنی است")));
+                        }
+                    }
+                    Ok(operand_type)
+                }
                 "!" if operand_type == Type::Boolean || operand_type == Type::Unknown => Ok(Type::Boolean),
                 "+" | "-" if numeric(&operand_type) => Ok(operand_type),
                 "!" => Err(type_error("عملگر نقیض به مقدار درست‌نما نیاز دارد")),

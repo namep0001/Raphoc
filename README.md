@@ -1,8 +1,6 @@
 # Raphoc
 
-<p align="center">
-  <img src="assets/brand/raphoc-wordmark.svg" width="620" alt="Raphoc logo and wordmark">
-</p>
+<h1 align="center">Raphoc</h1>
 
 <p align="center">
   <strong>A general-purpose language designed for native performance, C#-familiar development, and the Python ecosystem.</strong>

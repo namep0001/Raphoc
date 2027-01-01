@@ -265,7 +265,6 @@ impl Parser {
                 let body = if has_body { self.parse_block()? } else { Vec::new() };
                 members.push(Member::Method(Function { name: member_name, return_type: ty, parameters, body, line, column, is_static }));
             } else if self.take_symbol("{") {
-                if kind == "interface" { return Err(self.error("پیمان تنها امضای روش را می‌پذیرد و ویژگی‌داده در رابط پشتیبانی نمی‌شود")); }
                 if is_static { return Err(self.error("ویژگی ایستا هنوز در مدل اجرایی پشتیبانی نمی‌شود")); }
                 let mut has_get = false;
                 let mut has_set = false;
@@ -281,6 +280,9 @@ impl Parser {
                         _ => return Err(self.error("در ویژگی تنها دریافت یا گماردن پذیرفته می‌شود")),
                     }
                     if self.take_symbol("{") {
+                        if kind == "interface" {
+                            return Err(self.error("ویژگی پیمان تنها امضای دریافت و گماردن را می‌پذیرد؛ بدنهٔ دسترسی‌گر پشتیبانی نمی‌شود"));
+                        }
                         let mut depth = 1usize;
                         while depth > 0 && !self.at_end() {
                             if self.take_symbol("{") { depth += 1; }
@@ -723,10 +725,23 @@ mod tests {
         assert!(Parser::new(lex(source).unwrap()).parse_program().is_err());
     }
     #[test]
+    fn parses_interface_property_contracts() {
+        let source = "interface IValue { int Value { get; set; } }";
+        let program = Parser::new(lex(source).unwrap()).parse_program().unwrap();
+        assert!(matches!(&program.items[0], Item::Interface { members, .. }
+            if matches!(&members[0], Member::Property { name, ty, has_get: true, has_set: true } if name == "Value" && ty == "int")));
+    }
+
+    #[test]
+    fn rejects_interface_property_accessor_bodies() {
+        let source = "interface IValue { int Value { get { return 1; } } }";
+        assert!(Parser::new(lex(source).unwrap()).parse_program().is_err());
+    }
+
+    #[test]
     fn rejects_interface_fields_and_properties() {
         for source in [
             "پیمان حرکت { عدد سرعت؛ }",
-            "پیمان حرکت { عدد سرعت { دریافت؛ } }",
         ] {
             assert!(Parser::new(lex(source).unwrap()).parse_program().is_err());
         }

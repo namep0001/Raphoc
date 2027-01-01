@@ -457,6 +457,18 @@ mod tests {
         ir_verify::verify(&module).map_err(|e| e.message)?;
         run(&module).map_err(|e| e.message)
     }
+    #[test]
+    fn dispatches_interface_calls_to_the_concrete_implementing_type() {
+        let source = "پیمان حرکت { عدد سرعت()؛ } رده بازیکن : حرکت { عدد سرعت() { بازگردان ۴۲؛ } } تهی آغاز() { حرکت مورد = نو بازیکن()؛ چاپ(مورد.سرعت())؛ }";
+        assert_eq!(execute(source).unwrap(), "42\n");
+    }
+
+    #[test]
+    fn dispatches_methods_inherited_through_interface_contracts() {
+        let source = "پیمان پایه { عدد مقدار()؛ } پیمان گسترش‌یافته : پایه { عدد دیگر()؛ } رده ابزار : گسترش‌یافته { عدد مقدار() { بازگردان ۲۰؛ } عدد دیگر() { بازگردان ۲۲؛ } } تهی آغاز() { پایه مورد = نو ابزار()؛ چاپ(مورد.مقدار())؛ }";
+        assert_eq!(execute(source).unwrap(), "20\n");
+    }
+
     #[test] fn runs_persian_entry_and_unicode_output() {
         assert_eq!(execute("تهی آغاز() { چاپ(\"درود رافوک\"); }").unwrap(), "درود رافوک\n");
     }

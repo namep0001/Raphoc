@@ -463,11 +463,25 @@ fn binary(op: &str, a: Value, b: Value, struct_types: &HashSet<String>) -> Resul
     if matches!(op, "/" | "%") && y == 0.0 { return Err(RuntimeError::new("تقسیم بر صفر مجاز نیست")); }
     if let (Value::Int(i), Value::Int(j)) = (&a, &b) {
         let result = match op {
-            "+" => i.checked_add(*j), "-" => i.checked_sub(*j), "*" => i.checked_mul(*j),
-            "/" => i.checked_div(*j), "%" => i.checked_rem(*j), _ => None,
+            "+" => i.checked_add(*j),
+            "-" => i.checked_sub(*j),
+            "*" => i.checked_mul(*j),
+            "/" => i.checked_div(*j),
+            "%" => i.checked_rem(*j),
+            _ => None,
         };
         if matches!(op, "+" | "-" | "*" | "/" | "%") {
-            return result.map(Value::Int).ok_or_else(|| RuntimeError::new("سرریز عدد صحیح یا تقسیم بر صفر"));
+            return result.map(Value::Int).ok_or_else(|| {
+                let operation = match op {
+                    "+" => "جمع",
+                    "-" => "تفریق",
+                    "*" => "ضرب",
+                    "/" => "تقسیم",
+                    "%" => "باقی‌مانده‌گیری",
+                    _ => unreachable!(),
+                };
+                RuntimeError::new(format!("سرریز در عملیات {operation} با عدد صحیح ۶۴ بیتی"))
+            });
         }
     }
     let result = match op {
@@ -506,6 +520,27 @@ mod tests {
         ir_verify::verify(&module).map_err(|e| e.message)?;
         run(&module).map_err(|e| e.message)
     }
+    #[test]
+    fn reports_signed_integer_addition_overflow() {
+        let source = "تهی آغاز() { عدد مقدار = ۹۲۲۳۳۷۲۰۳۶۸۵۴۷۷۵۸۰؛ چاپ(مقدار + ۱)؛ }";
+        let error = execute(source).unwrap_err();
+        assert!(error.contains("سرریز در عملیات جمع"), "{error}");
+    }
+
+    #[test]
+    fn reports_signed_integer_division_overflow() {
+        let source = "تهی آغاز() { عدد کمینه = -۹۲۲۳۳۷۲۰۳۶۸۵۴۷۷۵۸۰ - ۱؛ چاپ(کمینه / -۱)؛ }";
+        let error = execute(source).unwrap_err();
+        assert!(error.contains("سرریز در عملیات تقسیم"), "{error}");
+    }
+
+    #[test]
+    fn reports_signed_integer_remainder_overflow() {
+        let source = "تهی آغاز() { عدد کمینه = -۹۲۲۳۳۷۲۰۳۶۸۵۴۷۷۷۵۸۰ - ۱؛ چاپ(کمینه % -۱)؛ }";
+        let error = execute(source).unwrap_err();
+        assert!(error.contains("سرریز در عملیات باقی‌مانده‌گیری"), "{error}");
+    }
+
     #[test]
     fn dispatches_interface_calls_to_the_concrete_implementing_type() {
         let source = "پیمان حرکت { عدد سرعت()؛ } رده بازیکن : حرکت { عدد سرعت() { بازگردان ۴۲؛ } } تهی آغاز() { حرکت مورد = نو بازیکن()؛ چاپ(مورد.سرعت())؛ }";

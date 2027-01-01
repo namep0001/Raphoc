@@ -46,6 +46,7 @@ pub enum Statement {
     Variable { name: String, ty: String, initializer: Option<Expr> },
     If { condition: Expr, then_branch: Box<Statement>, else_branch: Option<Box<Statement>> },
     While { condition: Expr, body: Box<Statement> },
+    DoWhile { body: Box<Statement>, condition: Expr },
     For { initializer: Option<Box<Statement>>, condition: Option<Expr>, increment: Option<Expr>, body: Box<Statement> },
     Break,
     Continue,
@@ -377,6 +378,17 @@ impl Parser {
             let then_branch = Box::new(self.parse_statement()?);
             let else_branch = if self.take_keyword("else") { Some(Box::new(self.parse_statement()?)) } else { None };
             return Ok(Statement::If { condition, then_branch, else_branch });
+        }
+        if self.take_keyword("do") {
+            let body = Box::new(self.parse_statement()?);
+            if !self.take_keyword("while") {
+                return Err(self.error("پس از بدنهٔ حلقهٔ انجام، شرط while لازم است"));
+            }
+            self.expect_symbol("(")?;
+            let condition = self.parse_expression(0)?;
+            self.expect_symbol(")")?;
+            self.expect_symbol(";")?;
+            return Ok(Statement::DoWhile { body, condition });
         }
         if self.take_keyword("while") {
             self.expect_symbol("(")?;
@@ -809,6 +821,19 @@ mod tests {
                 assert!(matches!(members[1], Member::Method(_)));
             }
             _ => panic!("expected class"),
+        }
+    }
+
+    #[test]
+    fn parses_english_and_persian_do_while_loops() {
+        for source in [
+            "void main() { do { print(1); } while (false); }",
+            "تهی آغاز() { انجام { چاپ(۱)؛ } تاوقتی (نادرست)؛ }",
+        ] {
+            let program = Parser::new(lex(source).unwrap()).parse_program().unwrap();
+            assert!(matches!(&program.items[0], Item::Function(function)
+                if matches!(&function.body[0], Statement::Located { statement, .. }
+                    if matches!(statement.as_ref(), Statement::DoWhile { .. }))));
         }
     }
 

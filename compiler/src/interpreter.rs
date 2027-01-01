@@ -460,9 +460,6 @@ fn binary(op: &str, a: Value, b: Value, struct_types: &HashSet<String>) -> Resul
         "+" if matches!((&a, &b), (Value::String(_), _) | (_, Value::String(_))) => return Ok(Value::String(format!("{}{}", a.display(), b.display()))),
         _ => {}
     }
-    if matches!(op, "&" | "|" | "^" | "<<" | ">>") {
-        return Err(RuntimeError::new("عملگرهای بیتی و جابه‌جایی تنها به دو مقدار عدد صحیح نیاز دارند"));
-    }
     let (x, y) = (a.number()?, b.number()?);
     if matches!(op, "/" | "%") && y == 0.0 { return Err(RuntimeError::new("تقسیم بر صفر مجاز نیست")); }
     if let (Value::Int(i), Value::Int(j)) = (&a, &b) {
@@ -496,6 +493,9 @@ fn binary(op: &str, a: Value, b: Value, struct_types: &HashSet<String>) -> Resul
                 RuntimeError::new(format!("سرریز در عملیات {operation} با عدد صحیح ۶۴ بیتی"))
             });
         }
+    }
+    if matches!(op, "&" | "|" | "^" | "<<" | ">>") {
+        return Err(RuntimeError::new("عملگرهای بیتی و جابه‌جایی تنها به دو مقدار عدد صحیح نیاز دارند"));
     }
     let result = match op {
         "+" => x + y, "-" => x - y, "*" => x * y,
@@ -856,13 +856,13 @@ mod tests {
     #[test]
     fn executes_bitwise_operations_and_signed_shifts() {
         let source = "تهی آغاز() { چاپ(۵ & ۳)؛ چاپ(۵ | ۲)؛ چاپ(۵ ^ ۳)؛ چاپ(۱ << ۴)؛ چاپ(-۱۶ >> ۲)؛ چاپ(~۰)؛ }";
-        assert_eq!(execute(source).unwrap(), "1\\n7\\n6\\n16\\n-4\\n-1\\n");
+        assert_eq!(execute(source).unwrap(), "1\n7\n6\n16\n-4\n-1\n");
     }
 
     #[test]
     fn executes_bitwise_compound_assignments() {
         let source = "تهی آغاز() { عدد مقدار = ۷؛ مقدار &= ۳؛ مقدار |= ۸؛ مقدار ^= ۱؛ مقدار <<= ۱؛ مقدار >>= ۲؛ چاپ(مقدار)؛ }";
-        assert_eq!(execute(source).unwrap(), "5\\n");
+        assert_eq!(execute(source).unwrap(), "5\n");
     }
 
 }

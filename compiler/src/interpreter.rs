@@ -549,6 +549,24 @@ mod tests {
         assert_eq!(execute(source).unwrap(), "1\n2\n");
     }
 
+    #[test]
+    fn struct_array_elements_are_copied_on_insert_and_read() {
+        let source = "ساختار نقطه { عدد x؛ } تهی آغاز() { نقطه الف = نو نقطه()؛ الف.x = ۱؛ نقطه[] داده = [الف]؛ نقطه ب = داده[۰]؛ ب.x = ۲؛ چاپ(داده[۰].x)؛ چاپ(ب.x)؛ }";
+        assert_eq!(execute(source).unwrap(), "1\n2\n");
+    }
+
+    #[test]
+    fn class_assignment_preserves_reference_identity() {
+        let source = "رده شیء { عدد x؛ } تهی آغاز() { شیء الف = نو شیء()؛ الف.x = ۱؛ شیء ب = الف؛ ب.x = ۲؛ چاپ(الف.x)؛ }";
+        assert_eq!(execute(source).unwrap(), "2\n");
+    }
+
+    #[test]
+    fn array_assignment_preserves_reference_identity() {
+        let source = "تهی آغاز() { عدد[] الف = [۱]؛ عدد[] ب = الف؛ ب[۰] = ۲؛ چاپ(الف[۰])؛ }";
+        assert_eq!(execute(source).unwrap(), "2\n");
+    }
+
     #[test] fn runs_persian_entry_and_unicode_output() {
         assert_eq!(execute("تهی آغاز() { چاپ(\"درود رافوک\"); }").unwrap(), "درود رافوک\n");
     }

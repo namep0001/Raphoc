@@ -1042,7 +1042,7 @@ mod tests {
 
     fn function(blocks: Vec<BasicBlock>) -> IrModule {
         IrModule {
-            functions: vec![IrFunction {
+            struct_types: Vec::new(), functions: vec![IrFunction {
                 name: "test".into(),
                 parameters: vec![],
 
@@ -1060,7 +1060,7 @@ mod tests {
 
     #[test]
     fn rejects_duplicate_ir_function_signatures() {
-        let module = IrModule { functions: vec![
+        let module = IrModule { struct_types: Vec::new(), functions: vec![
             IrFunction {
                 name: "sum".into(), parameters: vec!["a".into()], parameter_types: vec!["int".into()],
                 return_type: "int".into(), entry: 0,
@@ -1077,7 +1077,7 @@ mod tests {
 
     #[test]
     fn accepts_distinct_ir_overload_signatures() {
-        let module = IrModule { functions: vec![
+        let module = IrModule { struct_types: Vec::new(), functions: vec![
             IrFunction {
                 name: "select".into(), parameters: vec!["a".into()], parameter_types: vec!["int".into()],
                 return_type: "int".into(), entry: 0,
@@ -1128,7 +1128,7 @@ mod tests {
 
     #[test]
     fn rejects_wrong_arity_for_unique_direct_function_call() {
-        let module = IrModule { functions: vec![
+        let module = IrModule { struct_types: Vec::new(), functions: vec![
             IrFunction {
                 name: "target".into(),
                 parameters: vec!["value".into()],
@@ -1157,7 +1157,7 @@ mod tests {
 
     #[test]
     fn user_defined_print_function_overrides_builtin_call_fallback() {
-        let module = IrModule { functions: vec![
+        let module = IrModule { struct_types: Vec::new(), functions: vec![
             IrFunction {
                 name: "Print".into(),
                 parameters: vec!["value".into()],
@@ -1202,7 +1202,7 @@ mod tests {
 
     #[test]
     fn rejects_void_function_result_used_as_an_operand() {
-        let module = IrModule { functions: vec![
+        let module = IrModule { struct_types: Vec::new(), functions: vec![
             IrFunction {
                 name: "do_work".into(),
                 parameters: vec![],
@@ -1231,7 +1231,7 @@ mod tests {
 
     #[test]
     fn verifies_known_return_type_of_unique_direct_function_call() {
-        let module = IrModule { functions: vec![
+        let module = IrModule { struct_types: Vec::new(), functions: vec![
             IrFunction {
                 name: "text_value".into(),
                 parameters: vec![],
@@ -1718,7 +1718,7 @@ mod tests {
 
     #[test]
     fn rejects_known_argument_type_incompatible_with_direct_call_parameter() {
-        let module = IrModule { functions: vec![
+        let module = IrModule { struct_types: Vec::new(), functions: vec![
             IrFunction {
                 name: "target".into(),
                 parameters: vec!["text".into()],
@@ -1744,7 +1744,7 @@ mod tests {
 
     #[test]
     fn accepts_numeric_widening_for_known_direct_call_arguments() {
-        let module = IrModule { functions: vec![
+        let module = IrModule { struct_types: Vec::new(), functions: vec![
             IrFunction {
                 name: "target".into(),
                 parameters: vec!["value".into()],
@@ -1785,7 +1785,7 @@ mod tests {
 
     #[test]
     fn infers_overloaded_call_result_from_known_argument_types() {
-        let module = IrModule { functions: vec![
+        let module = IrModule { struct_types: Vec::new(), functions: vec![
             IrFunction {
                 name: "choose".into(),
                 parameters: vec!["value".into()],
@@ -1823,7 +1823,7 @@ mod tests {
 
     #[test]
     fn rejects_return_type_incompatible_with_selected_overload_result() {
-        let module = IrModule { functions: vec![
+        let module = IrModule { struct_types: Vec::new(), functions: vec![
             IrFunction {
                 name: "choose".into(),
                 parameters: vec!["value".into()],

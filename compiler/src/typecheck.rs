@@ -28,6 +28,7 @@ struct ClassInfo {
     base: Option<String>,
     interfaces: Vec<String>,
     is_interface: bool,
+    is_struct: bool,
     fields: HashMap<String, Type>,
     properties: HashMap<String, (bool, bool)>,
     methods: HashMap<String, Vec<MethodInfo>>,
@@ -78,6 +79,41 @@ fn lookup_method(
         }
     }
     if methods.is_empty() { None } else { Some(methods) }
+}
+
+fn validate_struct_layouts(classes: &HashMap<String, ClassInfo>) -> Result<(), TypeError> {
+    fn visit(
+        name: &str,
+        classes: &HashMap<String, ClassInfo>,
+        visiting: &mut HashSet<String>,
+        visited: &mut HashSet<String>,
+    ) -> Result<(), TypeError> {
+        if visited.contains(name) { return Ok(()); }
+        if !visiting.insert(name.to_string()) {
+            return Err(type_error(format!(
+                "ساختار «{name}» دارای چرخهٔ بازگشتی در فیلدهای مقداری است؛ از آرایه یا رده برای شکستن چرخه استفاده کنید"
+            )));
+        }
+        if let Some(info) = classes.get(name) {
+            for field_type in info.fields.values() {
+                if let Type::Named(nested) = field_type {
+                    if classes.get(nested).is_some_and(|candidate| candidate.is_struct) {
+                        visit(nested, classes, visiting, visited)?;
+                    }
+                }
+            }
+        }
+        visiting.remove(name);
+        visited.insert(name.to_string());
+        Ok(())
+    }
+
+    let mut visiting = HashSet::new();
+    let mut visited = HashSet::new();
+    for (name, info) in classes {
+        if info.is_struct { visit(name, classes, &mut visiting, &mut visited)?; }
+    }
+    Ok(())
 }
 
 fn validate_inheritance(classes: &HashMap<String, ClassInfo>, allow_external: bool) -> Result<(), TypeError> {
@@ -1367,6 +1403,7 @@ pub fn check(program: &Program) -> Result<(), TypeError> {
                 info.base = base;
                 info.interfaces = interfaces;
                 info.is_interface = matches!(item, Item::Interface { .. });
+                info.is_struct = matches!(item, Item::Struct { .. });
                 for member in members {
                     match member {
                         Member::Field { name, ty, .. } => {
@@ -1392,6 +1429,7 @@ pub fn check(program: &Program) -> Result<(), TypeError> {
         }
     }
 
+    validate_struct_layouts(&classes)?;
     validate_inheritance(&classes, allow_unresolved_external)?;
     validate_method_overrides(&classes)?;
     validate_interface_implementations(&classes)?;
@@ -1949,6 +1987,14 @@ mod tests {
         let source = "رده بازیکن: ناشناخته {}";
         assert!(compile_check(source).is_err());
     }
+    #[test]
+    fn rejects_recursive_struct_value_layouts() {
+        let direct = "ساختار گره { گره بعدی؛ }";
+        assert!(compile_check(direct).unwrap_err().message.contains("چرخهٔ بازگشتی"));
+        let indirect = "ساختار الف { ب مقدار؛ } ساختار ب { الف مقدار؛ }";
+        assert!(compile_check(indirect).unwrap_err().message.contains("چرخهٔ بازگشتی"));
+    }
+
     #[test]
     fn accepts_struct_declarations_with_value_semantics() {
         let source = "ساختار جایگاه { عدد ایکس؛ } تهی آغاز() { جایگاه نقطه = نو جایگاه()؛ نقطه.ایکس = ۴۲؛ چاپ(نقطه.ایکس)؛ }";

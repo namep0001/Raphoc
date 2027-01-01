@@ -677,7 +677,7 @@ impl Parser {
 
 #[cfg(test)]
 mod tests {
-    use super::{Item, Member, Parser, Statement};
+    use super::{Expr, Item, Member, Parser, Statement};
     use crate::lexer::lex;
 
     #[test]

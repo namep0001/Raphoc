@@ -9,7 +9,7 @@ This document records the grammar currently accepted by the parser prototype. It
 - Strings: double-quoted, with `\\n`, `\\r`, `\\t`, `\\0`, `\\\\`, `\\\"`, `\\'` and Unicode scalar escapes of the form `\\u{HEX}`. Unicode escapes accept one to six hexadecimal digits and must identify a valid Unicode scalar value (surrogates and values above U+10FFFF are rejected). Interpolated strings begin with `$\"`.
 - Character literals: single-quoted, containing exactly one Unicode scalar value or one supported backslash escape, including `\\u{HEX}`.
 - Comments: `// line` and `/* block */`.
-- Operators: arithmetic, comparison, logical, assignment and member-access punctuation supported by the lexer. Persian source may use «؛» for statement termination and «،» for argument separation.
+- Operators: arithmetic, comparison, logical, assignment and member-access punctuation supported by the lexer. Persian source may use «؛» for statement termination, «،» for argument separation and «؟» as the conditional operator.
 
 ## Grammar subset (EBNF)
 
@@ -45,7 +45,7 @@ statement      = block | "return" [ expression ] ";"
                | type identifier [ "=" expression ] ";"
                | expression ";" ;
 for-initializer = type identifier [ "=" expression ] | expression ;
-expression     = prefix { postfix | binary-operation } ;
+expression     = prefix { postfix | binary-operation } [ "?" expression ":" expression ] ;
 prefix         = identifier | number | string | character | boolean | null | "this"
                | "new" type "(" [ arguments ] ")"
                | "[" [ arguments ] "]"
@@ -62,7 +62,7 @@ The grammar above uses canonical English token names for readability. Persian so
 The conditional expression evaluates its condition first, then evaluates exactly one branch. Its condition must be Boolean. The selected branch determines the resulting value; branch types must be compatible. Nested conditionals associate from right to left.
 
 ```raphoc
-int larger = left > right ? left : right;
+int larger = left > right ? left : right;\n\n// Persian spelling\nعدد بزرگتر = الف > ب ؟ الف : ب؛
 ```
 
 ## Expression precedence
@@ -80,7 +80,7 @@ From lowest to highest, matching the parser:
 9. Shifts: '<<', '>>'.
 10. Addition: '+', '-'.
 11. Multiplication: '*', '/', '%'.
-12. Prefix: '!', '-', '+', '~', '++', '--'.
+12. Conditional: '? :' (right associative).\n13. Prefix: '!', '-', '+', '~', '++', '--'.
 
 Postfix member access, calls, indexing, '++' and '--' bind more tightly than prefix operators.
 ## Stability

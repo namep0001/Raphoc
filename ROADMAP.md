@@ -76,6 +76,8 @@ The current compiler remains a Rust/Cargo implementation with a partial type che
 - [x] Check direct-call argument counts and reject known argument types incompatible with the uniquely arity-matched function parameters.
 - [x] Initial verified-IR interpreter for scalar expressions, direct overload dispatch, branches, loops, arrays, supported constructors/methods, auto-property storage and console output; bounded execution prevents runaway programs.
 - [x] Checked signed 64-bit integer arithmetic with explicit overflow diagnostics for addition, subtraction, multiplication, division, remainder and unary negation; division by zero is rejected.
+- [x] Integer bitwise AND/OR/XOR/complement and signed shifts, including compound assignment, with integer-only type checking, verified-IR validation, and bounded interpreter execution.
+- [x] Decimal, binary, octal and hexadecimal signed 64-bit integer literals with validated separators, Persian digit normalization, range checking and minimum-value support.
 - [x] Decode common string/character escapes and Unicode scalar escapes (`\\u{HEX}`), with lexer support for escaped Unicode character literals and invalid-scalar rejection.
 - [x] Initial repeatable interpreter benchmark command with warm-up, five samples, and min/median/max reporting; wired into release CI.
 - [ ] Add a full benchmark suite covering compiler phases, memory use, representative workloads and cross-platform baselines.

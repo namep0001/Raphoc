@@ -399,4 +399,13 @@ mod tests {
         assert_eq!(lex("// comment\nعدد x;").unwrap().len(), 3);
         assert!(lex("چاپ(\"ناتمام)").is_err());
     }
+    #[test]
+    fn recognizes_bitwise_shift_and_compound_assignment_tokens() {
+        let tokens = lex("a & b | c ^ d << 2 >> 1; a &= 3; a |= 4; a ^= 5; a <<= 1; a >>= 2; ~a;").unwrap();
+        let symbols: Vec<_> = tokens.iter().filter(|token| token.kind == TokenKind::Symbol).map(|token| token.lexeme.as_str()).collect();
+        for operator in ["&", "|", "^", "<<", ">>", "&=", "|=", "^=", "<<=", ">>=", "~"] {
+            assert!(symbols.contains(&operator), "missing operator token {operator}");
+        }
+    }
+
 }

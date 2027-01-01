@@ -250,6 +250,47 @@ fn known_value_types(
         if !changed { break; }
     }
 
+    // Propagate types through value-producing operations after local loads
+    // have been inferred. This lets return and call checks catch invalid
+    // expressions such as returning a String + Int expression from an Int method.
+    let instruction_count = function.blocks.iter().map(|block| block.instructions.len()).sum::<usize>();
+    for _ in 0..=instruction_count {
+        let mut changed = false;
+        for block in &function.blocks {
+            for instruction in &block.instructions {
+                let inferred = match instruction {
+                    Instruction::Unary { operator, operand, .. } => types.get(operand).copied().and_then(|ty| {
+                        match operator.as_str() {
+                            "!" if ty == KnownType::Boolean => Some(KnownType::Boolean),
+                            "+" | "-" if is_numeric_type(ty) => Some(ty),
+                            _ => None,
+                        }
+                    }),
+                    Instruction::Binary { operator, left, right, .. } => {
+                        let left = types.get(left).copied();
+                        let right = types.get(right).copied();
+                        match operator.as_str() {
+                            "&&" | "||" if left == Some(KnownType::Boolean) && right == Some(KnownType::Boolean) => Some(KnownType::Boolean),
+                            "==" | "!=" | "<" | ">" | "<=" | ">=" if left.is_some() && right.is_some() => Some(KnownType::Boolean),
+                            "+" if left == Some(KnownType::String) || right == Some(KnownType::String) => Some(KnownType::String),
+                            "+" | "-" | "*" | "/" | "%" => left.zip(right).and_then(|(a, b)| {
+                                if is_numeric_type(a) && is_numeric_type(b) { merge_known_types(a, b) } else { None }
+                            }),
+                            _ => None,
+                        }
+                    }
+                    _ => None,
+                };
+                if let Some(ty) = inferred {
+                    if let Some(result) = instruction_result(instruction) {
+                        if types.insert(result, ty) != Some(ty) { changed = true; }
+                    }
+                }
+            }
+        }
+        if !changed { break; }
+    }
+
     types
 }
 
@@ -978,6 +1019,17 @@ mod tests {
         ], Terminator::Return(Some(0)))]);
         text.functions[0].return_type = "رشته".into();
         assert!(verify(&text).is_ok());
+    }
+
+    #[test]
+    fn rejects_incompatible_return_type_from_binary_expression() {
+        let mut module = function(vec![block(0, vec![
+            Instruction::Constant { result: 0, value: Constant::String("text".into()) },
+            Instruction::Constant { result: 1, value: Constant::Number("2".into()) },
+            Instruction::Binary { result: 2, operator: "+".into(), left: 0, right: 1 },
+        ], Terminator::Return(Some(2)))]);
+        module.functions[0].return_type = "int".into();
+        assert!(verify(&module).unwrap_err().message.contains("incompatible with return type"));
     }
 
     #[test]

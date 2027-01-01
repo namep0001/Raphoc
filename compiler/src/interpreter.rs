@@ -380,10 +380,41 @@ fn decode(s: &str, quote: char) -> Result<String, RuntimeError> {
     }
     Ok(out)
 }
+fn parse_based_integer(value: &str) -> Option<i64> {
+    let value = value.trim_end_matches(['l', 'L']);
+    let (negative, unsigned) = value.strip_prefix('-').map_or((false, value), |rest| (true, rest));
+    let (radix, digits) = if let Some(digits) = unsigned.strip_prefix("0x").or_else(|| unsigned.strip_prefix("0X")) {
+        (16, digits)
+    } else if let Some(digits) = unsigned.strip_prefix("0b").or_else(|| unsigned.strip_prefix("0B")) {
+        (2, digits)
+    } else if let Some(digits) = unsigned.strip_prefix("0o").or_else(|| unsigned.strip_prefix("0O")) {
+        (8, digits)
+    } else {
+        return None;
+    };
+    let magnitude = u64::from_str_radix(digits, radix).ok()?;
+    if negative {
+        if magnitude == (1u64 << 63) { Some(i64::MIN) }
+        else if magnitude <= i64::MAX as u64 { Some(-(magnitude as i64)) }
+        else { None }
+    } else if magnitude <= i64::MAX as u64 {
+        Some(magnitude as i64)
+    } else {
+        None
+    }
+}
+
 fn constant(c: &Constant) -> Result<Value, RuntimeError> {
     match c {
         Constant::Number(s) => {
             let s = normalize_number(s);
+            if s.starts_with("0x") || s.starts_with("0X") || s.starts_with("0b") || s.starts_with("0B")
+                || s.starts_with("0o") || s.starts_with("0O") || s.starts_with("-0x") || s.starts_with("-0X")
+                || s.starts_with("-0b") || s.starts_with("-0B") || s.starts_with("-0o") || s.starts_with("-0O")
+            {
+                return parse_based_integer(&s).map(Value::Int)
+                    .ok_or_else(|| RuntimeError::new("عدد صحیح مبنایی خارج از محدودهٔ پشتیبانی‌شده است"));
+            }
             let suffix = s.chars().last();
             let n = s.trim_end_matches(['f','F','d','D','u','U','l','L']);
             match suffix {

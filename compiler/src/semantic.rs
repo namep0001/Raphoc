@@ -93,6 +93,9 @@ fn validate_statements(
             Statement::While { body, .. } => {
                 validate_statement(body, is_void, loop_depth + 1, 1, 1)?
             }
+            Statement::DoWhile { body, .. } => {
+                validate_statement(body, is_void, loop_depth + 1, 1, 1)?
+            }
             Statement::For { initializer, body, .. } => {
                 if let Some(initializer) = initializer {
                     validate_statement(initializer, is_void, loop_depth, 1, 1)?;

@@ -724,15 +724,52 @@ fn resolve_overload(candidates: &[MethodInfo], arguments: &[Expr], context: &mut
     Ok(matches.remove(0).1)
 }
 
-fn guarantees_return(statement: &Statement) -> bool {
+fn is_literal_true(expression: &Expr) -> bool {
+    matches!(unlocated(expression), Expr::Boolean(true))
+}
+
+fn contains_break_for_current_loop(statement: &Statement) -> bool {
     match statement {
-        Statement::Located { statement, .. } => guarantees_return(statement),
-        Statement::Return(_) => true,
-        Statement::Block(statements) => statements.iter().any(guarantees_return),
-        Statement::If { then_branch, else_branch: Some(else_branch), .. } => {
-            guarantees_return(then_branch) && guarantees_return(else_branch)
+        Statement::Located { statement, .. } => contains_break_for_current_loop(statement),
+        Statement::Break => true,
+        Statement::Block(statements) => statements.iter().any(contains_break_for_current_loop),
+        Statement::If { then_branch, else_branch, .. } => {
+            contains_break_for_current_loop(then_branch)
+                || else_branch.as_deref().is_some_and(contains_break_for_current_loop)
         }
+        // A break inside a nested loop belongs to that loop, not this one.
+        Statement::While { .. } | Statement::For { .. } => false,
         _ => false,
+    }
+}
+
+fn statements_can_fall_through(statements: &[Statement]) -> bool {
+    for statement in statements {
+        if !statement_can_fall_through(statement) {
+            return false;
+        }
+    }
+    true
+}
+
+fn statement_can_fall_through(statement: &Statement) -> bool {
+    match statement {
+        Statement::Located { statement, .. } => statement_can_fall_through(statement),
+        Statement::Return(_) | Statement::Break | Statement::Continue => false,
+        Statement::Block(statements) => statements_can_fall_through(statements),
+        Statement::If { then_branch, else_branch: Some(else_branch), .. } => {
+            statement_can_fall_through(then_branch)
+                || statement_can_fall_through(else_branch)
+        }
+        Statement::If { else_branch: None, .. } => true,
+        Statement::While { condition, body } => {
+            !(is_literal_true(condition) && !contains_break_for_current_loop(body))
+        }
+        Statement::For { condition, body, .. } => {
+            let condition_is_infinite = condition.as_ref().is_none_or(is_literal_true);
+            !(condition_is_infinite && !contains_break_for_current_loop(body))
+        }
+        _ => true,
     }
 }
 
@@ -741,11 +778,9 @@ fn check_return_coverage(
     return_type: &Type,
     statements: &[Statement],
 ) -> Result<(), TypeError> {
-    if *return_type != Type::Void
-        && !statements.iter().any(guarantees_return)
-    {
+    if *return_type != Type::Void && statements_can_fall_through(statements) {
         return Err(type_error(format!(
-            "تابع «{name}» از گونهٔ {:?} باید در همهٔ مسیرها مقداری بازگرداند",
+            "تابع «{name}» از گونهٔ {:?} ممکن است بدون بازگرداندن مقدار به پایان برسد",
             return_type
         )));
     }
@@ -1920,6 +1955,36 @@ mod tests {
     fn rejects_inferred_variable_without_initializer() {
         let source = "رده برنامه { تهی آغاز() { خودکار شمار؛ } }";
         assert!(compile_check(source).is_err());
+    }
+
+    #[test]
+    fn accepts_non_void_functions_that_return_from_an_infinite_while_loop() {
+        let source = "همگانی عدد پاسخ() { تاوقتی (درست) { بازگردان ۱؛ } }";
+        assert!(compile_check(source).is_ok());
+    }
+
+    #[test]
+    fn accepts_non_void_functions_that_diverge_in_an_infinite_for_loop() {
+        let source = "همگانی عدد پاسخ() { برای (;;) { ادامه؛ } }";
+        assert!(compile_check(source).is_ok());
+    }
+
+    #[test]
+    fn rejects_infinite_loops_that_can_break_before_returning() {
+        let source = "همگانی عدد پاسخ(درست‌نما شرط) { تاوقتی (درست) { اگر (شرط) بشکن؛ بازگردان ۱؛ } }";
+        assert!(compile_check(source).is_err());
+    }
+
+    #[test]
+    fn nested_loop_break_does_not_make_outer_infinite_loop_fall_through() {
+        let source = "همگانی عدد پاسخ() { تاوقتی (درست) { تاوقتی (درست) { بشکن؛ } } }";
+        assert!(compile_check(source).is_ok());
+    }
+
+    #[test]
+    fn accepts_english_infinite_loop_return_analysis() {
+        let source = "public int answer() { while (true) { return 1; } }";
+        assert!(compile_check(source).is_ok());
     }
 
     #[test]

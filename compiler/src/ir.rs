@@ -547,6 +547,27 @@ impl FunctionLowerer {
                     self.current = None;
                 }
             }
+            Statement::DoWhile { body, condition } => {
+                let body_block = self.new_block();
+                let condition_block = self.new_block();
+                let exit_block = self.new_block();
+                self.terminate(Terminator::Jump(body_block));
+
+                self.loops.push((exit_block, condition_block));
+                self.switch_to(body_block);
+                self.lower_scoped_statement(body);
+                if self.current.is_some() { self.terminate(Terminator::Jump(condition_block)); }
+
+                self.switch_to(condition_block);
+                let condition = self.lower_expression(condition);
+                self.terminate(Terminator::Branch {
+                    condition,
+                    then_block: body_block,
+                    else_block: exit_block,
+                });
+                self.loops.pop();
+                self.switch_to(exit_block);
+            }
             Statement::While { condition, body } => {
                 let condition_block = self.new_block();
                 let body_block = self.new_block();
@@ -892,6 +913,17 @@ mod tests {
         let function = &module.functions[0];
         assert!(function.blocks.iter().any(|block| matches!(block.terminator, Some(Terminator::Branch { .. }))));
         assert!(function.blocks.iter().filter(|block| matches!(block.terminator, Some(Terminator::Return(None)))).count() == 2);
+    }
+
+    #[test]
+    fn lowers_do_while_with_body_first_and_continue_to_condition() {
+        let module = lower_source("تهی اجرا() { عدد شمار = ۰؛ انجام { شمار++؛ اگر (شمار < ۲) ادامه؛ } تاوقتی (شمار < ۴)؛ }");
+        let function = &module.functions[0];
+        let body_entry = function.blocks.iter().find(|block| {
+            matches!(block.terminator, Some(Terminator::Jump(target)) if target == 2)
+        });
+        assert!(body_entry.is_some());
+        assert!(function.blocks.iter().any(|block| matches!(block.terminator, Some(Terminator::Branch { .. }))));
     }
 
     #[test]
